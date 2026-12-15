@@ -232,6 +232,8 @@ let projects = [];
 let page = 0;
 const PAGE = 60;
 let jobTimer = null;
+let linesRequest = 0;
+let optionsProject = null;
 
 async function loadProjects() {
   const r = await api("/api/projects");
@@ -243,13 +245,13 @@ async function loadProjects() {
   // Game vừa kiểm tra đã có dự án thì mở luôn; chưa có thì báo, tránh nhầm với game cũ.
   const norm = (x) => (x || "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
   const scanned = lastScan && projects.find((p) => norm(p.root) === norm(lastScan.path) || norm(p.root).startsWith(norm(lastScan.path) + "/"));
-  if (scanned) currentProject = scanned.name;
+  if (scanned && !projects.some((p) => p.name === currentProject)) currentProject = scanned.name;
   const notice = $("#tr-notice");
   notice.hidden = !lastScan || !!scanned;
   if (lastScan && !scanned) notice.innerHTML = `Game vừa kiểm tra <b>${esc(lastScan.name)}</b> chưa được trích xuất, nên danh sách dưới đây là game khác.
     <button class="link-btn" data-goto="scan">Quay lại bước Nhận diện</button>`;
   if (!projects.some((p) => p.name === currentProject)) currentProject = projects[0].name;
-  $("#project-select").innerHTML = projects.map((p) => `<option value="${esc(p.name)}" ${p.name === currentProject ? "selected" : ""}>${esc(p.name)} (${p.done}/${p.total})</option>`).join("");
+  $("#project-select").innerHTML = projects.map((p) => `<option value="${esc(p.name)}" ${p.name === currentProject ? "selected" : ""}>${esc(p.name)} — ${esc(p.root)} (${p.done}/${p.total})</option>`).join("");
   page = 0;
   loadLines();
 }
@@ -265,7 +267,15 @@ function updateSummary(s) {
   $("#tr-run").disabled = s.done >= s.total || !!jobTimer;
   $("#tr-try").disabled = s.done >= s.total || !!jobTimer;
   const opt = $(`#project-select option[value="${CSS.escape(s.name)}"]`);
-  if (opt) opt.textContent = `${s.name} (${s.done}/${s.total})`;
+  if (opt) opt.textContent = `${s.name} — ${s.root} (${s.done}/${s.total})`;
+  if (optionsProject !== s.name) {
+    optionsProject = s.name;
+    const o = s.translation_settings || {};
+    $("#project-style").value = o.style || "";
+    $("#project-glossary").value = JSON.stringify(o.glossary || {}, null, 2);
+    $("#project-backend").value = o.backend || "";
+    $("#project-model").value = o.model || "";
+  }
   const patch = s.mode === "patch";
   $(".patch-row").classList.toggle("replace", !patch);
   $("#patch-mode").textContent = PATCH_TEXT[s.engine] ? PATCH_TEXT[s.engine](s.tgt) : (patch
@@ -291,15 +301,18 @@ const KIND = { dialogue: "", choice: "Lựa chọn", name: "Tên", ui: "Giao di�
 
 async function loadLines() {
   if (!currentProject) return;
+  const requestedProject = currentProject;
+  const request = ++linesRequest;
   const q = new URLSearchParams({
-    name: currentProject, offset: page * PAGE, limit: PAGE,
+    name: requestedProject, offset: page * PAGE, limit: PAGE,
     q: $("#tr-search").value, kind: $("#tr-kind").value, status: $("#tr-status").value,
   });
   const r = await api(`/api/entries?${q}`);
+  if (request !== linesRequest || currentProject !== requestedProject) return;
   updateSummary(r.summary);
   const list = $("#tr-lines");
   list.innerHTML = r.entries.length ? r.entries.map((e) => `
-    <li class="line ${e.translation ? "" : "todo"}" data-id="${esc(e.id)}">
+    <li class="line ${e.translation ? "" : "todo"}" data-id="${esc(e.id)}" data-project="${esc(requestedProject)}">
       <div class="who">${esc(e.speaker || (e.kind === "dialogue" ? "Người dẫn truyện" : KIND[e.kind]))}<small>${esc(e.file.split("/").pop())}</small></div>
       <div class="orig" lang="${esc(r.summary.src)}">${esc(e.text)}</div>
       <div><textarea rows="${Math.min(6, Math.max(2, e.text.split("\n").length + 1))}" aria-label="Bản dịch" placeholder="Chưa dịch">${esc(e.translation)}</textarea><div class="saved"></div></div>
@@ -323,7 +336,7 @@ $("#tr-lines").addEventListener("focusout", async (e) => {
   if (!ta || ta.value === ta.defaultValue) return;
   const li = ta.closest(".line");
   try {
-    await api("/api/entry", { name: currentProject, id: li.dataset.id, translation: ta.value });
+    await api("/api/entry", { name: li.dataset.project, id: li.dataset.id, translation: ta.value });
     ta.defaultValue = ta.value;
     li.classList.toggle("todo", !ta.value);
     $(".saved", li).textContent = "Đã lưu";
@@ -331,16 +344,31 @@ $("#tr-lines").addEventListener("focusout", async (e) => {
   } catch (err) { toast(err.message, true); }
 });
 
-async function startJob(body) {
+$("#project-options").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const name = optionsProject;
+  if (!name || name !== currentProject) return;
   try {
-    const { job } = await api("/api/translate", { name: currentProject, ...body });
+    const glossary = JSON.parse($("#project-glossary").value || "{}");
+    await api("/api/project/settings", { name, glossary, style: $("#project-style").value,
+      backend: $("#project-backend").value, model: $("#project-model").value });
+    toast("Đã lưu cấu hình riêng cho " + name);
+  } catch (err) { toast(err.message, true); }
+});
+
+async function startJob(body) {
+  const name = currentProject;
+  try {
+    if (jobTimer) return;
+    const { job } = await api("/api/translate", { name, ...body });
     $("#tr-job").hidden = false;
     $("#tr-run").disabled = $("#tr-try").disabled = true;
-    $("#tr-job-text").textContent = "Đang bắt đầu dịch…";
+    $("#tr-job-text").textContent = `Đang bắt đầu dịch ${name}…`;
+    $("#tr-job").dataset.id = job;
     jobTimer = setInterval(async () => {
       const j = await api(`/api/job?id=${job}`);
       $("#tr-job").dataset.id = job;
-      $("#tr-job-text").textContent = `Đang dịch ${j.done} / ${j.total} dòng…`;
+      $("#tr-job-text").textContent = `${name}: đang dịch ${j.done} / ${j.total} dòng…`;
       if (j.state !== "running") {
         clearInterval(jobTimer);
         jobTimer = null;
@@ -350,7 +378,7 @@ async function startJob(body) {
         else if (j.state === "cancelled") toast(`Đã dừng sau ${j.done} dòng.`);
         else toast(`Đã dịch ${j.done} dòng.`);
         loadLines();
-      } else if (j.done) {
+      } else if (j.done && currentProject === name && !document.activeElement?.closest?.("#tr-lines")) {
         loadLines();
       }
     }, 1500);
@@ -409,7 +437,9 @@ function stopUnityPoll() { if (unityTimer) { clearInterval(unityTimer); unityTim
 async function refreshUnity() {
   if (!currentProject) return;
   let u;
-  try { u = await api(`/api/unity?${new URLSearchParams({ name: currentProject })}`); } catch { return; }
+  const requestedProject = currentProject;
+  try { u = await api(`/api/unity?${new URLSearchParams({ name: requestedProject })}`); } catch { return; }
+  if (requestedProject !== currentProject) return;
   const ok = u.bepinex && u.xunity;
   $("#u-step-plugin").classList.toggle("done", ok);
   $("#u-plugin-state").textContent = ok

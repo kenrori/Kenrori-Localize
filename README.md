@@ -204,3 +204,11 @@ pip install pytest && python -m pytest -q
 ```
 
 Chỉ dùng công cụ cho game bạn sở hữu, và tôn trọng điều khoản của nhà phát hành khi phân phối bản dịch (nên phát hành dạng patch, không phát hành kèm dữ liệu game).
+
+### Quản lý nhiều dự án (bản phát triển v0.4)
+
+Mỗi game được phân biệt bằng engine và đường dẫn thư mục thực tế. Hai thư mục cùng tên không còn dùng chung file dự án; nếu tên đã tồn tại, KenroriGT tạo ID có hậu tố riêng. Dự án cũ vẫn đọc được và trích xuất lại sẽ giữ bản dịch khi nội dung/người nói không thay đổi. Không tự khôi phục dữ liệu đã bị ghi đè bởi các bản cũ.
+
+Mở **Dịch file → Cấu hình dịch riêng cho game này** để chỉnh văn phong, từ điển, backend và model. Dự án mới lấy văn phong/từ điển từ mặc định lúc tạo. Backend/model bỏ trống sẽ theo cài đặt chung. API key không được sao chép vào dự án. Cache phân biệt dự án, người nói, ngôn ngữ, model và cấu hình; lần đầu sau nâng cấp có thể cần dịch lại các câu chưa lưu vào dự án. Dự án cũ sẽ chụp mặc định hiện tại khi trích xuất lại hoặc bắt đầu dịch lần đầu.
+
+Giao diện hiện vẫn có một tác vụ dịch file và một cầu nối Unity tại một thời điểm; bạn có thể chuyển dự án mà không ghi nhầm các ô dịch sang game khác. Không chạy đồng thời nhiều bản KenroriGT trên cùng thư mục dữ liệu. Các tính năng sao lưu, nhân bản dự án, lịch sử chỉnh sửa và hàng đợi song song đầy đủ thuộc các bước tiếp theo.

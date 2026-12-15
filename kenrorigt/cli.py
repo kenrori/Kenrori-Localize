@@ -176,7 +176,7 @@ def cmd_translate(a) -> int:
     proj = Project.load(a.project)
     src = a.src or proj.source_lang
     tgt = a.to or proj.target_lang
-    tr = make_translator(a, src, tgt, style=a.style)
+    tr = make_translator(a, src, tgt, style=a.style, cache_scope=str(Path(a.project).resolve()))
     if a.batch:
         tr.batch_size = a.batch
     todo = [e for e in proj.entries if a.redo or not e.translation]

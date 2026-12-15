@@ -59,6 +59,17 @@
           <div class="bar"><i id="tr-bar"></i></div>
           <span id="tr-count" class="count"></span>
         </div>
+        <details class="note">
+          <summary>Cấu hình dịch riêng cho game này</summary>
+          <form id="project-options" class="settings">
+            <label>Văn phong <input id="project-style" placeholder="Ví dụ: học đường, cổ trang"></label>
+            <label>Từ điển riêng (JSON) <textarea id="project-glossary" rows="4" placeholder='{"Tên gốc": "Tên dịch"}'></textarea></label>
+            <label>AI riêng <input id="project-backend" list="project-providers" placeholder="Để trống: theo cài đặt chung"></label>
+            <datalist id="project-providers"><option value="claude"><option value="openai"><option value="gemini"><option value="deepseek"><option value="ollama"><option value="lmstudio"><option value="openrouter"><option value="deepl"><option value="google"></datalist>
+            <label>Model riêng <input id="project-model" placeholder="Để trống: model mặc định"></label>
+            <button type="submit" class="secondary">Lưu cấu hình dự án</button>
+          </form>
+        </details>
         <div class="patch-row">
           <p id="patch-mode"></p>
           <div class="patch-actions">

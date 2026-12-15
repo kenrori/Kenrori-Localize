@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import csv
 import json
+import os
+import tempfile
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -25,10 +27,23 @@ class Project:
     source_lang: str = "ja"
     target_lang: str = "vi"
     entries: list[Entry] = field(default_factory=list)
+    # None = dự án cũ chưa có cấu hình riêng; được chụp lại khi dịch/trích xuất.
+    translation_settings: dict | None = None
 
     def save(self, path: str | Path) -> None:
         data = asdict(self)
-        Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+        path = Path(path)
+        # Ghi tạm cùng thư mục rồi thay thế nguyên tử.
+        tmp = None
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                             prefix=".kenrorigt-", suffix=".tmp", delete=False) as f:
+                tmp = Path(f.name)
+                json.dump(data, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, path)
+        finally:
+            if tmp is not None:
+                tmp.unlink(missing_ok=True)
 
     @classmethod
     def load(cls, path: str | Path) -> "Project":
