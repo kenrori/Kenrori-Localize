@@ -5,3 +5,4 @@ project.json
 packaging/version_info.txt
 build/
 dist/
+/target/

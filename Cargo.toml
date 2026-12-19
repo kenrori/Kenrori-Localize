@@ -1,0 +1,13 @@
+[workspace]
+members = ["crates/localize-core", "crates/localize-store"]
+resolver = "2"
+
+[workspace.dependencies]
+localize-core = { path = "crates/localize-core" }
+localize-store = { path = "crates/localize-store" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+sha2 = "0.10"
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+tempfile = "3"
