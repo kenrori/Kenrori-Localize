@@ -1,6 +1,6 @@
 # Lộ trình chuyển đổi
 
-Trạng thái ban đầu của mọi mốc là **chưa triển khai hoặc chưa xác minh**. Đây là mốc công việc, không phải chỉ thị tạo tag. Mỗi PR ghi mã test, commit, kết quả và phần còn thiếu. Sau khi merge, nhiệm vụ sau lấy nhánh cơ sở đã có thay đổi trước.
+Trạng thái ban đầu của mọi mốc là **chưa triển khai hoặc chưa xác minh**. Đây là mốc công việc, không phải chỉ thị tạo tag. Dùng một nhánh tích hợp, một draft PR nếu có quyền. Ghi bằng chứng từng mốc vào STATUS.md. Tiếp tục ngay trên commit đã kiểm thử khi đạt PASSED, dừng trước mốc kế nếu bị chặn.
 
 | Mốc | Sản phẩm kiểm tra được | Điều kiện sang bước sau |
 |---|---|---|
