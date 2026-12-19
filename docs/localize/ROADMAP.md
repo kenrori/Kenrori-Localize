@@ -20,3 +20,5 @@ Mốc ứng viên phát hành đầu tiên là quy trình Windows hoàn chỉnh 
 ## Theo dõi thực hiện
 
 Thêm một dòng sau mỗi nhiệm vụ với mốc, PR, commit được kiểm tra, test, trạng thái và việc kế tiếp. Chỉ gọi là hoàn thành khi có bằng chứng. Tránh sửa hàng loạt phiên bản theo bảng này.
+
+- P0a PASSED · PR #1 · 6a966e4 · 85/85 Python, wheel và Chromium đạt. Tiếp theo P0b. Xem [STATUS](STATUS.md).
