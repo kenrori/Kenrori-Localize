@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from ..project import Project
+from ..project import Project, game_key
 from . import renpy, rpgmaker_mv, tyrano, unity
 
 EXTRACTORS = {
@@ -27,9 +27,11 @@ def get(engine_id: str):
 
 def extract(engine_id: str, root: str | Path, src: str = "ja", tgt: str = "vi") -> Project:
     mod = get(engine_id)
-    if mod is unity:
-        return unity.extract(root, src=src, tgt=tgt)
-    return mod.extract(root)
+    project = unity.extract(root, src=src, tgt=tgt) if mod is unity else mod.extract(root)
+    project.engine = engine_id
+    project.source_lang, project.target_lang = src, tgt
+    project.installation = game_key(Path(root), engine_id)
+    return project
 
 
 def mode(engine_id: str) -> str:

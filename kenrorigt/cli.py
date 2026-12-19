@@ -126,6 +126,10 @@ def cmd_extract(a) -> int:
         print(f"Game nằm trong thư mục con: {d.subdir}")
     proj = extractors.extract(eng, root, src=a.src, tgt=a.to)
     proj.source_lang, proj.target_lang = a.src, a.to
+    if Path(a.out).exists():
+        from .project import Project
+        proj.inherit(Project.load(a.out))
+        print(f"{len(proj.history)} bản cũ cần xem lại trong history.")
     proj.save(a.out)
     kinds: dict[str, int] = {}
     for e in proj.entries:
@@ -176,7 +180,9 @@ def cmd_translate(a) -> int:
     proj = Project.load(a.project)
     src = a.src or proj.source_lang
     tgt = a.to or proj.target_lang
-    tr = make_translator(a, src, tgt, style=a.style, cache_scope=str(Path(a.project).resolve()))
+    if (src, tgt) != (proj.source_lang, proj.target_lang):
+        raise ValueError("Cặp ngôn ngữ khác dự án. Hãy trích xuất ra tệp khác.")
+    tr = make_translator(a, src, tgt, style=a.style, cache_scope=proj.project_id)
     if a.batch:
         tr.batch_size = a.batch
     todo = [e for e in proj.entries if a.redo or not e.translation]
@@ -246,7 +252,12 @@ def cmd_import(a) -> int:
     from .project import Project
 
     proj = Project.load(a.project)
-    n = proj.import_csv(a.csv)
+    conflicts = []
+    n = proj.import_csv(a.csv, confirm_legacy=a.confirm_legacy, conflicts=conflicts)
+    if conflicts:
+        print(f"CSV xung đột ở dòng {conflicts[:20]} (tổng {len(conflicts)}). Chưa ghi thay đổi.")
+        print("CSV cũ chỉ dùng --confirm-legacy sau khi kiểm tra game, cảnh và ngôn ngữ.")
+        return 1
     proj.save(a.project)
     print(f"Đã cập nhật {n} bản dịch.")
     return 0
@@ -429,6 +440,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("import", help="Nhập lại CSV đã hiệu đính")
     s.add_argument("project")
     s.add_argument("csv")
+    s.add_argument("--confirm-legacy", action="store_true", help="Đã xác minh nguồn và ngữ cảnh CSV cũ")
     s.set_defaults(fn=cmd_import)
 
     s = sub.add_parser("unity-plugin", help="Cài (hoặc gỡ) BepInEx + XUnity.AutoTranslator vào game Unity")

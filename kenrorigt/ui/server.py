@@ -193,15 +193,15 @@ def project_translator(proj: Project, name: str) -> translators.Translator:
          "models": dict(s["models"])}
     if options["model"]:
         s["models"][pid] = options["model"]
-    return make_translator(s, pid, cache_scope=str(project_path(name).resolve()) + "|" + str(Path(proj.root).resolve()))
+    return make_translator(s, pid, cache_scope=proj.project_id)
 
 
-def find_project(root: Path, engine: str, label: str) -> tuple[str, Project | None]:
+def find_project(root: Path, engine: str, label: str, src: str, tgt: str) -> tuple[str, Project | None]:
     # Tên file cũ vẫn mở được, nhưng tên thư mục giống nhau không phải cùng một game.
     for p in sorted(PROJECTS.glob("*.json")):
         try:
             old = Project.load(p)
-            if old.engine == engine and Path(old.root).resolve() == root.resolve():
+            if old.matches(root, engine, src, tgt):
                 return p.stem, old
         except (OSError, ValueError, TypeError, KeyError):
             # Không ghi đè cả file hỏng/không đọc được.
@@ -241,20 +241,13 @@ def api_extract(body: dict) -> dict:
     s = load_settings()
     PROJECTS.mkdir(parents=True, exist_ok=True)
     with LOCK:
-        name, old = find_project(game_root, eng, root.name)
+        src, tgt = s["src"], s["tgt"]
+        name, old = find_project(game_root, eng, root.name, src, tgt)
         ensure_project_idle(name)
-        src, tgt = (old.source_lang, old.target_lang) if old else (s["src"], s["tgt"])
         proj = extractors.extract(eng, game_root, src=src, tgt=tgt)
-        proj.source_lang, proj.target_lang = src, tgt
-        proj.translation_settings = project_options(old, s) if old else default_project_options(s)
         if old:
-            # Không mang bản dịch cũ sang câu đã thay đổi nội dung/người nói.
-            prev = {(e.id, e.text, e.speaker): e.translation for e in old.entries if e.translation}
-            for e in proj.entries:
-                e.translation = prev.get((e.id, e.text, e.speaker), "") or e.translation
-            if proj.engine == "unity":
-                have = {e.id for e in proj.entries}
-                proj.entries += [e for e in old.entries if e.id not in have and e.file == "(khi chơi)"]
+            proj.inherit(old)
+        proj.translation_settings = project_options(old, s) if old else default_project_options(s)
         proj.save(project_path(name))
     return project_summary(name, proj)
 
@@ -267,7 +260,8 @@ def project_summary(name: str, proj: Project) -> dict:
         mode = extractors.mode(proj.engine)
     except KeyError:
         mode = ""
-    return {"name": name, "engine": proj.engine, "root": proj.root, "done": done, "total": total, "mode": mode,
+    return {"name": name, "project_id": proj.project_id, "review": len(proj.history),
+            "engine": proj.engine, "root": proj.root, "done": done, "total": total, "mode": mode,
             "kinds": kinds, "src": proj.source_lang, "tgt": proj.target_lang,
             "translation_settings": project_options(proj, load_settings())}
 
@@ -303,7 +297,7 @@ def api_entries(q: dict) -> dict:
     page = rows[offset:offset + limit]
     return {"summary": project_summary(name, proj), "count": len(rows), "offset": offset,
             "entries": [{"id": e.id, "file": e.file, "text": e.text, "translation": e.translation,
-                         "speaker": e.speaker, "kind": e.kind} for e in page]}
+                         "speaker": e.speaker, "kind": e.kind, "signature": proj.signature(e)} for e in page]}
 
 
 def api_save_entry(body: dict) -> dict:
@@ -313,6 +307,8 @@ def api_save_entry(body: dict) -> dict:
         e = next((e for e in proj.entries if e.id == body["id"]), None)
         if e is None:
             raise ValueError("Không tìm thấy dòng này.")
+        if body.get("signature", proj.signature(e)) != proj.signature(e):
+            raise ValueError("Câu đã thay đổi. Hãy mở lại dự án.")
         e.translation = body.get("translation", "")
         proj.save(path)
     return {"ok": True}
@@ -381,7 +377,7 @@ def api_translate(body: dict) -> dict:
                     by_id = {e.id: e for e in fresh.entries}
                     for e, r in zip(chunk, res):
                         current = by_id.get(e.id)
-                        if (current is not None and current.text == e.text and current.speaker == e.speaker
+                        if (current is not None and fresh.signature(current) == proj.signature(e)
                                 and current.translation == e.translation):
                             current.translation = r
                     fresh.save(path)

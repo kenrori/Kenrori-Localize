@@ -11,7 +11,7 @@ import shutil
 import textwrap
 from pathlib import Path
 
-from ..project import Entry, Project
+from ..project import Entry, Project, digest
 
 DB_FIELDS = {
     "Actors.json": ["name", "nickname", "profile"],
@@ -55,6 +55,8 @@ def _add(proj, file, loc, text, kind, speaker=""):
 
 
 def _walk_commands(proj, file, cmds, base):
+    start = len(proj.entries)
+    context = digest([base, cmds])
     i, speaker = 0, ""
     while i < len(cmds):
         c = cmds[i]
@@ -81,6 +83,8 @@ def _walk_commands(proj, file, cmds, base):
         elif code in (320, 324, 325) and len(params) > 1:  # đổi tên / biệt danh / tiểu sử
             _add(proj, file, [base + [i, "parameters", 1]], params[1], "name")
         i += 1
+    for entry in proj.entries[start:]:
+        entry.context = context
 
 
 def extract(root: str | Path) -> Project:

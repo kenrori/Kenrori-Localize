@@ -10,7 +10,7 @@ import re
 import shutil
 from pathlib import Path
 
-from ..project import Entry, Project
+from ..project import Entry, Project, digest
 
 ATTR_RE = re.compile(r'\[(?:glink|button|ptext|mtext)\b[^\]]*?\btext\s*=\s*"([^"]*)"')
 TAG_ONLY_RE = re.compile(r"^(\s*\[[^\]]*\]\s*)+$")
@@ -41,6 +41,7 @@ def extract(root: str | Path) -> Project:
     for d in scenario_dirs(root):
         for path in sorted(d.rglob("*.ks")):
             rel = path.relative_to(root).as_posix()
+            label = ""
             speaker, in_script, in_comment = "", False, False
             for i, line in enumerate(_read(path)):
                 s = line.strip().rstrip("\r")
@@ -54,6 +55,10 @@ def extract(root: str | Path) -> Project:
                 if in_comment:
                     in_comment = not s.endswith("*/")
                     continue
+                if not in_script and s.startswith("*"):
+                    label = s
+                elif not in_script and (s.startswith("@") or TAG_ONLY_RE.match(s)):
+                    label = digest([label, s])
                 if in_script or not s or s.startswith((";", "*", "@")):
                     continue
                 if s.startswith("#"):
@@ -62,12 +67,13 @@ def extract(root: str | Path) -> Project:
                 for m in ATTR_RE.finditer(s):
                     proj.entries.append(Entry(
                         id=f"{rel}:{i + 1}:{m.start(1)}", file=rel, text=m.group(1),
-                        kind="choice", loc=[i, "attr", m.group(1)]))
+                        kind="choice", context=digest([label, speaker, s]),
+                        loc=[i, "attr", m.group(1)]))
                 if s.startswith("[") and (TAG_ONLY_RE.match(s) or ATTR_RE.search(s)):
                     continue
                 proj.entries.append(Entry(
                     id=f"{rel}:{i + 1}", file=rel, text=s, speaker=speaker, kind="dialogue",
-                    loc=[i, "line"]))
+                    context=label, loc=[i, "line"]))
     return proj
 
 

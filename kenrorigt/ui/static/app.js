@@ -259,7 +259,7 @@ $("#project-select").addEventListener("change", (e) => { currentProject = e.targ
 
 function updateSummary(s) {
   $("#tr-title").textContent = s.name;
-  $("#tr-sub").textContent = `${engineName(s.engine)}, thư mục ${s.root}`;
+  $("#tr-sub").textContent = `${engineName(s.engine)}, thư mục ${s.root} · ${s.src} → ${s.tgt} · ${s.review} bản cũ cần xem lại`;
   const pct = s.total ? Math.round((s.done / s.total) * 100) : 0;
   $("#tr-bar").style.width = `${pct}%`;
   $("#tr-count").textContent = `${s.done} / ${s.total} dòng (${pct}%)`;
@@ -312,7 +312,7 @@ async function loadLines() {
   updateSummary(r.summary);
   const list = $("#tr-lines");
   list.innerHTML = r.entries.length ? r.entries.map((e) => `
-    <li class="line ${e.translation ? "" : "todo"}" data-id="${esc(e.id)}" data-project="${esc(requestedProject)}">
+    <li class="line ${e.translation ? "" : "todo"}" data-id="${esc(e.id)}" data-signature="${e.signature}" data-project="${esc(requestedProject)}">
       <div class="who">${esc(e.speaker || (e.kind === "dialogue" ? "Người dẫn truyện" : KIND[e.kind]))}<small>${esc(e.file.split("/").pop())}</small></div>
       <div class="orig" lang="${esc(r.summary.src)}">${esc(e.text)}</div>
       <div><textarea rows="${Math.min(6, Math.max(2, e.text.split("\n").length + 1))}" aria-label="Bản dịch" placeholder="Chưa dịch">${esc(e.translation)}</textarea><div class="saved"></div></div>
@@ -336,7 +336,7 @@ $("#tr-lines").addEventListener("focusout", async (e) => {
   if (!ta || ta.value === ta.defaultValue) return;
   const li = ta.closest(".line");
   try {
-    await api("/api/entry", { name: li.dataset.project, id: li.dataset.id, translation: ta.value });
+    await api("/api/entry", { name: li.dataset.project, id: li.dataset.id, signature: li.dataset.signature, translation: ta.value });
     ta.defaultValue = ta.value;
     li.classList.toggle("todo", !ta.value);
     $(".saved", li).textContent = "Đã lưu";

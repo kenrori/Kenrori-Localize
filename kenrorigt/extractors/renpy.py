@@ -66,23 +66,26 @@ def extract(root: str | Path) -> Project:
     seen: set[str] = set()
     for path in _script_files(root):
         rel = path.relative_to(root).as_posix()
+        label = ""
         in_python = False
         py_indent = 0
         for lineno, line in enumerate(path.read_text(encoding="utf-8-sig", errors="replace").splitlines(), 1):
             stripped = line.strip()
+            if stripped.startswith("label "):
+                label = stripped
             if not stripped or stripped.startswith("#"):
                 continue
             indent = len(line) - len(line.lstrip())
             if in_python and indent > py_indent:
                 for m in UI_RE.finditer(line):
-                    _add(proj, seen, rel, lineno, unescape(m["str"]), "", "ui")
+                    _add(proj, seen, rel, lineno, label, unescape(m["str"]), "", "ui")
                 continue
             in_python = False
             if re.match(r"^(init\s+(-?\d+\s+)?)?python\b.*:\s*$", stripped) or stripped.startswith("$"):
                 if not stripped.startswith("$"):
                     in_python, py_indent = True, indent
                 for m in UI_RE.finditer(line):
-                    _add(proj, seen, rel, lineno, unescape(m["str"]), "", "ui")
+                    _add(proj, seen, rel, lineno, label, unescape(m["str"]), "", "ui")
                 continue
             m = SAY_RE.match(line)
             if m:
@@ -95,19 +98,19 @@ def extract(root: str | Path) -> Project:
                     pass
                 else:
                     kind = "choice" if m["colon"] and not who else ("ui" if head in UI_WORDS else "dialogue")
-                    _add(proj, seen, rel, lineno, text, "" if kind != "dialogue" else who, kind)
+                    _add(proj, seen, rel, lineno, label, text, "" if kind != "dialogue" else who, kind)
                     continue
             for m in UI_RE.finditer(line):
-                _add(proj, seen, rel, lineno, unescape(m["str"]), "", "ui")
+                _add(proj, seen, rel, lineno, label, unescape(m["str"]), "", "ui")
     return proj
 
 
-def _add(proj: Project, seen: set[str], rel: str, lineno: int, text: str, who: str, kind: str) -> None:
+def _add(proj: Project, seen: set[str], rel: str, lineno: int, label: str, text: str, who: str, kind: str) -> None:
     # Bảng tra theo nội dung, nên mỗi câu gốc chỉ cần một mục.
     if text in seen:
         return
     seen.add(text)
-    proj.entries.append(Entry(id=f"{rel}:{lineno}", file=rel, text=text, speaker=who, kind=kind, loc=[lineno]))
+    proj.entries.append(Entry(id=f"{rel}:{lineno}", file=rel, text=text, speaker=who, kind=kind, context=label, loc=[lineno]))
 
 
 MODE = "patch"

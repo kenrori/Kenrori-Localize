@@ -114,3 +114,22 @@ def test_unity_live(tmp_path):
     p.save(path)
     server.api_extract(body)
     assert Project.load(path).entries[-1].translation == "Trực tiếp"
+
+
+def test_replaced_game_and_stale_edit(tmp_path):
+    root = tmp_path / "Game"
+    path = scan(root, "Heal 100 HP")
+    original = translate(path)
+    entry = original.entries[0]
+    scan(root, "Heal 150 HP")
+    with pytest.raises(ValueError):
+        server.api_save_entry(dict(name=path.stem, id=entry.id, signature=original.signature(entry),
+                                   translation="Hồi 100 HP"))
+    (root / "package.json").write_text('{"name":"new game"}')
+    assert scan(root, "Heal 100 HP") != path
+
+
+def test_branch_context(tmp_path):
+    path = scan(tmp_path, '[if exp="f.a"]\nHeal 100 HP\n[endif]')
+    translate(path)
+    assert Project.load(scan(tmp_path, '[if exp="f.b"]\nHeal 100 HP\n[endif]')).progress() == (0, 1)
