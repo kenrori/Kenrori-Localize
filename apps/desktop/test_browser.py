@@ -2,6 +2,7 @@
 import json
 import subprocess
 import sys
+from time import perf_counter
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -17,10 +18,39 @@ def assets(route):
         route.abort()
 
 
+def measure(page, size):
+    page.set_default_timeout(60000)
+    page.get_by_text("Benchmark",exact=True).wait_for()
+    start = perf_counter()
+    page.get_by_text("Benchmark",exact=True).click()
+    page.locator(".row").first.wait_for()
+    assert page.locator(".row").count() == 50
+    opened = perf_counter()
+    search = page.get_by_label("Tìm trong tệp")
+    search.fill(f"Câu mẫu {size-1}")
+    page.locator(".row").filter(has_text=f"Câu mẫu {size-1}").wait_for()
+    assert page.locator(".row").count() == 1
+    filtered = perf_counter()
+    page.locator(".row").click()
+    editor = page.get_by_label("Sửa bản dịch")
+    page.locator(".row.selected").wait_for()
+    start_save = perf_counter()
+    editor.fill(f"Dịch {size-1}")
+    page.locator(".row.selected").filter(has_text=f"Dịch {size-1}").wait_for()
+    saved = perf_counter()
+    page.get_by_role("button",name="Thư viện").click()
+    page.get_by_text("Mở tiếp").click()
+    page.locator(".row.selected").filter(has_text=f"Dịch {size-1}").wait_for()
+    print(f"{size}: open={(opened-start)*1000:.0f}ms filter={(filtered-opened)*1000:.0f}ms "
+          f"save={(saved-start_save)*1000:.0f}ms")
+
+
 def main():
     from playwright.sync_api import sync_playwright
 
-    with subprocess.Popen([str(exe)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+    size = int(sys.argv[1]) if len(sys.argv)>1 else 0
+    cmd = [str(exe)] if not size else [str(Path("target/release/examples") / exe.name), str(size)]
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                           encoding="utf-8") as process, sync_playwright() as pw:
         def send(cmd, args):
             process.stdin.write(json.dumps([cmd, args]) + "\n")
@@ -36,6 +66,12 @@ def main():
         page.expose_function("invokeFixture", send)
         page.add_init_script("window.__TAURI_INTERNALS__={invoke:(cmd,args)=>window.invokeFixture(cmd,args||{})}")
         page.goto("http://localhost/")
+        if size:
+            measure(page, size)
+            assert not errors, errors
+            browser.close()
+            process.stdin.close()
+            return
         text = lambda s: page.get_by_text(s, exact=True)
         text("Chưa có dự án").wait_for()
         assert page.title() == "Kenrori Localize"
@@ -60,11 +96,36 @@ def main():
         page.get_by_role("searchbox").clear()
         text("Game").first.click()
         text("Map001.json").click()
-        text("Xin chào!").click()
+        page.locator(".row").filter(has_text="Xin chào!").click()
         page.locator(".row.selected").filter(has_text="Xin chào!").wait_for()
         page.get_by_role("button", name="Thư viện").click()
         text("Mở tiếp").click()
         page.locator(".row.selected").filter(has_text="Xin chào!").wait_for()
+        editor = page.get_by_label("Sửa bản dịch")
+        editor.fill("Chào bạn!")
+        page.locator(".row.selected").filter(has_text="Chào bạn!").wait_for()
+        text("Duyệt câu").click()
+        text("Đã duyệt").wait_for()
+        text("Thay thế").click()
+        page.get_by_label("Từ cần thay").fill("bạn")
+        page.get_by_label("Thay bằng").fill("cậu")
+        text("Áp dụng 1 câu").click()
+        page.locator(".row.selected").filter(has_text="Chào cậu!").wait_for()
+        text("Hoàn tác").click()
+        page.locator(".row.selected").filter(has_text="Chào bạn!").wait_for()
+        text("Đã duyệt").wait_for()
+        text("Từ điển").click()
+        page.get_by_label("Thuật ngữ").fill("こんにちは = Xin chào")
+        page.get_by_label("Xưng hô").fill("Ken = tớ/cậu")
+        text("Lưu từ điển").click()
+        text("Đã lưu từ điển").wait_for()
+        text("Xuất dịch").click()
+        text("Đã xuất tệp").wait_for()
+        text("Nhập dịch").click()
+        text("Đã lưu · 0 câu").wait_for()
+        page.get_by_label("Tìm trong tệp").fill("Chào bạn")
+        assert page.locator(".row").count() == 1
+        page.get_by_label("Tìm trong tệp").clear()
         page.get_by_title("Chế độ sáng").click()
         for width in (1280, 720, 360):
             page.set_viewport_size({"width": width, "height": 740})

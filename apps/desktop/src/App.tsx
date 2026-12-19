@@ -1,3 +1,4 @@
+import { Editor, type Dictionary, type Issue } from "./Editor";
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -38,7 +39,10 @@ type Project = Counts & {
   pinned: boolean;
   archived: boolean;
 };
-type Entry = {
+export type Entry = {
+  revision: number;
+  reviewed: boolean;
+  skip: boolean;
   id: string;
   file: string;
   text: string;
@@ -47,7 +51,9 @@ type Entry = {
   kind: string;
   needs_review: boolean;
 };
-type View = {
+export type View = {
+  dictionary: Dictionary;
+  notices: Record<string, Issue>;
   entries: Entry[];
   tree: Record<string, Counts>;
   issues: Record<string, number>;
@@ -111,6 +117,9 @@ export default function App() {
   const [dialog, setDialog] = useState<Scan[] | Preview | null>(null);
   const [current, setCurrent] = useState<{ p: Project; v: View } | null>(null);
   const [selection, select] = useState<Entry>();
+  const [filter, filterBy] = useState("all");
+  const [search, searchFor] = useState("");
+  const [blocked, block] = useState(false);
   const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   async function run(fn: () => Promise<void>) {
@@ -165,6 +174,8 @@ export default function App() {
       const e =
         v.entries.find((t) => t.file === p.last_file && t.id === p.last_id) ??
         v.entries[0];
+      filterBy("all");
+      searchFor("");
       setCurrent({ p, v });
       setPage(
         e
@@ -191,9 +202,23 @@ export default function App() {
       .querySelector(".row.selected")
       ?.scrollIntoView?.({ block: "nearest" });
   }, [selection]);
-  const rows =
-    current?.v.entries.filter((e) => e.file === selection?.file) ?? [];
   const { p, v } = current ?? {};
+  const rows =
+    v?.entries.filter(
+      (e) =>
+        e.file === selection?.file &&
+        (!search ||
+          [e.text, e.translation, e.speaker, e.id]
+            .join(" ")
+            .toLowerCase()
+            .includes(search.toLowerCase())) &&
+        (filter === "all" ||
+          (filter === "todo" &&
+            !e.skip &&
+            (!e.translation || e.needs_review)) ||
+          (filter === "review" && e.translation && !e.reviewed) ||
+          (filter === "errors" && v.notices?.[e.id])),
+    ) ?? [];
   const alert = error && (
     <div role="alert">
       {error}
@@ -220,6 +245,7 @@ export default function App() {
         <main className="workspace">
           <div className="line">
             <button
+              disabled={blocked}
               onClick={() => {
                 setCurrent(null);
                 void run(async () => {
@@ -250,11 +276,13 @@ export default function App() {
                           ? "selected"
                           : ""
                       }
-                      disabled={!first}
+                      disabled={blocked || !first}
                       title={file}
                       onClick={() => {
                         if (first) {
                           setPage(0);
+                          filterBy("all");
+                          searchFor("");
                           focus(p, first);
                         }
                       }}
@@ -279,6 +307,50 @@ export default function App() {
                 <h3>{selection?.file || "Chưa có câu"}</h3>
                 <small>{rows.length} câu</small>
               </div>
+              <div className="line">
+                <label>
+                  <Search />
+                  <input
+                    type="search"
+                    aria-label="Tìm trong tệp"
+                    placeholder="Tìm trong tệp"
+                    disabled={blocked}
+                    value={search}
+                    onChange={(e) => {
+                      setPage(0);
+                      searchFor(e.target.value);
+                    }}
+                  />
+                </label>
+                <select
+                  aria-label="Trạng thái"
+                  disabled={blocked}
+                  value={filter}
+                  onChange={(e) => {
+                    setPage(0);
+                    filterBy(e.target.value);
+                  }}
+                >
+                  <option value="all">Tất cả</option>
+                  <option value="todo">Chưa dịch</option>
+                  <option value="review">Chưa duyệt</option>
+                  <option value="errors">QA</option>
+                </select>
+              </div>
+              {selection && (
+                <Editor
+                  key={p.id + selection.id}
+                  id={p.id}
+                  entry={selection}
+                  view={v}
+                  rows={rows}
+                  block={block}
+                  update={(view, e) => {
+                    setCurrent({ p, v: view });
+                    select(e);
+                  }}
+                />
+              )}
               <div className="langs">
                 <b>Nguyên văn · {p.source}</b>
                 <b>Bản dịch · {p.target}</b>
@@ -288,6 +360,7 @@ export default function App() {
                   className={
                     "row " + (e.id === selection?.id ? "selected" : "")
                   }
+                  disabled={blocked}
                   key={e.id}
                   onClick={() => focus(p, e)}
                 >
@@ -309,6 +382,7 @@ export default function App() {
                     {e.text}
                   </span>
                   <span>
+                    {e.reviewed && <small>Đã duyệt</small>}
                     {e.needs_review && <small>Cần xem lại</small>}
                     {e.translation || <em>Chưa dịch</em>}
                   </span>
@@ -317,7 +391,7 @@ export default function App() {
               {rows.length > 50 && (
                 <div className="line">
                   <button
-                    disabled={!page}
+                    disabled={blocked || !page}
                     onClick={() => {
                       setPage(page - 1);
                       focus(p, rows[(page - 1) * 50]);
@@ -327,7 +401,7 @@ export default function App() {
                   </button>
                   Trang {page + 1}
                   <button
-                    disabled={(page + 1) * 50 >= rows.length}
+                    disabled={blocked || (page + 1) * 50 >= rows.length}
                     onClick={() => {
                       setPage(page + 1);
                       focus(p, rows[(page + 1) * 50]);

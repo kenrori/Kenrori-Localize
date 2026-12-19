@@ -1,4 +1,6 @@
 //! SQLite owns a copy. Never open a game file for writing during import.
+mod editor;
+pub use editor::{Bundle, Dictionary, Edit, Row};
 mod library;
 pub use library::Summary;
 use localize_core::{Entry, Project};
@@ -99,7 +101,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
         match version {
-            0 | 1 => {
+            0..=2 => {
                 if backup {
                     db.backup(
                         DatabaseName::Main,
@@ -111,10 +113,13 @@ impl Store {
                 if version == 0 {
                     tx.execute_batch(SCHEMA)?;
                 }
-                tx.execute_batch(library::MIGRATION)?;
+                if version < 2 {
+                    tx.execute_batch(library::MIGRATION)?;
+                }
+                tx.execute_batch(editor::MIGRATION)?;
                 tx.commit()?;
             }
-            2 => {}
+            3 => {}
             _ => return Err("Phiên bản dữ liệu không được hỗ trợ".into()),
         }
         Ok(Self { db })

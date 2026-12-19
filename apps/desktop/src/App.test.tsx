@@ -52,7 +52,7 @@ it("searches, opens the correct project and resumes the right bilingual row", as
   const input = await screen.findByRole("searchbox");
   fireEvent.change(input, { target: { value: "B/Game" } });
   fireEvent.click(await screen.findByText("Game"));
-  await screen.findByText("Thoát");
+  expect((await screen.findAllByText("Thoát")).length).toBe(2);
   expect(call).toHaveBeenCalledWith("open_project", { id: "B" });
   expect(screen.queryByText("A")).toBeNull();
 });

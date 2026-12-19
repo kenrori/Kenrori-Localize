@@ -1,3 +1,5 @@
+mod editor;
+pub use editor::Command;
 use localize_core::{progress, Entry, Progress};
 use localize_store::{Result, Store, Summary};
 use serde::Serialize;
@@ -11,6 +13,8 @@ use uuid::Uuid;
 pub struct Library(Store);
 #[derive(Serialize)]
 pub struct View {
+    pub dictionary: localize_store::Dictionary,
+    pub notices: BTreeMap<String, localize_core::Qa>,
     pub entries: Vec<Entry>,
     pub tree: BTreeMap<String, Progress>,
     pub issues: BTreeMap<String, usize>,
@@ -36,11 +40,9 @@ impl Library {
         let mut entries = self.0.project(id)?.entries;
         let tree = progress(&entries);
         let mut issues: BTreeMap<String, usize> = BTreeMap::new();
-        for entry in &mut entries {
-            // The renderer never needs arbitrary legacy metadata or game locations.
-            entry.extra.clear();
-            entry.loc = serde_json::Value::Null;
-            if !entry.skip && (entry.needs_review || entry.translation.contains('\0')) {
+        let notices = editor::redact(&self.0.engine(id)?, &mut entries);
+        for entry in &entries {
+            if notices.contains_key(&entry.id) {
                 let path = entry.file.replace('\\', "/");
                 let mut key = path.as_str();
                 loop {
@@ -53,6 +55,8 @@ impl Library {
             }
         }
         Ok(View {
+            notices,
+            dictionary: self.0.dictionary(id)?,
             entries,
             tree,
             issues,

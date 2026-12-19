@@ -123,6 +123,72 @@ fn ready(state: State<'_, Session>, window: tauri::WebviewWindow, loaded: usize)
     Ok(())
 }
 
+#[tauri::command]
+fn editor(
+    state: State<'_, Session>,
+    id: Uuid,
+    command: kenrori_localize::Command,
+) -> Reply<serde_json::Value> {
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .editor(id, command)
+        .map_err(message)
+}
+
+#[tauri::command]
+fn export_rows(state: State<'_, Session>, id: Uuid) -> Reply<bool> {
+    use std::io::Write;
+    let Some(path) = rfd::FileDialog::new()
+        .set_file_name("kenrori-localize.json")
+        .add_filter("JSON", &["json"])
+        .save_file()
+    else {
+        return Ok(false);
+    };
+    let dir = local_path(path.parent().ok_or("Đường dẫn không hợp lệ")?, true).map_err(message)?;
+    if path
+        .extension()
+        .is_none_or(|s| !s.eq_ignore_ascii_case("json"))
+    {
+        return Err("Chọn tên tệp .json mới.".into());
+    }
+    let bytes = state
+        .lib
+        .lock()
+        .map_err(message)?
+        .export_rows(id)
+        .map_err(message)?;
+    let mut f = fs::File::create_new(dir.join(path.file_name().ok_or("Thiếu tên tệp")?))
+        .map_err(|_| "Chọn tệp mới và kiểm tra quyền ghi.")?;
+    f.write_all(&bytes).map_err(message)?;
+    f.sync_all().map_err(message)?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn import_rows(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::Value>> {
+    let Some(path) = rfd::FileDialog::new()
+        .add_filter("JSON", &["json"])
+        .pick_file()
+    else {
+        return Ok(None);
+    };
+    let path = local_path(&path, false).map_err(message)?;
+    if path.metadata().map_err(message)?.len() > 256 * 1024 * 1024 {
+        return Err("Tệp vượt 256 MiB.".into());
+    }
+    let bytes = fs::read(path).map_err(message)?;
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .import_rows(id, &bytes)
+        .map(Some)
+        .map_err(message)
+}
+
 pub fn start() {
     tauri::Builder::default()
         .setup(|app| {
@@ -161,6 +227,9 @@ pub fn start() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            editor,
+            export_rows,
+            import_rows,
             choose_project,
             import_project,
             scan_folder,

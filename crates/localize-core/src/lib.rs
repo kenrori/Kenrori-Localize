@@ -40,6 +40,8 @@ pub struct Entry {
     pub reviewed: bool,
     #[serde(default)]
     pub needs_review: bool,
+    #[serde(default)]
+    pub revision: u64,
     #[serde(flatten)]
     pub extra: BTreeMap<String, Value>,
 }
@@ -86,4 +88,57 @@ pub fn progress(entries: &[Entry]) -> BTreeMap<String, Progress> {
         tree.get_mut("").unwrap().add(e);
     }
     tree
+}
+
+#[derive(Default, Debug, Serialize)]
+pub struct Qa {
+    pub errors: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+pub fn qa(engine: &str, source: &str, translation: &str) -> Qa {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static CODE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(
+        r"\\(?:[A-Za-z]+(?:\[[^\]\n]*\])?|.)|%(?:%|(?:\d+\$)?[+0-9.]*[a-zA-Z]|\d+)|\{[^{}\n]*\}|\[[^\]\n]*\]|</?[A-Za-z][^<>\n]*>|[0-9]+(?:[.,][0-9]+)*|\r?\n"
+    ).unwrap()
+    });
+    let mut result = Qa::default();
+    if translation.is_empty() {
+        return result;
+    }
+    if translation.trim().is_empty()
+        || translation
+            .chars()
+            .any(|c| c.is_control() && c != '\n' && c != '\t')
+    {
+        result
+            .errors
+            .push("Bản dịch trống hoặc có ký tự điều khiển không hợp lệ.".into());
+    }
+    let tokens = |text: &str| {
+        CODE.find_iter(text)
+            .map(|m| m.as_str().to_owned())
+            .collect::<Vec<_>>()
+    };
+    if tokens(source) != tokens(translation) {
+        result
+            .errors
+            .push("Mã điều khiển, biến, thẻ, số hoặc xuống dòng không khớp.".into());
+    }
+    if engine == "tyrano"
+        && translation.starts_with(['#', '@', '*', ';'])
+        && !source.starts_with(['#', '@', '*', ';'])
+    {
+        result
+            .errors
+            .push("Ký tự đầu dòng sẽ biến lời thoại thành lệnh Tyrano.".into());
+    }
+    if translation.chars().count() > source.chars().count() * 3 + 16 {
+        result
+            .warnings
+            .push("Bản dịch dài hơn nhiều so với nguyên văn.".into());
+    }
+    result
 }

@@ -455,3 +455,65 @@ aside small {
   color: var(--accent);
   margin-bottom: 6px;
 }
+.editor {
+  padding: 14px;
+  background: var(--bg);
+  border-radius: 10px;
+  margin-bottom: 18px;
+}
+.editor .line {
+  margin: 0 0 8px;
+}
+.source {
+  white-space: pre-wrap;
+  padding: 6px 0 12px;
+}
+.editor textarea,
+.sheet select {
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.editor textarea {
+  width: 100%;
+  resize: vertical;
+  display: block;
+}
+.editor textarea:focus,
+.sheet select:focus {
+  outline: 2px solid var(--accent);
+}
+.editor fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 10px 0 0;
+  border: 0;
+  margin: 0;
+  min-width: 0;
+}
+.editor button {
+  font-size: 13px;
+  padding: 7px 9px;
+}
+.editor button:disabled {
+  opacity: 0.52;
+}
+.tray {
+  padding-top: 12px;
+  max-height: 360px;
+  overflow: auto;
+}
+.tray label {
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.tray input {
+  width: 100%;
+}
+.tray p {
+  white-space: pre-wrap;
+}
