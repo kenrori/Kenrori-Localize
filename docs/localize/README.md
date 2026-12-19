@@ -1,8 +1,8 @@
 # Kenrori Localize · Hồ sơ tiếp quản
 
-Mốc khảo sát [KenroriGT 0.3.1](https://github.com/kenrori/KenroriGT/tree/4a212ce186421bcb03f40091eca2f8b6d1e86c45). Đối chiếu lại khi nhánh cơ sở thay đổi. Đây là kế hoạch chuyển đổi, chưa có ứng dụng Rust hay bộ cài mới trong thay đổi tài liệu này.
+Mốc khảo sát [Python 0.3.1](../../). Đối chiếu lại khi nhánh cơ sở thay đổi. Đây là kế hoạch chuyển đổi, chưa có ứng dụng Rust hay bộ cài mới trong thay đổi tài liệu này.
 
-**Bắt đầu** bằng [AGENTS.md](../../AGENTS.md), sau đó chọn đúng một nhiệm vụ trong [PROMPTS.md](PROMPTS.md). Xem [ROADMAP.md](ROADMAP.md) để biết thứ tự, [ARCHITECTURE.md](ARCHITECTURE.md) cho hợp đồng dữ liệu và [ACCEPTANCE.md](ACCEPTANCE.md) cho điều kiện nghiệm thu.
+**Bắt đầu** bằng [AGENTS.md](../../AGENTS.md), sau đó dùng một prompt chạy tuần tự P0a đến R8 trong [PROMPTS.md](PROMPTS.md). Xem [ROADMAP.md](ROADMAP.md) để biết thứ tự, [ARCHITECTURE.md](ARCHITECTURE.md) cho hợp đồng dữ liệu và [ACCEPTANCE.md](ACCEPTANCE.md) cho điều kiện nghiệm thu.
 
 ## Người dùng và mục tiêu
 
@@ -18,7 +18,7 @@ Một dịch giả Việt Nam quản lý nhiều game. Mở lại đúng file v�
 | [extractors](../../kenrorigt/extractors/) | RPG Maker MV/MZ, Ren’Py, TyranoScript, Unity. Kiểm tra từng đường extract/inject/remove/patch_files riêng. |
 | [translators.py](../../kenrorigt/translators.py) | Mask/unmask, cache, glossary, nhà cung cấp. Cách ly theo dự án, ngữ cảnh, model và phiên bản từ điển. |
 | [cli.py](../../kenrorigt/cli.py) và screen/ | Duy trì CLI, OCR và overlay cũ. Hoãn chuyển các tiện ích này cho đến khi quy trình dịch file ổn định. |
-| [build.yml](../../.github/workflows/build.yml) | Test Python, build Windows, kiểm tra giao diện theo tên KenroriGT. Push main có thể phát hành nếu chưa có release tương ứng. Tách CI thử nghiệm khỏi release. |
+| [build.yml](../../.github/workflows/build.yml) | Test Python, build Windows, kiểm tra giao diện theo thương hiệu Python cũ. Push main có thể phát hành nếu chưa có release tương ứng. Tách CI thử nghiệm khỏi release. |
 
 ## Quy ước giao diện
 
