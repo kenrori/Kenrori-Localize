@@ -22,8 +22,36 @@ pub struct Report {
     pub fingerprint: String,
 }
 
+fn contains_credentials(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::Object(items) => items.iter().any(|(key, v)| {
+            matches!(
+                key.to_ascii_lowercase().replace(['_', '-'], "").as_str(),
+                "apikey"
+                    | "apikeys"
+                    | "bridgesecret"
+                    | "accesstoken"
+                    | "authorization"
+                    | "password"
+            ) || contains_credentials(v)
+        }),
+        serde_json::Value::Array(items) => items.iter().any(contains_credentials),
+        _ => false,
+    }
+}
+
+fn missing_root(root: &str) -> bool {
+    let path = Path::new(root);
+    !path.is_absolute() || root.replace('\\', "/").starts_with("//") || !path.is_dir()
+}
+
 fn parse(raw: &[u8]) -> Result<(Project, Report)> {
-    let p: Project = serde_json::from_slice(raw.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(raw))?;
+    let data: serde_json::Value =
+        serde_json::from_slice(raw.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(raw))?;
+    if contains_credentials(&data) {
+        return Err("Tệp có trường thông tin xác thực. Hãy loại bỏ trước khi nhập.".into());
+    }
+    let p: Project = serde_json::from_value(data)?;
     let mut seen = BTreeSet::new();
     let mut duplicates = BTreeSet::new();
     let mut unknown: BTreeSet<_> = p.extra.keys().cloned().collect();
@@ -35,10 +63,7 @@ fn parse(raw: &[u8]) -> Result<(Project, Report)> {
     }
     let report = Report {
         total: p.entries.len(),
-        missing_root: !Path::new(&p.root).is_absolute()
-            || p.root.starts_with(['\\', '/'])
-                && p.root.get(1..2).is_some_and(|s| s == "\\" || s == "/")
-            || !Path::new(&p.root).is_dir(),
+        missing_root: missing_root(&p.root),
         duplicates,
         unknown,
         fingerprint: format!("{:x}", Sha256::digest(raw)),

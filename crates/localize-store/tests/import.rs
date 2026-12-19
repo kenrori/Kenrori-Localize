@@ -150,3 +150,15 @@ fn actual_python_exports() {
     }
     assert_eq!(db.count().unwrap(), 2);
 }
+
+#[test]
+fn never_store_legacy_provider_credentials() {
+    let temp = tempdir().unwrap();
+    let mut store = Store::open(&temp.path().join("safe.db")).unwrap();
+    let mut p = fixture();
+    p["translation_settings"] = json!({"api_keys":{"test":"fixture-only"}});
+    assert!(store
+        .import_bytes(&serde_json::to_vec(&p).unwrap(), "Demo", false)
+        .is_err());
+    assert_eq!(store.count().unwrap(), 0);
+}

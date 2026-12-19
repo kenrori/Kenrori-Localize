@@ -64,3 +64,20 @@ fn ignore_link_to_external_game() {
     std::os::unix::fs::symlink(out.path(), tmp.path().join("www")).unwrap();
     assert!(scan(tmp.path()).unwrap().is_empty());
 }
+
+#[test]
+fn stale_drafts_not_counted_and_folder_warnings() {
+    let tmp = tempdir().unwrap();
+    let mut app = Library::open(&tmp.path().join("demo.db")).unwrap();
+    let raw = serde_json::json!({"root":"missing","engine":"tyrano","source_lang":"ja","target_lang":"vi",
+         "entries":[{"id":"a","file":"dir/data.ks","text":"one","translation":"một","needs_review":true},
+                    {"id":"b","file":"dir/data.ks","text":"two","skip":true}]});
+    let id = app
+        .import(&serde_json::to_vec(&raw).unwrap(), "Tên", false)
+        .unwrap();
+    let p = app.list().unwrap().pop().unwrap();
+    assert_eq!((p.total, p.translated, p.reviewed), (1, 0, 0));
+    let v = app.open_project(id).unwrap();
+    assert_eq!(v.issues["dir"], 1);
+    assert_eq!(v.issues["dir/data.ks"], 1);
+}
