@@ -6,8 +6,8 @@ Repo 1480103059, main 4a212ce, tài liệu 78a790b, tiếp tục [draft PR #1](h
 |---|---|---|
 |P0a|PASSED|6a966e4|
 |P0b|PASSED|b0123fa|
-|R1|IN_PROGRESS|—|
-|R2|TODO|—|
+|R1|PASSED|4dade4f|
+|R2|IN_PROGRESS|—|
 |R3|TODO|—|
 |R4|TODO|—|
 |R5|TODO|—|
@@ -34,3 +34,11 @@ Hai thư mục Game, trùng slug, đổi metadata, ngôn ngữ, người nói, n
 2168040 tái hiện 12 lỗi. b0123fa Debian 13, Python 3.12.14, `python -m pytest -q tests/test_installation.py` 12/0/0, `python -m pytest -q` 97/0/0. Kiểm tra cú pháp JS, wheel như P0a, Chromium headless sửa và mở lại, chèn, ZIP rồi gỡ, kiểm tra byte gốc đạt. Mẫu KS BOM + CRLF, CLI hai lần gỡ, thay build, .bak lạ, thiếu/hỏng backup, UI RPG với save và mod, lỗi ghi giữa chừng, Unity plugin ngoài, hướng dẫn SHA-256. Hai kỳ vọng cũ đã thay bằng kiểm tra bảo toàn tệp live Unity và loại plugins.js dùng chung khỏi ZIP.
 
 Nhật ký riêng trong KENRORIGT_HOME/installs, gỡ trước khi đổi phiên bản. Khi mất điện và còn pending.json, dừng để kiểm tra thủ công. Chưa có Patcher R7. Không phân phối ZIP mẫu. Khôi phục mã bằng git revert b0123fa 2168040 sau khi gỡ trên bản sao đã kiểm chứng.
+
+[CI Windows P0b](https://github.com/kenrori/KenroriGT/actions/runs/50513753248) đạt cả hai tác vụ.
+
+## R1 • M01–02
+
+4dade4f Debian 13 x64, Rust 1.100.1, SQLite đóng gói. `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo build --workspace --locked` đạt, `cargo test --workspace` 5/0/0, `python -m pytest -q` 97/0/0. JSON mẫu do Project.save ở 4a212ce và b0123fa tạo, mẫu mở rộng Unicode, khóa lạ, ID trùng, thiếu root, nhập lại, sao chép, lỗi DDL và lỗi giữa 2 câu. Kiểm tra byte gốc sau mở lại. Tổng 1/100 cho cả dịch và duyệt, mẫu số 0 trả None. Chỉ nhập bản JSON dự án tin cậy không chứa bí mật. Chưa liên kết game mất root. Thoát ứng dụng, giữ DB và phục hồi bản .bak trước migration nếu cần. Có thể dùng lại Python và JSON nguyên trạng. Hoàn tác mã bằng git revert 4dade4f b08cfa2.
+
+Đối chiếu cargo metadata --locked và Cargo.lock. rusqlite 0.32.1, libsqlite3-sys 0.30.1 (MIT, SQLite public domain), serde 1.0.230, serde_json 1.0.157, sha2 0.10.9, uuid 1.29.3 và tempfile 3.27.0 có lựa chọn MIT hoặc Apache-2.0. Giữ thông báo theo phụ thuộc, kể cả Unicode-3.0, trước khi phân phối.
