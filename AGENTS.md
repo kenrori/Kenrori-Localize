@@ -1,11 +1,11 @@
-# Kenrori Localize | Hướng dẫn làm việc trong KenroriGT
+# Kenrori Localize | Hướng dẫn tiếp quản
 
-Tên sản phẩm mới là **Kenrori Localize**. Bộ cài bản dịch dự kiến mang tên **Kenrori Patcher**. Giữ tên repo, lịch sử Git, lệnh kenrorigt, thư mục .kenrorigt và khả năng mở dự án Python trong giai đoạn chuyển đổi. Đích đã chốt là Rust + Tauri 2.
+Tên sản phẩm mới là **Kenrori Localize**. Bộ cài bản dịch dự kiến mang tên **Kenrori Localize Patcher**. Repo đích kenrori/Kenrori-Localize. Giữ, lịch sử Git, lệnh kenrorigt, thư mục .kenrorigt và khả năng mở dự án Python trong giai đoạn chuyển đổi. Đích đã chốt là Rust + Tauri 2.
 
 ## Bắt đầu mỗi nhiệm vụ
 
 1. Đọc [hồ sơ tiếp quản](docs/localize/README.md), [kiến trúc](docs/localize/ARCHITECTURE.md), [kiểm thử](docs/localize/ACCEPTANCE.md) và [lộ trình](docs/localize/ROADMAP.md). Đối chiếu với HEAD và các hướng dẫn trong thư mục đang sửa. Phân biệt hiện trạng và đề xuất.
-2. Xem git status, bảo toàn thay đổi của người khác. Mỗi nhiệm vụ làm trên nhánh riêng từ mốc đã xác minh. Giữ phạm vi một PR có thể kiểm tra và hoàn tác. Không tự merge, thay release workflow, tăng phiên bản, tạo tag hay phát hành nếu nhiệm vụ không yêu cầu.
+2. Xem git status, bảo toàn thay đổi của người khác. Chạy tuần tự P0a đến R8 theo docs/localize/PROMPTS.md trên một nhánh tích hợp, từng mốc có commit kiểm thử riêng. Chỉ chuyển mốc khi PASSED. Không cần chờ merge giữa các mốc. Không tự merge, thay release workflow, tăng phiên bản, tạo tag hay phát hành nếu nhiệm vụ không yêu cầu.
 3. Phản hồi bằng tiếng Việt. Ghi rõ giới hạn đã kiểm thử, file thay đổi, lệnh và kết quả, cách hoàn tác, việc tiếp theo. Cập nhật trạng thái trong ROADMAP bằng bằng chứng thực tế. Không đánh dấu đạt nếu môi trường thiếu công cụ.
 
 ## Nguyên tắc bắt buộc của sản phẩm
