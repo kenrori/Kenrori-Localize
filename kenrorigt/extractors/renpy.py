@@ -155,7 +155,7 @@ def inject(proj: Project, font: str | None = None) -> list[Path]:
         conflict("định dạng font")
     pairs = [(e.text, e.translation) for e in proj.entries if e.translation and e.translation != e.text]
     lines = [
-        "# Tự sinh bởi KenroriGT (Kenrori Game Translation) — xoá file này để quay về bản gốc.",
+        "# Tự sinh bởi Kenrori Localize — xoá file này để quay về bản gốc.",
         *([FONT_MARK + copied_font.name] if copied_font else []),
         "init 999 python:",
         "    _kenrorigt_tl = {",

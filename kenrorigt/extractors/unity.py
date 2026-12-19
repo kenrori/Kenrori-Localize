@@ -1,15 +1,15 @@
 """Game Unity: trích chữ trong asset + hiển thị bản dịch bằng plugin XUnity.AutoTranslator.
 
-Unity đóng gói chữ trong file asset nhị phân, sửa trực tiếp rất dễ làm hỏng game. KenroriGT làm theo cách patch:
+Unity đóng gói chữ trong file asset nhị phân, sửa trực tiếp rất dễ làm hỏng game. Kenrori Localize làm theo cách patch:
 
 1. Trích xuất: dò các chuỗi tiếng Nhật/Trung/Hàn trong file asset (chuỗi Unity lưu dạng độ dài 4 byte +
    UTF-8), trong TextAsset (kịch bản, CSV, JSON) và trong StreamingAssets. Bundle nén (data.unity3d,
    AssetBundle) đọc được nếu cài UnityPy. Câu đã có trong file dịch của XUnity cũng được nhập vào.
-2. Khi chơi: XUnity.AutoTranslator gửi từng câu hiện trên màn hình về KenroriGT (CustomTranslate);
-   KenroriGT dịch, trả về cho game và thêm câu đó vào dự án để soát lại.
+2. Khi chơi: XUnity.AutoTranslator gửi từng câu hiện trên màn hình về Kenrori Localize (CustomTranslate);
+   Kenrori Localize dịch, trả về cho game và thêm câu đó vào dự án để soát lại.
 3. Chèn: ghi bản dịch đã soát ra BepInEx/Translation/<lang>/Text/KenroriGT.txt. XUnity thay chữ khi
-   game hiển thị, nên không file nào của game bị sửa. Gỡ = xoá các file của KenroriGT (và plugin nếu
-   KenroriGT đã cài).
+   game hiển thị, nên không file nào của game bị sửa. Gỡ = xoá các file của Kenrori Localize (và plugin nếu
+   Kenrori Localize đã cài).
 """
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from ..project import Entry, Project
 MODE = "patch"
 OUR_FILE = "KenroriGT.txt"           # bản dịch đã soát (tên không bắt đầu bằng "_": XUnity coi đó là file tự sinh)
 LIVE_FILE = "_KenroriGT_live.txt"    # XUnity tự ghi khi dịch lúc chơi
-MANIFEST = "kenrorigt_unity.json"    # nằm trong BepInEx/: ghi lại những gì KenroriGT đã thêm vào game
+MANIFEST = "kenrorigt_unity.json"    # nằm trong BepInEx/: ghi lại những gì Kenrori Localize đã thêm vào game
 CONFIG = Path("BepInEx/config/AutoTranslatorConfig.ini")
 
 SEED_RE = re.compile(rb"[\xe3-\xe9\xea-\xed][\x80-\xbf]{2}")
@@ -484,7 +484,7 @@ def asset_patterns(backend: str, arch: str) -> tuple[str, str]:
 
 def _releases(repo: str, session) -> list[dict]:
     r = session.get(f"https://api.github.com/repos/{repo}/releases", params={"per_page": 30}, timeout=30,
-                    headers={"Accept": "application/vnd.github+json", "User-Agent": "KenroriGT"})
+                    headers={"Accept": "application/vnd.github+json", "User-Agent": "kenrori-localize"})
     if not r.ok:
         raise ConnectionError(f"Không lấy được danh sách bản phát hành của {repo} (HTTP {r.status_code}).")
     return r.json()
@@ -521,7 +521,7 @@ def download_plugin(root: Path, cache: Path, session=None) -> list[Path]:
         hit = None
         if repo == BEPINEX_REPO and info["backend"] == "il2cpp":
             try:
-                r = session.get(BE_BUILDS, timeout=30, headers={"User-Agent": "KenroriGT"})
+                r = session.get(BE_BUILDS, timeout=30, headers={"User-Agent": "kenrori-localize"})
                 hit = pick_be_build(r.text, info["arch"]) if r.ok else None
             except requests.RequestException:
                 hit = None
@@ -532,7 +532,7 @@ def download_plugin(root: Path, cache: Path, session=None) -> list[Path]:
         dest = cache / name
         if not dest.exists():
             cache.mkdir(parents=True, exist_ok=True)
-            r = session.get(url, timeout=300, headers={"User-Agent": "KenroriGT"})
+            r = session.get(url, timeout=300, headers={"User-Agent": "kenrori-localize"})
             if not r.ok:
                 raise ConnectionError(f"Tải {name} thất bại (HTTP {r.status_code}).")
             tmp = dest.with_suffix(".part")

@@ -144,13 +144,13 @@ def _fit_lines(text: str, slots: int, wrap: int | None) -> list[str]:
 MODE = "patch"
 PLUGIN_TEMPLATE = """//=============================================================================
 // {name}.js
-// Bản dịch ({lang}) tạo bởi KenroriGT (Kenrori Game Translation).
+// Bản dịch ({lang}) tạo bởi Kenrori Localize.
 // Tắt plugin này trong plugins.js (hoặc dùng "Gỡ bản dịch") để chơi bản gốc.
 //=============================================================================
 /*:
  * @target MZ
- * @plugindesc Bản dịch {lang} tạo bởi KenroriGT. Tắt plugin để chơi bản gốc.
- * @author KenroriGT
+ * @plugindesc Bản dịch {lang} tạo bởi Kenrori Localize. Tắt plugin để chơi bản gốc.
+ * @author Kenrori Localize
  */
 (function () {{
   "use strict";

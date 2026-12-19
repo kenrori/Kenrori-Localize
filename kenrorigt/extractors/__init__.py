@@ -20,7 +20,7 @@ def get(engine_id: str):
     if mod is None:
         raise KeyError(
             f"Chưa có bộ trích xuất cho engine '{engine_id}'. "
-            "Hãy dùng chế độ dịch màn hình (kenrorigt screen) hoặc công cụ gợi ý trong `kenrorigt detect`."
+            "Hãy dùng chế độ dịch màn hình (kenrori-localize screen) hoặc công cụ gợi ý trong `kenrori-localize detect`."
         )
     return mod
 
@@ -45,7 +45,7 @@ def remove(proj: Project) -> list[Path]:
 
 
 README_PATCH = """Bản dịch {lang} cho {game}
-Tạo bởi KenroriGT (Kenrori Game Translation) — engine: {engine}
+Tạo bởi Kenrori Localize — engine: {engine}
 
 CÀI ĐẶT
   Đóng game. Giải nén vào thư mục tạm, đối chiếu SHA-256 với SHA256SUMS.txt.
@@ -101,7 +101,7 @@ def export_patch(proj: Project, zip_path: str | Path) -> Path:
             sums.append(f"{hashlib.sha256(data.encode()).hexdigest()}  {arc}")
             z.writestr(arc, data)
         z.writestr("SHA256SUMS.txt", "\n".join(sums) + "\n")
-        z.writestr("README_KenroriGT.txt", README_PATCH.format(
+        z.writestr("README_kenrori-localize.txt", README_PATCH.format(
             lang=proj.target_lang, game=root.name, engine=proj.engine, install=install, uninstall=uninstall))
     return zip_path
 

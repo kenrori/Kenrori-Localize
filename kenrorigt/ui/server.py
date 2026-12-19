@@ -1,4 +1,4 @@
-"""Giao diện web chạy trên máy: `kenrorigt ui`.
+"""Giao diện web chạy trên máy: `kenrori-localize ui`.
 
 Máy chủ chỉ nghe ở 127.0.0.1 và yêu cầu token ngẫu nhiên trong mỗi request API, để trang web
 khác mở trong trình duyệt không thể gọi vào (vì API này đọc/ghi file và chạy overlay).
@@ -234,7 +234,7 @@ def api_extract(body: dict) -> dict:
     else:
         dets = [d for d in engines.detect(root, top=10) if d.engine.extractor]
         if not dets:
-            raise ValueError("Không nhận ra engine nào KenroriGT trích xuất được. Hãy tự chọn engine.")
+            raise ValueError("Không nhận ra engine nào Kenrori Localize trích xuất được. Hãy tự chọn engine.")
         d = dets[0]
         eng = d.engine.id
     game_root = (Path(d.root) if d else root).resolve()
@@ -417,7 +417,7 @@ def api_remove(body: dict) -> dict:
 def api_patch(body: dict) -> dict:
     name = body["name"]
     proj = Project.load(project_path(name))
-    z = extractors.export_patch(proj, HOME / "patches" / f"{name}_{proj.target_lang}_KenroriGT.zip")
+    z = extractors.export_patch(proj, HOME / "patches" / f"{name}_{proj.target_lang}_kenrori-localize.zip")
     return {"path": str(z), "folder": str(z.parent)}
 
 
@@ -425,7 +425,7 @@ def api_open_folder(body: dict) -> dict:
     """Mở thư mục chứa patch trong Explorer/Finder."""
     folder = Path(body["path"])
     if not folder.is_dir() or (HOME / "patches").resolve() not in [folder.resolve(), *folder.resolve().parents]:
-        raise ValueError("Chỉ mở được thư mục patch của KenroriGT.")
+        raise ValueError("Chỉ mở được thư mục patch của Kenrori Localize.")
     if sys.platform == "win32":
         os.startfile(folder)  # noqa: S606
     else:
@@ -669,7 +669,7 @@ def api_unity_bridge(body: dict) -> dict:
     if not body.get("on"):
         if BRIDGE["project"] == name:
             stop_bridge()
-        unity.configure(root, proj.source_lang, proj.target_lang)  # tắt dịch qua KenroriGT
+        unity.configure(root, proj.source_lang, proj.target_lang)  # tắt dịch qua Kenrori Localize
         return {"bridge": False}
     stop_bridge()
     with LOCK:
@@ -745,7 +745,7 @@ def make_handler(token: str):
 
         def _api(self, table: dict, arg) -> None:
             if self.headers.get("X-Token") != token:
-                return self._json(403, {"error": "Phiên không hợp lệ. Mở lại giao diện bằng lệnh kenrorigt ui."})
+                return self._json(403, {"error": "Phiên không hợp lệ. Mở lại giao diện bằng lệnh kenrori-localize ui."})
             fn = table.get(urlparse(self.path).path)
             if not fn:
                 return self._json(404, {"error": "Không có API này."})
@@ -787,7 +787,7 @@ def serve(port: int = 0, open_window: bool = True) -> None:
     token = secrets.token_urlsafe(16)
     httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(token))
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
-    print(f"KenroriGT đang chạy tại {url}  (Ctrl+C để thoát)")
+    print(f"Kenrori Localize đang chạy tại {url}  (Ctrl+C để thoát)")
     try:
         if open_window and _open_app_window(httpd, url):
             return
@@ -812,7 +812,7 @@ def _open_app_window(httpd, url: str) -> bool:
         return False
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     try:
-        webview.create_window("KenroriGT – Kenrori Game Translation", url,
+        webview.create_window("Kenrori Localize", url,
                               width=1240, height=820, min_size=(900, 600))
         webview.start()
         return True

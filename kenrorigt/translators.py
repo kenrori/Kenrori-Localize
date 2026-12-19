@@ -1,4 +1,4 @@
-"""Các dịch vụ dịch mà KenroriGT dùng được.
+"""Các dịch vụ dịch mà Kenrori Localize dùng được.
 
 Ba nhóm:
 - AI hiểu ngữ cảnh (LLM): Claude, ChatGPT/OpenAI, Gemini, DeepSeek, Grok, Mistral, Qwen,
@@ -485,7 +485,7 @@ class OpenAICompatTranslator(LLMTranslator):
         if self.api_key:
             h["Authorization"] = f"Bearer {self.api_key}"
         if self.provider.id == "openrouter":
-            h["X-Title"] = "KenroriGT"
+            h["X-Title"] = "Kenrori Localize"
         return h
 
     def _chat(self, messages: list[dict], want_json: bool) -> str:

@@ -239,7 +239,7 @@ def test_bridge_flow(home, tmp_path):
     proj = Project.load(server.project_path(name))
     e = next(e for e in proj.entries if e.text == "新しいセリフ。")
     assert e.file == "(khi chơi)" and e.translation == "[vi] 新しいセリフ。"
-    # Sửa tay trong KenroriGT: lần sau game nhận bản đã sửa.
+    # Sửa tay trong Kenrori Localize: lần sau game nhận bản đã sửa.
     server.api_save_entry({"name": name, "id": e.id, "translation": "Câu thoại mới."})
     assert ask("新しいセリフ。") == (200, "Câu thoại mới.")
     st = server.api_unity_status({"name": [name]})

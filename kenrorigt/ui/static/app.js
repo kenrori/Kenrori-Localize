@@ -80,7 +80,7 @@ function manualPick(folder, current = "") {
   const opts = ENGINE_LIST.filter((e) => e.extractor)
     .map((e) => `<option value="${esc(e.id)}" ${e.id === current ? "selected" : ""}>${esc(e.name)}</option>`).join("");
   return `<div class="manual-pick">
-    <label for="pick-engine"><b>Nhận diện sai hoặc không nhận ra?</b> Tự chọn engine rồi trích xuất. KenroriGT tự tìm thư mục game bên trong.</label>
+    <label for="pick-engine"><b>Nhận diện sai hoặc không nhận ra?</b> Tự chọn engine rồi trích xuất. Kenrori Localize tự tìm thư mục game bên trong.</label>
     <div class="pick-row"><select id="pick-engine"><option value="">Chọn engine…</option>${opts}</select>
     <button class="secondary" data-extract="${esc(folder)}" data-pick="#pick-engine">Trích xuất</button></div></div>`;
 }
@@ -108,7 +108,7 @@ function nextSteps(eng, folder) {
 function verdict(eng, extra = "") {
   const tags = [
     eng.is_vn ? `<span class="tag vn">Visual Novel</span>` : "",
-    eng.extractor ? `<span class="tag ok">KenroriGT trích xuất được</span>` : "",
+    eng.extractor ? `<span class="tag ok">Kenrori Localize trích xuất được</span>` : "",
     `<span class="tag">${esc(METHOD[eng.method])}</span>`,
   ].join("");
   return `<div class="verdict"><span class="label">Engine</span>
@@ -122,7 +122,7 @@ function renderFolder(r) {
       ${manualPick(r.path)}
       ${structureHtml(r)}</div>`;
   }
-  // Ưu tiên engine KenroriGT trích xuất được nếu điểm gần bằng engine bọc ngoài (NW.js, Electron…).
+  // Ưu tiên engine Kenrori Localize trích xuất được nếu điểm gần bằng engine bọc ngoài (NW.js, Electron…).
   let dets = r.detections;
   const ext = dets.find((d) => d.extractor);
   if (ext && !dets[0].extractor && ext.score >= dets[0].score / 2) dets = [ext, ...dets.filter((d) => d !== ext)];
@@ -132,7 +132,7 @@ function renderFolder(r) {
   const others = rest.filter((d) => d.score >= 4);
   return `<div class="result">
     ${verdict(top, meter)}
-    ${top.subdir ? `<p class="note ok">Game nằm trong thư mục con <code>${esc(top.subdir)}</code>. KenroriGT sẽ làm việc với thư mục đó.</p>` : ""}
+    ${top.subdir ? `<p class="note ok">Game nằm trong thư mục con <code>${esc(top.subdir)}</code>. Kenrori Localize sẽ làm việc với thư mục đó.</p>` : ""}
     ${top.notes ? `<p class="note">${esc(top.notes)}</p>` : ""}
     ${nextSteps(top, r.path)}
     ${manualPick(r.path, top.extractor ? top.id : "")}
@@ -292,7 +292,7 @@ const PATCH_TEXT = {
   renpy: (l) => `Dạng patch: bản dịch nằm trong một file riêng (game/zz_kenrorigt_${l}.rpy). File gốc của game giữ nguyên.`,
   rpgmaker_mv: RPG_TEXT,
   rpgmaker_mz: RPG_TEXT,
-  unity: (l) => `Dạng patch: bản dịch nằm trong BepInEx/Translation/${l}/Text/KenroriGT.txt và được plugin XUnity.AutoTranslator hiển thị trong game. File gốc của game không bị sửa; Gỡ bản dịch xoá luôn plugin nếu KenroriGT đã cài.`,
+  unity: (l) => `Dạng patch: bản dịch nằm trong BepInEx/Translation/${l}/Text/KenroriGT.txt và được plugin XUnity.AutoTranslator hiển thị trong game. File gốc của game không bị sửa; Gỡ bản dịch xoá luôn plugin nếu Kenrori Localize đã cài.`,
   tyrano: () => "TyranoScript không nạp được kịch bản từ thư mục khác, nên bản dịch ghi thẳng vào file .ks. Bản gốc được lưu riêng theo bản game và kiểm tra SHA-256; bấm Gỡ bản dịch để khôi phục.",
 };
 const ENGINE_NAMES = { unity: "Unity", renpy: "Ren'Py", rpgmaker_mv: "RPG Maker MV", rpgmaker_mz: "RPG Maker MZ", tyrano: "TyranoScript" };
@@ -393,7 +393,7 @@ $("#tr-inject").addEventListener("click", () => {
   $("#inject-dialog").showModal();
 });
 $("#tr-remove").addEventListener("click", () => {
-  $("#remove-desc").textContent = "Chỉ gỡ các tệp có nhật ký và khớp SHA-256. Khi có xung đột, hãy kiểm tra bản game và bản sao lưu. Bản dịch của bạn vẫn được giữ trong KenroriGT, có thể chèn lại bất cứ lúc nào.";
+  $("#remove-desc").textContent = "Chỉ gỡ các tệp có nhật ký và khớp SHA-256. Khi có xung đột, hãy kiểm tra bản game và bản sao lưu. Bản dịch của bạn vẫn được giữ trong Kenrori Localize, có thể chèn lại bất cứ lúc nào.";
   $("#remove-dialog").showModal();
 });
 $("#remove-dialog").addEventListener("close", async () => {
@@ -444,7 +444,7 @@ async function refreshUnity() {
   $("#u-step-plugin").classList.toggle("done", ok);
   $("#u-plugin-state").textContent = ok
     ? ` Đã cài (${u.backend === "il2cpp" ? "IL2CPP" : "Mono"} ${u.arch}).`
-    : ` Game ${u.backend === "il2cpp" ? "IL2CPP" : "Mono"} ${u.arch}. KenroriGT tải đúng bản BepInEx và XUnity.AutoTranslator từ GitHub và chỉ thêm file mới vào thư mục game.`;
+    : ` Game ${u.backend === "il2cpp" ? "IL2CPP" : "Mono"} ${u.arch}. Kenrori Localize tải đúng bản BepInEx và XUnity.AutoTranslator từ GitHub và chỉ thêm file mới vào thư mục game.`;
   $("#u-install").hidden = ok;
   $("#u-provider").textContent = u.provider;
   $("#u-bridge").textContent = u.bridge ? "Dừng ghi chữ" : "Bắt đầu ghi chữ";
