@@ -7,9 +7,9 @@ Lựa chọn: [glink ... text="..."] và [button ... text="..."].
 from __future__ import annotations
 
 import re
-import shutil
 from pathlib import Path
 
+from ..installation import Installation, conflict
 from ..project import Entry, Project, digest
 
 ATTR_RE = re.compile(r'\[(?:glink|button|ptext|mtext)\b[^\]]*?\btext\s*=\s*"([^"]*)"')
@@ -36,10 +36,13 @@ def _read(path: Path) -> list[str]:
 
 
 def extract(root: str | Path) -> Project:
-    root = Path(root)
+    root = Path(root).resolve()
     proj = Project(engine="tyrano", root=str(root.resolve()))
+    if Installation(proj, check_owner=False).selected("translation"):
+        conflict("hãy gỡ bản dịch trước khi trích xuất lại")
     for d in scenario_dirs(root):
         for path in sorted(d.rglob("*.ks")):
+            proj.remember(path)
             rel = path.relative_to(root).as_posix()
             label = ""
             speaker, in_script, in_comment = "", False, False
@@ -77,48 +80,56 @@ def extract(root: str | Path) -> Project:
     return proj
 
 
+MODE = "replace"
+
+
+def _installation(proj):
+    tx = Installation(proj)
+    for e in proj.entries:
+        if tx.path(e.file + ".bak").exists():
+            conflict(f"{e.file}.bak không rõ nguồn")
+    return tx
+
+
 def inject(proj: Project, backup: bool = True) -> list[Path]:
-    root = Path(proj.root)
+    tx = _installation(proj)
     by_file: dict[str, list[Entry]] = {}
     for e in proj.entries:
         if e.translation:
             by_file.setdefault(e.file, []).append(e)
-    written = []
+    plan = {}
     for rel, entries in by_file.items():
-        path = root / rel
-        bak = path.with_suffix(path.suffix + ".bak")
-        if backup and not bak.exists():
-            shutil.copy2(path, bak)
-        lines = _read(bak if bak.exists() else path)
+        path = tx.path(rel)
+        if path.suffix != ".ks" or not any(d in path.parents for d in scenario_dirs(tx.root)):
+            conflict(rel)
+        raw = tx.original(rel)
+        if not raw or rel not in proj.source_hashes:
+            conflict(f"{rel} thiếu dấu vết bản gốc, hãy trích xuất lại")
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            text = raw.decode("cp932")
+        lines = text.split("\n")
         for e in entries:
-            idx, mode = e.loc[0], e.loc[1]
-            if mode == "line":
-                indent = lines[idx][: len(lines[idx]) - len(lines[idx].lstrip())]
-                lines[idx] = indent + e.translation.replace("\n", "[r]")
+            idx, mode = e.loc[:2]
+            line = lines[idx]
+            if mode == "line" and line.strip() == e.text:
+                lines[idx] = line.replace(e.text, e.translation.replace("\n", "[r]"), 1)
+            elif mode == "attr" and '"' not in e.translation:
+                match = next((m for m in ATTR_RE.finditer(line) if m[1] == e.text), None)
+                if match is None:
+                    conflict(rel)
+                lines[idx] = line[:match.start(1)] + e.translation + line[match.end(1):]
             else:
-                lines[idx] = lines[idx].replace(f'text="{e.loc[2]}"', f'text="{e.translation}"', 1)
-        path.write_text("\n".join(lines), encoding="utf-8")
-        written.append(path)
-    return written
-
-
-# TyranoScript nạp kịch bản theo đường dẫn cố định, nên bản dịch phải ghi vào chính file .ks.
-# File gốc luôn được sao lưu (.ks.bak) và `remove` khôi phục lại đúng như cũ.
-MODE = "replace"
-
-
-def _changed(proj: Project) -> list[Path]:
-    root = Path(proj.root)
-    return sorted({root / e.file for e in proj.entries if (root / (e.file + ".bak")).exists()})
+                conflict(rel)
+        enc = "utf-8-sig" if raw.startswith(b"\xef\xbb\xbf") else "utf-8"
+        plan[rel] = ("\n".join(lines).encode(enc), "translation")
+    return tx.apply(plan, replace=plan, sources=proj.source_hashes)
 
 
 def remove(proj: Project) -> list[Path]:
-    restored = []
-    for path in _changed(proj):
-        shutil.move(path.with_suffix(path.suffix + ".bak"), path)
-        restored.append(path)
-    return restored
+    return _installation(proj).apply({})
 
 
 def patch_files(proj: Project) -> list[Path]:
-    return _changed(proj)
+    return _installation(proj).selected("translation")

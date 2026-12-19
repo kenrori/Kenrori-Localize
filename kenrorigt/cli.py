@@ -214,7 +214,7 @@ def cmd_inject(a) -> int:
     if extractors.mode(proj.engine) == "patch":
         print("Đã chèn bản dịch dạng patch: file gốc của game không bị thay đổi.")
     else:
-        print("Đã chèn bản dịch vào file kịch bản; bản gốc được sao lưu thành .bak "
+        print("Đã chèn bản dịch vào file kịch bản; bản gốc được sao lưu theo bản game và kiểm tra SHA-256 "
               "(gỡ bằng: kenrorigt remove).")
     print(f"Đã ghi {len(files)} file:")
     for f in files[:20]:
@@ -227,7 +227,7 @@ def cmd_remove(a) -> int:
     from .project import Project
 
     files = extractors.remove(Project.load(a.project))
-    print(f"Đã gỡ bản dịch, game đã về bản gốc ({len(files)} mục được xoá/khôi phục).")
+    print(f"Đã xử lý yêu cầu gỡ theo nhật ký ({len(files)} mục được xoá/khôi phục).")
     return 0
 
 
@@ -469,6 +469,6 @@ def main(argv: list[str] | None = None) -> int:
     a = build_parser().parse_args(argv if argv is not None else (sys.argv[1:] or ["ui"]))
     try:
         return a.fn(a)
-    except (FileNotFoundError, NotADirectoryError, KeyError, ValueError, RuntimeError, ImportError) as e:
+    except (OSError, KeyError, ValueError, RuntimeError, ImportError) as e:
         print(f"Lỗi: {e}")
         return 1

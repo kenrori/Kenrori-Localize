@@ -65,6 +65,10 @@ class Project:
     project_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     installation: str = ""
     history: list[dict] = field(default_factory=list)
+    source_hashes: dict[str, str] = field(default_factory=dict)
+
+    def remember(self, path: Path):
+        self.source_hashes[path.relative_to(self.root).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
 
     def matches(self, root: Path, engine: str, src: str, tgt: str) -> bool:
         return (self.engine == engine and Path(self.root).resolve() == root.resolve()

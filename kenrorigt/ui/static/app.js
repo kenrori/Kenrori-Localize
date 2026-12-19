@@ -293,7 +293,7 @@ const PATCH_TEXT = {
   rpgmaker_mv: RPG_TEXT,
   rpgmaker_mz: RPG_TEXT,
   unity: (l) => `Dạng patch: bản dịch nằm trong BepInEx/Translation/${l}/Text/KenroriGT.txt và được plugin XUnity.AutoTranslator hiển thị trong game. File gốc của game không bị sửa; Gỡ bản dịch xoá luôn plugin nếu KenroriGT đã cài.`,
-  tyrano: () => "TyranoScript không nạp được kịch bản từ thư mục khác, nên bản dịch ghi thẳng vào file .ks. Bản gốc được sao lưu thành .ks.bak; bấm Gỡ bản dịch để khôi phục.",
+  tyrano: () => "TyranoScript không nạp được kịch bản từ thư mục khác, nên bản dịch ghi thẳng vào file .ks. Bản gốc được lưu riêng theo bản game và kiểm tra SHA-256; bấm Gỡ bản dịch để khôi phục.",
 };
 const ENGINE_NAMES = { unity: "Unity", renpy: "Ren'Py", rpgmaker_mv: "RPG Maker MV", rpgmaker_mz: "RPG Maker MZ", tyrano: "TyranoScript" };
 const engineName = (id) => ENGINE_NAMES[id] || id;
@@ -389,18 +389,18 @@ $("#tr-try").addEventListener("click", () => startJob({ limit: 20 }));
 $("#tr-cancel").addEventListener("click", () => api("/api/cancel", { id: $("#tr-job").dataset.id }));
 
 $("#tr-inject").addEventListener("click", () => {
-  $("#inject-desc").textContent = $("#patch-mode").textContent + " Chèn lại bao nhiêu lần cũng được, bản dịch mới sẽ thay bản dịch cũ.";
+  $("#inject-desc").textContent = $("#patch-mode").textContent + " Cập nhật yêu cầu bản game và các tệp đã cài còn khớp nhật ký.";
   $("#inject-dialog").showModal();
 });
 $("#tr-remove").addEventListener("click", () => {
-  $("#remove-desc").textContent = "Game sẽ trở lại đúng như bản gốc. Bản dịch của bạn vẫn được giữ trong KenroriGT, có thể chèn lại bất cứ lúc nào.";
+  $("#remove-desc").textContent = "Chỉ gỡ các tệp có nhật ký và khớp SHA-256. Khi có xung đột, hãy kiểm tra bản game và bản sao lưu. Bản dịch của bạn vẫn được giữ trong KenroriGT, có thể chèn lại bất cứ lúc nào.";
   $("#remove-dialog").showModal();
 });
 $("#remove-dialog").addEventListener("close", async () => {
   if ($("#remove-dialog").returnValue !== "ok") return;
   try {
     await api("/api/remove", { name: currentProject });
-    toast("Đã gỡ bản dịch. Game đã về bản gốc.");
+    toast("Đã gỡ bản dịch. Đã kiểm tra nhật ký cài đặt.");
   } catch (err) { toast(err.message, true); }
 });
 $("#tr-patch").addEventListener("click", async () => {

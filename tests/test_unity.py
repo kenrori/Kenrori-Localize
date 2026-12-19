@@ -126,7 +126,8 @@ def test_inject_remove_with_user_config(tmp_path):
 
     extractors.remove(proj)
     assert cfg.read_text(encoding="utf-8") == original
-    assert not ours.exists() and not live.exists()
+    assert not ours.exists()
+    assert unity.read_xunity(live) == [("開始", "Khởi đầu (máy)"), ("他", "Khác")]
     assert not (g / "BepInEx" / unity.MANIFEST).exists()
 
 

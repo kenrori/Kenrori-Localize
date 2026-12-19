@@ -111,7 +111,9 @@ kenrorigt remove mygame.json                 :: gỡ bản dịch, game về đ�
 | Ren'Py | Thêm một file riêng `game/zz_kenrorigt_vi.rpy` (bảng tra gắn vào `config.say_menu_text_filter` và `config.replace_text`), và font nếu bạn chọn | Giữ nguyên |
 | RPG Maker MV/MZ | Ghi các file đã dịch vào `data_vi/` cạnh `data/`, thêm plugin `js/plugins/KenroriGT_vi.js` để game đọc bản dịch từ `data_vi/`, và thêm một dòng đăng ký plugin vào `js/plugins.js` | `data/` giữ nguyên |
 | Unity | Ghi `BepInEx/Translation/vi/Text/KenroriGT.txt`; plugin XUnity.AutoTranslator thay chữ khi game hiển thị | Giữ nguyên |
-| TyranoScript | Ghi vào chính file `.ks` (Tyrano không nạp được kịch bản từ thư mục khác) | Sao lưu thành `.ks.bak` |
+| TyranoScript | Ghi vào chính file `.ks` (Tyrano không nạp được kịch bản từ thư mục khác) | Sao lưu theo bản game, kiểm tra SHA-256 |
+
+Đóng game trước khi cài, cập nhật hoặc gỡ. Giữ cả dự án JSON và thư mục `~/.kenrorigt/installs` trên máy đã cài. Khi gặp xung đột hoặc mất nhật ký, dừng thao tác, sao lưu save và mod, đối chiếu với bản game sạch cùng phiên bản. Tránh dùng lại tệp .bak cũ. Gỡ bản Tyrano trước khi trích xuất lại. ZIP RPG Maker có hướng dẫn thêm riêng mục plugin vào danh sách hiện tại.
 
 Với mọi engine, `kenrorigt remove` (hoặc nút *Gỡ bản dịch* trong giao diện) đưa game về đúng bản gốc. Bản dịch vẫn được giữ trong dự án, nên có thể chèn lại bất cứ lúc nào. `kenrorigt patch` đóng gói chỉ những file của bản dịch thành `.zip`, kèm hướng dẫn cài và gỡ, để chia sẻ cho người khác.
 
@@ -131,7 +133,7 @@ Unity đóng gói chữ trong file asset nhị phân, nên KenroriGT không sử
 
 Ngoài chữ ghi được khi chơi, bước *Trích xuất* còn dò sẵn các câu tiếng Nhật/Trung/Hàn trong asset (file `.assets`, TextAsset như kịch bản Naninovel, CSV, JSON, và `StreamingAssets`), nên bạn có thể dịch trước khi chơi. Bundle nén (`data.unity3d`, AssetBundle) cần gói UnityPy (đã có trong bản `.exe`; bản pip: `pip install -e .[unity]`). Việc dò asset là phỏng đoán: có thể sót câu được ghép lúc chạy, hoặc lẫn vài chuỗi không phải lời thoại; câu nào không hiện trong game thì cũng không ảnh hưởng gì.
 
-*Xuất patch (.zip)* gồm file dịch, cấu hình XUnity chỉ dùng file dịch (không gọi dịch vụ nào), và plugin nếu KenroriGT đã cài, nên người chơi chỉ cần giải nén vào thư mục game. *Gỡ bản dịch* xoá file dịch, trả lại cấu hình XUnity cũ và gỡ plugin nếu KenroriGT đã cài.
+*Xuất patch (.zip)* gồm file dịch, cấu hình XUnity chỉ dùng file dịch (không gọi dịch vụ nào), và plugin nếu KenroriGT đã cài, kèm SHA256SUMS.txt. Giải nén ra thư mục tạm và đối chiếu trước khi chép từng tệp. Giữ nguyên thư mục BepInEx dùng chung. *Gỡ bản dịch* xoá file dịch, trả lại cấu hình XUnity cũ và gỡ plugin nếu KenroriGT đã cài.
 
 ```bat
 kenrorigt extract "D:\Games\UnityVN" -o unityvn.json
@@ -207,7 +209,7 @@ Chỉ dùng công cụ cho game bạn sở hữu, và tôn trọng điều kho�
 
 ### Quản lý nhiều dự án (bản phát triển v0.4)
 
-Mỗi game được phân biệt bằng engine và đường dẫn thư mục thực tế. Hai thư mục cùng tên không còn dùng chung file dự án; nếu tên đã tồn tại, KenroriGT tạo ID có hậu tố riêng. Dự án cũ vẫn đọc được và trích xuất lại sẽ giữ bản dịch khi nội dung/người nói không thay đổi. Không tự khôi phục dữ liệu đã bị ghi đè bởi các bản cũ.
+Dự án dùng UUID riêng, đường dẫn thực, dấu hiệu game, engine và cặp ngôn ngữ. Các bản dịch chưa chắc khớp được lưu trong history. Khi nhập CSV cũ, chỉ thêm --confirm-legacy nếu đã kiểm tra đúng dự án, ngữ cảnh và cặp ngôn ngữ. Hai thư mục cùng tên không còn dùng chung file dự án; nếu tên đã tồn tại, KenroriGT tạo ID có hậu tố riêng. Dự án cũ vẫn đọc được và trích xuất lại sẽ giữ bản dịch khi nội dung/người nói không thay đổi. Không tự khôi phục dữ liệu đã bị ghi đè bởi các bản cũ.
 
 Mở **Dịch file → Cấu hình dịch riêng cho game này** để chỉnh văn phong, từ điển, backend và model. Dự án mới lấy văn phong/từ điển từ mặc định lúc tạo. Backend/model bỏ trống sẽ theo cài đặt chung. API key không được sao chép vào dự án. Cache phân biệt dự án, người nói, ngôn ngữ, model và cấu hình; lần đầu sau nâng cấp có thể cần dịch lại các câu chưa lưu vào dự án. Dự án cũ sẽ chụp mặc định hiện tại khi trích xuất lại hoặc bắt đầu dịch lần đầu.
 

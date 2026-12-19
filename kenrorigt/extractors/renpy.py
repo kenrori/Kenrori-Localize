@@ -10,6 +10,7 @@ import json
 import re
 from pathlib import Path
 
+from ..installation import Installation, conflict
 from ..project import Entry, Project
 
 STRING = r'"(?:[^"\\]|\\.)*"'
@@ -61,10 +62,11 @@ def _script_files(root: Path) -> list[Path]:
 
 
 def extract(root: str | Path) -> Project:
-    root = Path(root)
+    root = Path(root).resolve()
     proj = Project(engine="renpy", root=str(root.resolve()))
     seen: set[str] = set()
     for path in _script_files(root):
+        proj.remember(path)
         rel = path.relative_to(root).as_posix()
         label = ""
         in_python = False
@@ -123,22 +125,20 @@ def _patch_path(proj: Project) -> Path:
     return game / f"zz_kenrorigt_{proj.target_lang}.rpy"
 
 
-def patch_files(proj: Project) -> list[Path]:
+def _installation(proj):
+    tx = Installation(proj)
     out = _patch_path(proj)
-    if not out.exists():
-        return []
-    files = [out]
-    for line in out.read_text(encoding="utf-8").splitlines()[:3]:
-        if line.startswith(FONT_MARK) and (out.parent / line[len(FONT_MARK):]).exists():
-            files.append(out.parent / line[len(FONT_MARK):])
-    return files
+    if out.exists() and out not in tx.selected("translation"):
+        conflict("bản cài cũ thiếu nhật ký")
+    return tx
+
+
+def patch_files(proj: Project) -> list[Path]:
+    return _installation(proj).selected("translation")
 
 
 def remove(proj: Project) -> list[Path]:
-    files = patch_files(proj)
-    for f in files:
-        f.unlink()
-    return files
+    return _installation(proj).apply({})
 
 
 def _lit(s: str) -> str:
@@ -149,17 +149,10 @@ def _lit(s: str) -> str:
 def inject(proj: Project, font: str | None = None) -> list[Path]:
     out = _patch_path(proj)
     game = out.parent
-    ours = {p.name for p in patch_files(proj)[1:]}  # font do lần chèn trước của KenroriGT chép vào
-    copied_font = None
-    if font:
-        # Font gốc của nhiều game Nhật/Trung không có dấu tiếng Việt: chép font vào game/.
-        target = game / Path(font).name
-        if target.exists() and target.name not in ours:
-            raise ValueError(f"Game đã có file {target.name}; hãy đổi tên file font rồi thử lại.")
-        target.write_bytes(Path(font).read_bytes())
-        copied_font = target
-    for name in ours - ({copied_font.name} if copied_font else set()):
-        (game / name).unlink(missing_ok=True)  # font cũ không còn dùng
+    tx = _installation(proj)
+    copied_font = game / Path(font).name if font else None
+    if copied_font and copied_font.suffix.lower() not in (".ttf", ".otf"):
+        conflict("định dạng font")
     pairs = [(e.text, e.translation) for e in proj.entries if e.translation and e.translation != e.text]
     lines = [
         "# Tự sinh bởi KenroriGT (Kenrori Game Translation) — xoá file này để quay về bản gốc.",
@@ -198,5 +191,7 @@ def inject(proj: Project, font: str | None = None) -> list[Path]:
             "        except Exception:",
             "            pass",
         ]
-    out.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    return [out] + ([copied_font] if copied_font else [])
+    plan = {out.relative_to(tx.root).as_posix(): (("\n".join(lines) + "\n").encode(), "translation")}
+    if copied_font:
+        plan[copied_font.relative_to(tx.root).as_posix()] = (Path(font).read_bytes(), "translation")
+    return tx.apply(plan, sources=proj.source_hashes)
