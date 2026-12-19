@@ -1,4 +1,6 @@
 //! SQLite owns a copy. Never open a game file for writing during import.
+mod library;
+pub use library::Summary;
 use localize_core::{Entry, Project};
 use rusqlite::{params, Connection, DatabaseName, TransactionBehavior};
 use serde::Serialize;
@@ -33,12 +35,19 @@ fn parse(raw: &[u8]) -> Result<(Project, Report)> {
     }
     let report = Report {
         total: p.entries.len(),
-        missing_root: p.root.is_empty() || !Path::new(&p.root).is_dir(),
+        missing_root: !Path::new(&p.root).is_absolute()
+            || p.root.starts_with(['\\', '/'])
+                && p.root.get(1..2).is_some_and(|s| s == "\\" || s == "/")
+            || !Path::new(&p.root).is_dir(),
         duplicates,
         unknown,
         fingerprint: format!("{:x}", Sha256::digest(raw)),
     };
     Ok((p, report))
+}
+
+pub fn inspect(raw: &[u8]) -> Result<Report> {
+    Ok(parse(raw)?.1)
 }
 
 pub fn preview(path: &Path) -> Result<Report> {
@@ -65,7 +74,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
         match version {
-            0 => {
+            0 | 1 => {
                 if backup {
                     db.backup(
                         DatabaseName::Main,
@@ -74,10 +83,13 @@ impl Store {
                     )?;
                 }
                 let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
-                tx.execute_batch(SCHEMA)?;
+                if version == 0 {
+                    tx.execute_batch(SCHEMA)?;
+                }
+                tx.execute_batch(library::MIGRATION)?;
                 tx.commit()?;
             }
-            1 => {}
+            2 => {}
             _ => return Err("Phiên bản dữ liệu không được hỗ trợ".into()),
         }
         Ok(Self { db })
