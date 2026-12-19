@@ -24,3 +24,4 @@ Thêm một dòng sau mỗi nhiệm vụ với mốc, PR, commit được kiểm
 - P0a PASSED · PR #1 · 6a966e4 · 85/85 Python, wheel và Chromium đạt. Tiếp theo P0b. Xem [STATUS](STATUS.md).
 - P0b PASSED · PR #1 · b0123fa · 97/97 Python, wheel và Chromium đạt. Tiếp theo R1.
 - R1 PASSED · PR #1 · 4dade4f · Rust 5/5, Python 97/97. Tiếp theo R2.
+- R2 PASSED · PR #1 · 24c8ef6 · Windows x64 Tauri và Python, SQLite và Chromium đạt. Tiếp theo R3.
