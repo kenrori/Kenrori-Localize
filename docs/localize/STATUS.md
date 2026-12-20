@@ -9,7 +9,7 @@ Repo 1480103059, main 4a212ce, tài liệu 78a790b, tiếp tục [draft PR #1](h
 |R1|PASSED|4dade4f|
 |R2|PASSED|24c8ef6|
 |R3|PASSED|3b9c355|
-|R4|IN_PROGRESS|—|
+|R4|BLOCKED|61b11b6|
 |R5|TODO|—|
 |R6|TODO|—|
 |R7|TODO|—|
@@ -78,3 +78,32 @@ Chromium dùng cùng bộ xử lý Rust qua tiến trình fixture, chỉ 50 câu
 Các phép đo Chromium bao gồm cầu nối kiểm thử, chưa đo tốc độ WebView2. Cảnh báo độ dài chỉ là ước lượng. Khi quay về R2, đóng ứng dụng, sao lưu DB v3, phục hồi bản sao lưu trước migration v3 và dùng mã 24c8ef6. Xuất các bản dịch mới trước khi quay lại.
 
 [CI Tauri Windows](https://github.com/kenrori/KenroriGT/actions/runs/50516365869) và [CI Python Windows](https://github.com/kenrori/KenroriGT/actions/runs/50516365864) đạt ở 3b9c355, gồm WebView2, SQLite và Chromium. [EXE desktop thử](https://github.com/kenrori/KenroriGT/actions/runs/50516365869/artifacts/17320489102), [EXE Python thử](https://github.com/kenrori/KenroriGT/actions/runs/50516365864/artifacts/17320424285). Sau khi mở lại môi trường, đối chiếu nhánh và chạy lại toàn bộ lệnh hồi quy cục bộ ở trên, kết quả không đổi.
+
+## R4 • RPG Maker MV và MZ
+
+**BLOCKED tại kiểm chứng trong engine MZ.** Chưa có runtime hoặc mẫu MZ được phép dùng cho phép thử trong môi trường này. Không tìm thấy trong repo, các nhánh đã kết nối hoặc tệp được chia sẻ. Các bản sao mã lõi MZ công khai đã xem chưa cung cấp bằng chứng về quyền sử dụng engine. Các mẫu JSON tự viết không xác nhận hành vi của trình thông dịch MZ. Chưa chuyển sang R5.
+
+### Dữ liệu và kiểm thử
+
+- 347a864 thêm các ca kiểm thử trước khi viết bộ đọc. 3cd7a7d thêm `crates/adapters`, nối bộ đọc với SQLite, hộp thoại chọn thư mục của Tauri và hai thao tác Trích xuất, Dựng bản thử trong React. [Windows desktop](https://github.com/kenrori/KenroriGT/actions/runs/50565147358) và [Windows Python](https://github.com/kenrori/KenroriGT/actions/runs/50565147354) đạt ở lần này.
+- 4425496 thêm kiểm thử tên người nói MZ, sự kiện chung, lệnh plugin, cặp ngôn ngữ và tệp riêng tư. Tái hiện lỗi sao chép tệp .bak nằm lẫn trong data. 61b11b6 loại .bak, .rpgsave, .rmmzsave khỏi thư mục dựng ở mọi cấp. Kiểm tra lại byte gốc, dữ liệu sau dựng, SHA-256 của JSON và mã JS, danh sách tệp nguồn, đường dẫn đĩa Windows và trường hợp plugin thay đổi. Tệp hình ảnh, âm thanh được sao chép trong bản thử, chưa có snapshot tài nguyên như dự kiến ở R6.
+- 61b11b6 trên Debian 13 x64. `cargo test -p localize-adapters --test rpg` đạt 5/0/0. Cả MV và MZ được thử không sửa, sửa một câu, lựa chọn 102/402 lồng nhau, mã điều khiển, BOM, CRLF, vị trí giả, nguồn thay đổi và liên kết trên Linux. So khớp byte ở các tệp không đổi trong mẫu, kiểm tra lệnh 355 và 357. Phạm vi hỗ trợ và cách chạy trong [hướng dẫn desktop](../../apps/desktop/README.md).
+- Chạy lại `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --locked` 19/0/0, `cargo build --workspace --locked` và `cargo build --example fixture --locked`. Trong apps/desktop chạy `npm ci`, `npm run typecheck`, `npm test` 3/0/0, `npm run build`. Tại gốc chạy `python apps/desktop/test_browser.py`, luồng Chromium của UI Python và `python -m pytest -q` 98/0/0. Thử thao tác thư viện, biên tập, quét và dựng từ cả hai mẫu trên màn hình hẹp. Đọc lại chính tệp đã dựng và mở lại câu trong SQLite. Cầu nối thử nghiệm dùng thư mục tạm, chưa tự động bấm hộp thoại thư mục Windows.
+- `cargo build --locked --example engine_trial` và `python tools/verify_mv.py ../work/mv-engine` đạt 4/0/0. [CoreScript MV 182e314](https://github.com/rpgtkoolmv/corescript/tree/182e31449707ba7e406db0485c44c2a9d11e2dcd) theo [MIT](https://github.com/rpgtkoolmv/corescript/blob/182e31449707ba7e406db0485c44c2a9d11e2dcd/LICENSE), lấy từ Git ngoài repo. Chromium chạy DataManager, Game_Interpreter, Game_Message và xử lý mã bằng Window_Base trên sự kiện tự viết. Hai nhánh Enter và Return trả Camp và Gate. Sau khi dịch qua SQLite và dựng lại, Đi vào trả Trại, Quay lại trả Cổng. Biến số 1 trả 42, màu 2 được giữ, cả hai nhánh kết thúc. Không nạp plugin game, không xác nhận đồ họa hoặc căn chữ. Không đẩy mã engine hay dữ liệu game lên CI.
+
+### Bản dựng thử Windows tại 61b11b6
+
+[CI desktop](https://github.com/kenrori/KenroriGT/actions/runs/50565622912) đạt trên Windows Server 2025 x64. Rust 17/0/0, hai ca liên kết chỉ biên dịch trên Unix. Typecheck, Vitest, build, EXE Tauri với WebView2, tiêu đề và SQLite, Chromium dựng và đọc lại mẫu MV/MZ đều đạt. [CI Python](https://github.com/kenrori/KenroriGT/actions/runs/50565622926) đạt 98/0/0 trên Ubuntu, đóng gói, selftest và mở UI trên Windows thành công. Hai EXE đều mang tên kenrori-localize.exe, nên giải nén vào hai thư mục riêng.
+
+| Tệp thử trên GitHub Actions | SHA-256 của ZIP do Actions ghi nhận |
+|---|---|
+| [Tauri x64](https://github.com/kenrori/KenroriGT/actions/runs/50565622912/artifacts/17341117284) | `3e6283d97aa06c0010ac28dfe48e47842beeded9fda8e5d03955d5efa12b1c72` |
+| [Python x64](https://github.com/kenrori/KenroriGT/actions/runs/50565622926/artifacts/17340199759) | `f8b3bfc769c7680ae064366b9e9ebd6027d356121b7e4618ea43a0d28f463815` |
+
+Tệp có thời hạn lưu, cần đăng nhập GitHub để tải. Xác minh bằng runner và thông tin artifact. Chưa đối chiếu lại sau khi tải về Cloud. Chưa phát hành cho người chơi.
+
+### Cách tiếp tục và hoàn tác
+
+Cần thư mục phát triển MZ chính thức được phép sử dụng trong môi trường thử hoặc một dự án MZ tối giản kèm quyền kiểm thử và runtime phù hợp. Dùng bản sao riêng, tách khỏi Git và CI. Chạy lại các lệnh trên, kiểm tra người nói, màu, biến và kết quả từng lựa chọn trước và sau dựng bằng engine MZ tin cậy. Ghi phiên bản và kết quả vào đây. Chỉ chuyển mốc sau khi cả MV và MZ đạt.
+
+Để quay lại R3, xuất các bản dịch cần giữ, đóng ứng dụng, sao lưu thư viện SQLite rồi dùng mã 3b9c355 trên nhánh riêng. R4 không nâng schema. Có thể bỏ thư mục thử riêng đã đối chiếu. Không cần khôi phục hoặc xóa gì trong game gốc.
