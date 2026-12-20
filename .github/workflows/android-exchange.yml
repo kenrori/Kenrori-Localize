@@ -24,11 +24,21 @@ jobs:
           sudo setfacl -m u:$(id -un):rw /dev/kvm
           image="system-images;android-30;google_apis;x86_64"
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "platforms;android-35" "build-tools;35.0.0" "$image"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name exchange --package "$image"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name exchange --path "$ANDROID_AVD_HOME/exchange.avd" --package "$image"
+          if [[ ! -s "$ANDROID_AVD_HOME/exchange.ini" ]]; then
+            test -s "$ANDROID_AVD_HOME/exchange.avd/config.ini"
+            printf 'avd.ini.encoding=UTF-8\npath=%s/exchange.avd\ntarget=android-30\n' "$ANDROID_AVD_HOME" > "$ANDROID_AVD_HOME/exchange.ini"
+          fi
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -x exchange
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          echo "ANDROID_USER_HOME=$ANDROID_USER_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           adb start-server
-          "$ANDROID_HOME/emulator/emulator" @exchange -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics >"$RUNNER_TEMP/boot.log" 2>&1 &
+          "$ANDROID_HOME/emulator/emulator" @exchange -no-window -no-audio -no-boot-anim -no-snapshot -gpu software -no-metrics >"$RUNNER_TEMP/boot.log" 2>&1 &
           echo $! >"$RUNNER_TEMP/boot.pid"
       - run: cargo build --locked --example exchange_fixture
       - name: PC SQLite → Android WebView → PC SQLite

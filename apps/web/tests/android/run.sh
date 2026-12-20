@@ -30,8 +30,8 @@ adb -e shell input keyevent 82
 adb -e install -t check.apk
 adb -e shell am start -W -n com.kenrori.testexchange/.Check
 for n in $(seq 1 60);do
-  if adb -e shell run-as com.kenrori.testexchange test -s files/returned.json;then
-    adb -e exec-out run-as com.kenrori.testexchange cat files/returned.json >returned.json
+  adb -e exec-out run-as com.kenrori.testexchange cat files/returned.json >returned.json 2>/dev/null || true
+  if grep -q '^{' returned.json;then
     python3 -c 'import json; data=json.load(open("returned.json")); assert "failure" not in data, data.get("failure")'
     "$fixture" "$folder" "$folder/returned.json"
     echo "PC -> Android WebView -> PC OK"
