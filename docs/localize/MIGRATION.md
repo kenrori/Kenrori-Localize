@@ -15,3 +15,11 @@ Các kiểm thử giữ nguyên tên tệp tương thích. Tài liệu bàn giao
 ## Phụ thuộc desktop
 
 Đã xem metadata của phiên bản khóa trong Cargo.lock và package-lock.json. Tauri 2.13.1, tauri-build 2.8.1 và @tauri-apps/api 2.13.0 có lựa chọn MIT hoặc Apache-2.0. rfd 0.15.4, React và React DOM 19.3.1, Vite 7.3.8, Vitest 4.1.12, jsdom 27.4.0 và Testing Library React 16.3.3 dùng MIT. TypeScript 5.9.3 dùng Apache-2.0. lucide-react 0.545.0 dùng ISC và có thông báo MIT cho phần Feather. Cần giữ thông báo khi phân phối, kiểm tra riêng phụ thuộc chuyển tiếp và quyền đối với game. Không cấp giấy phép mới cho repo.
+
+## Đối chiếu cuối nhánh tích hợp
+
+Phân biệt hai ZIP desktop khi thử nghiệm. Tauri đọc library.sqlite trong thư mục com.kenrori.localize. Công cụ Python đọc JSON và lưu dữ liệu cũ trong .kenrorigt. Không trộn lẫn tệp đóng gói hoặc thao tác cài của hai công cụ. Bộ đọc Rust nhận diện tiền tố script cũ Ren’Py để bỏ qua và plugin cũ RPG Maker để chặn nguồn đã dịch. Tên tệp và mã plugin cũ trong hướng dẫn Python là tên thực cần kiểm tra khi gỡ.
+
+Quét lại tên repo, module, CLI, cửa sổ, hướng dẫn và tệp đóng gói bằng `git grep -inE 'kenrori[ _-]*(gt|game[ _-]translator)'`. Các ngoại lệ kỹ thuật được liệt kê ở trên. Hướng dẫn nhận dạng phiên bản cũ vẫn giữ tên lịch sử. Không đổi phiên bản Python hoặc điều kiện phát hành.
+
+R7 dùng zip 6.0.0 (MIT), fs2 0.4.3 (MIT hoặc Apache-2.0), tauri-winres 0.3.7 (MIT). R8 dùng ureq 3.6.0 không có tính năng mặc định, ureq-proto 0.7.2, httparse 1.10.1 và utf8-zero 0.8.1 (MIT hoặc Apache-2.0). Giấy phép được đọc từ Cargo.toml của các bản tải về. Máy ảo Android, WebView và SDK do runner của CI cung cấp, không đưa vào gói web.

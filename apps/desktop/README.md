@@ -4,7 +4,27 @@ Bản thử của thư viện dự án chạy cục bộ với WebView2. Mở �
 
 Tìm theo tên, engine hoặc đường dẫn. Khi hai tên giống nhau, đối chiếu đường dẫn và tám ký tự đầu của UUID. Ghim để ưu tiên hay lưu trữ để ẩn dự án khỏi danh sách chính. Chọn tệp, chọn câu rồi quay lại thư viện. **Mở tiếp** khôi phục lần chọn cuối. Tím là tỷ lệ dịch, xanh là tỷ lệ duyệt. QA hiển thị câu cần xem lại, lỗi mã điều khiển và cảnh báo độ dài. Biểu tượng mặt trời đổi sang giao diện sáng.
 
-**Quét game** mở hộp thoại chọn thư mục. Quét tối đa bốn cấp, 50.000 mục, chỉ nhận diện MV/MZ dựa trên System.json và tệp lõi tương ứng. Không chạy JavaScript trong game. Đường dẫn kết quả trỏ tới thư mục chứa data/ và js/, có thể là www/ bên trong thư mục game. Các khả năng ghi và gỡ ở đây chỉ phản ánh phần Rust.
+**Quét game** mở hộp thoại chọn thư mục. Quét tối đa bốn cấp, 50.000 mục, nhận diện MV/MZ dựa trên System.json và tệp lõi tương ứng, cùng các mẫu văn bản ở bảng dưới. Không chạy JavaScript trong game. Đường dẫn kết quả trỏ tới thư mục chứa data/ và js/, có thể là www/ bên trong thư mục game. Các khả năng ghi và gỡ ở đây chỉ phản ánh phần Rust.
+
+## Khả năng theo engine
+
+Các cột ghi, font, đóng gói và gỡ nói về thao tác trên bản cài của người chơi. So sánh TTF/OTF trong trình biên tập dùng được độc lập với các cột này.
+
+| Engine | Nhận diện | Trích xuất Rust | Ghi game | Font trong game | Tạo bản vá | Gỡ |
+|---|---|---|---|---|---|---|
+| RPG Maker MV | data và rpg_core.js | JSON chuẩn | Patcher | Chưa | Patcher | Patcher |
+| RPG Maker MZ | data và rmmz_core.js | JSON chuẩn | Patcher | Chưa | Patcher | Patcher |
+| Ren’Py | game có .rpy, .rpa hoặc .rpyc | Lời thoại dấu nháy kép, lựa chọn và nhãn giao diện đơn giản trong .rpy | Python | Python | Python | Python |
+| TyranoScript | data/scenario | .ks UTF-8, thẻ thông dụng, lựa chọn text trong dấu nháy kép | Python | Chưa | Python | Python |
+| Unity | thư mục *_Data và dấu hiệu runtime | .txt trong StreamingAssets và XUnity theo ngôn ngữ đích | Python | Chưa | Python | Python |
+
+Trong bảng, **Patcher** là EXE riêng. Màn hình quét chỉ báo khả năng của bộ đọc tích hợp. Dựng thử, snapshot và chuyển build hiện dành cho MV/MZ. Với Ren’Py, cần tệp .rpy trực tiếp trong game để nhận dạng, sau đó mới đọc thêm thư mục con. Không giải mã archive hoặc thực thi mã. Với TyranoScript, chọn thư mục cha của data, có thể là www hoặc resources/app. CP932 dùng công cụ Python. Với Unity, chọn thư mục có đúng một *_Data. Tệp XUnity UTF-8 ở BepInEx/Translation hoặc AutoTranslator/Translation phải có thư mục <ngôn-ngữ>/Text. Dòng đã dịch được nhập ở trạng thái chưa duyệt. Tệp StreamingAssets được tách từng dòng, hãy kiểm tra thủ công.
+
+Ba bộ đọc mới ưu tiên biên tập. Muốn dùng các chức năng ghi đánh dấu **Python**, bắt đầu với quy trình trích xuất và biên tập Python trong [hướng dẫn tương thích](../../README.md). Gói trao đổi của desktop có ID và revision riêng, không đưa thẳng vào lệnh inject Python. Chưa có chuyển đổi ngược tự động.
+
+## Gợi ý AI trên máy
+
+Chọn câu, mở **Gợi ý AI**, chọn Ollama hoặc LM Studio, nhập tên mô hình đang chạy cục bộ và bấm **Lấy gợi ý**. Chỉ dùng dịch vụ đáng tin và mô hình đã tải về. Dịch vụ riêng của bạn có thể có cài đặt mạng hoặc lưu lịch sử. Máy nhận yêu cầu ở 127.0.0.1, cổng 11434 hoặc 1234. Không cần khóa API. Kiểm tra câu gợi ý rồi bấm **Dùng bản nháp** để đưa vào trình sửa. Việc duyệt vẫn làm riêng. Đóng bảng để trở về mặc định tắt. Danh sách dịch vụ đám mây trong hướng dẫn Python thuộc công cụ tương thích.
 
 ## Dựng và kiểm tra
 

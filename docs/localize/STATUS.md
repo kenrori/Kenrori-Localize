@@ -13,7 +13,7 @@ Chủ repo đã đổi tên tại chỗ thành [kenrori/Kenrori-Localize](https:
 |R5|PASSED|252f4a0|
 |R6|PASSED|cc073a5|
 |R7|PASSED|c8a0114|
-|R8|IN_PROGRESS|—|
+|R8|PASSED|0e7632c|
 
 Mốc TODO chưa chạy, chưa có dữ liệu hay thay đổi cần hoàn tác. Debian 13 x64, Python 3.12.14 trong venv, KENRORIGT_HOME tạm trước import, chỉ dùng mẫu tổng hợp. Cài bằng `python -m pip install -e '.[claude]' pytest mss`. Mốc cơ sở `python -m pytest -q` đạt 71, trượt 0, bỏ qua 0.
 
@@ -163,3 +163,64 @@ Trên Debian 13 x64, `cargo test -p localize-patcher --locked` đạt 4/0/0 gồ
 Hồi quy R6 gồm fmt, clippy, cargo test và build, npm ci, typecheck, test, build, cả hai luồng Chromium và pytest đạt 28/0/0 Rust, 6/0/0 UI và 98/0/0 Python. Mẫu MV đạt 4/4 và MZ đạt 4/4 cùng 6/6. Không chuyển dữ liệu thật lên CI.
 
 [Windows x64](https://github.com/kenrori/Kenrori-Localize/actions/runs/50604892359) đạt 26/0/0 Rust, desktop, Chromium, MV, kiểm tra tên Patcher và chạy tools/check_patcher.py. Đã tạo ZIP từ SQLite, giải nén và chạy đúng EXE trong gói, cài, sửa, gỡ hai lần thành công. [Patcher và ZIP giả lập](https://github.com/kenrori/Kenrori-Localize/actions/runs/50604892359/artifacts/17357229231) có SHA-256 của artifact ce7227f03d3339b17d31262761f3e6bde9e3f4661589919a5e70257c06b763ea. [Windows Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50604892316) đạt cả hai tác vụ. R7 PASSED.
+
+## R8 • Các bộ đọc, AI và trao đổi Android
+
+Làm tuần tự trên Debian 13 x64. Mỗi phần thêm test trước, chạy `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, `cargo test --workspace --locked`, `cargo build --example fixture --locked`, Chromium qua `python apps/desktop/test_browser.py` và các ca Python trong venv cô lập. Các lượt chọn theo tên chỉ tính ca đã chạy. Xem [ma trận khả năng](../../apps/desktop/README.md#khả-năng-theo-engine).
+
+| Phần | Test trước → mã | Kết quả đạt / lỗi / bỏ qua |
+|---|---|---|
+| Ren’Py | d438c11 → 54a3dba | 29/0/0 Rust, 3/0/0 Python với `tests/test_kenrorigt.py -k renpy`. Giữ riêng hai lượt thoại trùng, bỏ qua Python, tl và nhạc. |
+| TyranoScript | d61d9c8 → adc5e53 | 30/0/0 Rust, 5/0/0 Python với `tests/test_installation.py tests/test_kenrorigt.py -k 'tyrano or replace or backup or rollback'`. BOM, CRLF, nhãn, lựa chọn, câu và khối script. |
+| Unity | aee8a79 → fdfe30d | 31/0/0 Rust, 38/0/0 Python với `tests/test_unity.py tests/test_installation.py tests/test_identity.py`. Giữ bản nháp XUnity, lọc đúng ngôn ngữ, ký tự thoát, không chạy game. |
+| AI | 034fbdd → e6861ed | 33/0/0 Rust, 6/0/0 UI, 98/0/0 Python. Kiểm tra HTTP loopback với phản hồi tổng hợp, không gửi thông tin xác thực, không theo chuyển hướng, chặn sai số, chặn revision cũ. Thử chọn dịch vụ, lấy gợi ý và áp dụng nháp qua Chromium. Không dùng khóa thật hoặc đánh giá chất lượng mô hình. |
+| Web | 4547c3f → 454af65 | Chạy lại cùng số lượng với cả hai luồng Chromium desktop. Dựng `cargo build --locked --example exchange_fixture`, chạy `python apps/web/tests/browser.py`. Qua Chromium 360 px, tắt mạng sau tải lần đầu, phục hồi bản nháp, tải JSON, phát hiện ID trùng, nhập lại và mở lại SQLite, ngăn ghi lô xung đột. |
+
+Đã xem lại màn hình so sánh build ở 360 px, hai bản dịch xung đột trên PC và ứng dụng web ở 360 px. Các adapter mới đọc văn bản và trao đổi bản dịch trong Rust. Chức năng ghi, cài và gỡ của ba engine này vẫn nằm ở Python. Không có thử nghiệm chạy game Ren’Py, TyranoScript hay Unity thương mại. Không cài patch lên Android. Không thay đổi cơ chế lưu khóa cũ của Python. Ưu tiên biến môi trường khi dùng công cụ tương thích.
+
+Đo lại M07 với `cargo build --release --examples --locked`, `target/release/examples/measure N` và `python apps/desktop/test_browser.py N`. Lượt Chromium dùng cầu nối Playwright và kiểm tra đóng mở. Thời gian lưu gồm chờ tự lưu. Đây là một lượt tổng hợp, không phải phép đo tốc độ Windows WebView2.
+
+| Câu | Rust mở / lọc / lưu (ms) | RSS Rust (KiB) | Chromium mở / lọc / lưu (ms) |
+|---:|---|---:|---|
+| 10.000 | 14,41 / 0,97 / 3,01 | 33.168 | 2.001 / 33 / 808 |
+| 50.000 | 91,46 / 8,29 / 6,02 | 141.084 | 9.603 / 54 / 825 |
+| 100.000 | 130,97 / 9,73 / 5,20 | 276.900 | 27.739 / 80 / 853 |
+
+Để quay lại R7, lưu gói web ra tệp, sao lưu thư viện khi ứng dụng đã đóng và dùng bản 87f3241 trên nhánh riêng. R8 không đổi schema SQLite v4. Có thể hoàn tác lần nhập gói gần nhất bằng nút Hoàn tác. Xóa bản nháp khỏi điện thoại sau khi đối chiếu trên PC theo [hướng dẫn](../../apps/web/README.md). Thao tác đó không xóa JSON đã tải.
+
+Android lượt 454af65 thiếu adb. 52b32ec thêm platform-tools, sau đó phát hiện hai công cụ dùng đường dẫn máy ảo khác nhau. 0e7632c đặt chung ANDROID_AVD_HOME, chỉ kiểm tra với dữ liệu tổng hợp.
+
+[Android 11 x86_64, WebView 83.0.4103.106](https://github.com/kenrori/Kenrori-Localize/actions/runs/50606680670) đạt trên 0e7632c. Rust xuất gói từ SQLite PC. Máy ảo chạy JavaScript của ứng dụng trong WebView, mở File tổng hợp, sửa câu, chuyển câu, quay lại và đọc Blob trả về. CI lấy JSON từ thư mục riêng của ứng dụng thử qua adb. Rust nhập, đóng mở lại, kiểm tra Hồi 100 HP, revision tăng, chưa duyệt, từ chối ghi cả lô khi bản PC đã thay đổi. Kiểm tra tải xuống thực hiện riêng trong Chromium. Không dùng điện thoại vật lý hoặc giao diện chọn tệp của nhà sản xuất. [Gói tĩnh](https://github.com/kenrori/Kenrori-Localize/actions/runs/50606680670/artifacts/17358670383) có SHA-256 của artifact 0f2cccbcf3986eacbeeda95fbc94b91b2c5ee47cb9621802c9a3c5318980a052.
+
+### Hồi quy bàn giao
+
+Lặp lại toàn bộ tại 0e7632c trên Debian 13 với KENRORIGT_HOME mới, theo thứ tự sau.
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace --locked
+cargo build --workspace --locked
+cargo build --locked --example fixture --example exchange_fixture --example local_trial --example engine_trial
+(cd apps/desktop && npm ci && npm run typecheck && npm test && npm run build)
+python apps/desktop/test_browser.py
+python apps/web/tests/browser.py
+python -m pytest -q
+python -m pytest -q tests/test_branding.py tests/test_identity.py tests/test_installation.py tests/test_unity.py
+python tools/verify_mv.py ../mv-engine
+python tools/check_r4.py --localhost --mv-checkout ../mv-engine
+```
+
+Kết quả 33/0/0 Rust, 6/0/0 Vitest, 98/0/0 Python. Kiểm tra lại riêng 39/0/0 Python là tập con của 98 bài. Chromium trên cả desktop, PWA và giao diện cài đặt Python đạt. Chrome quản lý trên Linux chặn HTML cục bộ qua file://. Chạy lại bằng chế độ localhost tích hợp của tools/check_r4.py đạt. Bản dựng sạch [Windows 454af65](https://github.com/kenrori/Kenrori-Localize/actions/runs/50606299935) không tìm thấy cache target, đạt cả bước mở HTML trực tiếp. Lệnh check_mz_sample.py và hai font như R5, đạt 2.729 câu, 7 câu sửa, 6/6 lượt mẫu thật và 4/4 MZ tự viết. MV 4/4. Đã đối chiếu thương hiệu và ngoại lệ theo [MIGRATION](MIGRATION.md). Không có game, API key, backup thực hoặc log máy cá nhân trong gói thử.
+
+[Desktop Windows 0e7632c](https://github.com/kenrori/Kenrori-Localize/actions/runs/50606680694) không có cache target, kiểm tra 31/0/0 Rust, 6/0/0 UI, EXE WebView2, SQLite, Chromium, HTML MV, trao đổi PWA, ZIP và EXE Patcher. [Python và Windows EXE](https://github.com/kenrori/Kenrori-Localize/actions/runs/50606680660) đạt cả hai job. Cùng lần kiểm tra Android ở trên, tổng 4/4 job đạt. R8 PASSED trong phạm vi bảng khả năng. Bản thử nghiệm nội bộ, chưa ký, chưa merge hoặc phát hành.
+
+| Artifact thử tại 0e7632c | SHA-256 do GitHub Actions trả về |
+|---|---|
+| [Desktop Windows x64](https://github.com/kenrori/Kenrori-Localize/actions/runs/50606680694/artifacts/17357349981) | 84cdc062f9953140031793a78e6ec5aaf143bffb44072491a12cf0f63933809e |
+| [Patcher và ZIP tổng hợp](https://github.com/kenrori/Kenrori-Localize/actions/runs/50606680694/artifacts/17357992547) | e0608be26a547bf1a555f678642c0e3d65ee4324f05575ae317c35dc0f79792c |
+| [Trang thử R4](https://github.com/kenrori/Kenrori-Localize/actions/runs/50606680694/artifacts/17357708117) | 74437e1d30060aa4bab4a0d146ea6220c4cbcd737e289a7961691f60e91eda2b |
+| [Web](https://github.com/kenrori/Kenrori-Localize/actions/runs/50606680670/artifacts/17358670383) | 0f2cccbcf3986eacbeeda95fbc94b91b2c5ee47cb9621802c9a3c5318980a052 |
+| [Python tương thích](https://github.com/kenrori/Kenrori-Localize/actions/runs/50606680660/artifacts/17358233082) | 618773c28206439be1e0771d94ea006066f0725d51e182383d4be365f1bc0c14 |
+
+Các đường dẫn có thời hạn theo chính sách Actions. Đây là mã băm của gói tải, không dùng để so trực tiếp với EXE đã giải nén.

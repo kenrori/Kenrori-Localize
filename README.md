@@ -1,6 +1,13 @@
 # Kenrori Localize
 
-Bản thử nghiệm thư viện Windows x64 dùng Rust, SQLite và Tauri 2. Xem [hướng dẫn chạy](apps/desktop/README.md) và [kết quả kiểm thử](docs/localize/STATUS.md). Chưa phát hành bản mới. Bộ cài bản dịch **Kenrori Localize Patcher** nằm trong lộ trình R7.
+Ứng dụng biên tập chính cho Windows x64 dùng Rust, SQLite và Tauri 2. Bạn có thể dịch thủ công ngoại tuyến, dùng font cục bộ, quản lý nhiều dự án và trao đổi gói dịch với điện thoại. AI tắt mặc định trên desktop. Đây là bản thử nghiệm trên nhánh tích hợp, chưa phát hành.
+
+- [Mở thư viện, nhập dự án cũ và kiểm tra build](apps/desktop/README.md)
+- [Xuất ZIP và dùng Kenrori Localize Patcher cho RPG Maker MV/MZ](apps/desktop/README.md#đóng-gói-cho-windows-x64)
+- [Biên tập trên Web và Android](apps/web/README.md)
+- [Bằng chứng kiểm thử, giới hạn và hoàn tác](docs/localize/STATUS.md)
+
+Công cụ Python được giữ lại để mở dữ liệu và chạy các tính năng chưa chuyển hết, đặc biệt là plugin, chèn bản dịch và dịch màn hình. Khi thử cả hai bản, giải nén vào hai thư mục riêng. Chúng cùng dùng tên kenrori-localize.exe. Bản Rust mở độc lập, không yêu cầu cài Python.
 
 ## Công cụ Python tương thích
 
@@ -104,7 +111,7 @@ kenrori-localize inject mygame.json --font C:\Windows\Fonts\arial.ttf   :: Ren'P
 kenrori-localize remove mygame.json                 :: gỡ bản dịch, game về đúng bản gốc
 ```
 
-**Bản dịch có đè lên bản gốc không?** Không với Ren'Py, RPG Maker MV/MZ và Unity:
+**Các cách chèn dưới đây dành cho công cụ Python.** Patcher Windows dùng quy trình backup và thay JSON riêng. Hãy gỡ bản đã cài trước khi chuyển công cụ.
 
 | Engine | Cách chèn | File gốc |
 |---|---|---|
