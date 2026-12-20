@@ -1,7 +1,8 @@
 import { NativePatch } from "./NativePatch";
 import { Updates } from "./Updates";
 import { FontPreview } from "./FontPreview";
-import { Editor, type Dictionary, type Issue } from "./Editor";
+import type { Dictionary, Issue } from "./Editor";
+import { Workspace } from "./Workspace";
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -12,8 +13,9 @@ import {
   Check,
   ChevronRight,
   FileJson,
-  FileText,
-  Folder,
+  Box,
+  Type,
+  Play,
   FolderOpen,
   Import,
   LibraryBig,
@@ -25,8 +27,8 @@ import {
   X,
 } from "lucide-react";
 
-type Counts = { total: number; translated: number; reviewed: number };
-type Project = Counts & {
+export type Counts = { total: number; translated: number; reviewed: number };
+export type Project = Counts & {
   id: string;
   name: string;
   root: string;
@@ -99,23 +101,8 @@ const abilities: Record<string, string> = {
   patch: "Tạo bản vá",
   remove: "Gỡ",
 };
-function ScanDetails({ scan }: { scan: NonNullable<Project["unity_scan"]> }) {
-  const remaining = scan.skipped - scan.details.length;
-  return (
-    <details className="scan-details">
-      <summary>Đã bỏ qua {scan.skipped} tệp</summary>
-      <p>Các câu trong những tệp sau chưa được trích xuất.</p>
-      <ul>
-        {scan.details.map(({ file, reason }) => (
-          <li key={file}>
-            <code>{file}</code>
-            <small>{reason}</small>
-          </li>
-        ))}
-      </ul>
-      {remaining > 0 && <small>Và {remaining} tệp khác.</small>}
-    </details>
-  );
+function displayPath(path: string) {
+  return path?.replace(/^\\\\\?\\(?=[a-z]:\\)/i, "");
 }
 function Meters({ count }: { count: Counts }) {
   if (!count.total) return <small>Không có câu cần dịch</small>;
@@ -149,10 +136,7 @@ export default function App() {
   const [dialog, setDialog] = useState<Scan[] | Preview | null>(null);
   const [current, setCurrent] = useState<{ p: Project; v: View } | null>(null);
   const [selection, select] = useState<Entry>();
-  const [filter, filterBy] = useState("all");
-  const [search, searchFor] = useState("");
   const [blocked, block] = useState(false);
-  const [page, setPage] = useState(0);
   const [loading, setLoading] = useState(true);
   async function run(fn: () => Promise<void>) {
     setError("");
@@ -207,16 +191,7 @@ export default function App() {
       const e =
         v.entries.find((t) => t.file === p.last_file && t.id === p.last_id) ??
         v.entries[0];
-      filterBy("all");
-      searchFor("");
       setCurrent({ p, v });
-      setPage(
-        e
-          ? Math.floor(
-              v.entries.filter((t) => t.file === e.file).indexOf(e) / 50,
-            )
-          : 0,
-      );
       select(e);
       if (e) await invoke("resume", { id: p.id, file: e.file, segment: e.id });
     });
@@ -230,28 +205,7 @@ export default function App() {
       await refresh();
     });
   }
-  useEffect(() => {
-    document
-      .querySelector(".row.selected")
-      ?.scrollIntoView?.({ block: "nearest" });
-  }, [selection]);
   const { p, v } = current ?? {};
-  const rows =
-    v?.entries.filter(
-      (e) =>
-        e.file === selection?.file &&
-        (!search ||
-          [e.text, e.translation, e.speaker, e.id]
-            .join(" ")
-            .toLowerCase()
-            .includes(search.toLowerCase())) &&
-        (filter === "all" ||
-          (filter === "todo" &&
-            !e.skip &&
-            (!e.translation || e.needs_review)) ||
-          (filter === "review" && e.translation && !e.reviewed) ||
-          (filter === "errors" && v.notices?.[e.id])),
-    ) ?? [];
   const alert = error && (
     <div role="alert">
       {error}
@@ -261,23 +215,28 @@ export default function App() {
     </div>
   );
   return (
-    <div className="app" data-theme={theme} aria-busy={busy}>
+    <div
+      className={p ? "app in-project" : "app"}
+      data-theme={theme}
+      aria-busy={busy}
+    >
       <header>
         <div className="brand">
-          <span className="mark">K</span>Kenrori Localize
+          <span className="mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="currentColor">
+              <path d="M6 5h5v22H6zM20 5h6L17 16l9.5 11H20l-9-11z" />
+              <path
+                d="m25 0 1.4 3.6L30 5l-3.6 1.4L25 10l-1.4-3.6L20 5l3.6-1.4z"
+                fill="#dbd3ff"
+              />
+            </svg>
+          </span>
+          <span>Kenrori Localize</span>
         </div>
-        <button
-          title={theme === "dark" ? "Chế độ sáng" : "Chế độ tối"}
-          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
-        >
-          {theme === "dark" ? <Sun /> : <Moon />}
-        </button>
-      </header>
-      {!dialog && alert}
-      {p && v ? (
-        <main className="workspace">
-          <div className="line">
+        {p && v && (
+          <>
             <button
+              className="back"
               disabled={blocked}
               onClick={() => {
                 setCurrent(null);
@@ -289,217 +248,94 @@ export default function App() {
               <ArrowLeft />
               Thư viện
             </button>
-            <b>{p.name}</b>
-            <small>{engines[p.engine] || p.engine}</small>
-            <button disabled={busy || blocked} onClick={() => showFonts(true)}>
-              So sánh font
-            </button>
-            {fontOpen && (
-              <FontPreview
-                initial={selection?.translation || selection?.text || ""}
-                close={() => showFonts(false)}
-              />
-            )}
-            {v.native_patch && (
-              <NativePatch
-                id={p.id}
-                engine={p.engine}
-                disabled={busy || blocked}
-              />
-            )}
-            {v.trial_available && (
-              <Updates
-                id={p.id}
-                disabled={blocked || busy}
-                reload={() => open(p)}
-              />
-            )}
-            {v.trial_available && (
+            <ChevronRight className="crumb" />
+            <strong className="game-title" title={p.name}>
+              {p.name}
+            </strong>
+            <span className="engine-tag">
+              <Box />
+              {engines[p.engine] || p.engine}
+            </span>
+            <div className="project-actions">
               <button
-                className="primary"
-                disabled={blocked || busy}
-                onClick={() =>
-                  run(async () => {
-                    setTrial("");
-                    const path = await invoke<string | null>("build_trial", {
-                      id: p.id,
-                    });
-                    if (path) setTrial(path);
-                  })
-                }
+                disabled={busy || blocked}
+                onClick={() => showFonts(true)}
               >
-                Dựng bản thử
+                <Type /> So sánh font
               </button>
-            )}
-          </div>
-          {trial && (
-            <p role="status">
-              Đã dựng và đọc lại bản thử tại <code>{trial}</code>
-            </p>
-          )}
-          {p.unity_scan && <ScanDetails scan={p.unity_scan} />}
-          {p.engine === "unity" && !v.entries.length && v.native_patch && (
-            <p role="status">
-              Chưa tìm thấy câu phù hợp. Kiểm tra ngôn ngữ nguồn ({p.source}).
-              Nếu game hỗ trợ XUnity, chọn <b>Quản lý bản dịch</b> →{" "}
-              <b>Kiểm tra plugin</b> rồi <b>Bật thu câu</b> trước khi mở game.
-            </p>
-          )}
-          <div className="reader">
-            <aside>
-              <h3>Tệp dự án</h3>
-              {Object.entries(v.tree)
-                .filter(([f]) => f)
-                .map(([file, counts]) => {
-                  const first = v.entries.find(
-                    (e) => e.file.replaceAll("\\", "/") === file,
-                  );
-                  return (
-                    <button
-                      key={file}
-                      className={
-                        first && first.file === selection?.file
-                          ? "selected"
-                          : ""
-                      }
-                      disabled={blocked || !first}
-                      title={file}
-                      onClick={() => {
-                        if (first) {
-                          setPage(0);
-                          filterBy("all");
-                          searchFor("");
-                          focus(p, first);
-                        }
-                      }}
-                    >
-                      <b
-                        style={{
-                          paddingLeft:
-                            Math.min(3, file.split("/").length - 1) * 12,
-                        }}
-                      >
-                        {first ? <FileText /> : <Folder />}
-                        {file.split("/").pop()}
-                      </b>
-                      <Meters count={counts} />
-                      <small>QA · {v.issues[file] ?? 0} cảnh báo</small>
-                    </button>
-                  );
-                })}
-            </aside>
-            <section className="sheet">
-              <div className="line">
-                <h3>{selection?.file || "Chưa có câu"}</h3>
-                <small>{rows.length} câu</small>
-              </div>
-              <div className="line">
-                <label>
-                  <Search />
-                  <input
-                    type="search"
-                    aria-label="Tìm trong tệp"
-                    placeholder="Tìm trong tệp"
-                    disabled={blocked}
-                    value={search}
-                    onChange={(e) => {
-                      setPage(0);
-                      searchFor(e.target.value);
-                    }}
-                  />
-                </label>
-                <select
-                  aria-label="Trạng thái"
-                  disabled={blocked}
-                  value={filter}
-                  onChange={(e) => {
-                    setPage(0);
-                    filterBy(e.target.value);
-                  }}
-                >
-                  <option value="all">Tất cả</option>
-                  <option value="todo">Chưa dịch</option>
-                  <option value="review">Chưa duyệt</option>
-                  <option value="errors">QA</option>
-                </select>
-              </div>
-              {selection && (
-                <Editor
-                  key={p.id + selection.id}
-                  id={p.id}
-                  entry={selection}
-                  view={v}
-                  rows={rows}
-                  block={block}
-                  update={(view, e) => {
-                    setCurrent({ p, v: view });
-                    select(e);
-                  }}
+              {fontOpen && (
+                <FontPreview
+                  initial={selection?.translation || selection?.text || ""}
+                  close={() => showFonts(false)}
                 />
               )}
-              <div className="langs">
-                <b>Nguyên văn · {p.source}</b>
-                <b>Bản dịch · {p.target}</b>
-              </div>
-              {rows.slice(page * 50, page * 50 + 50).map((e) => (
-                <button
-                  className={
-                    "row " + (e.id === selection?.id ? "selected" : "")
-                  }
-                  disabled={blocked}
-                  key={e.id}
-                  onClick={() => focus(p, e)}
-                >
-                  <span>
-                    <small>
-                      {e.speaker ||
-                        (
-                          {
-                            dialogue: "Hội thoại",
-                            choice: "Lựa chọn",
-                            name: "Tên",
-                            db: "Dữ liệu",
-                            ui: "Giao diện",
-                          } as Record<string, string>
-                        )[e.kind] ||
-                        e.kind}{" "}
-                      · {e.id}
-                    </small>
-                    {e.text}
-                  </span>
-                  <span>
-                    {e.reviewed && <small>Đã duyệt</small>}
-                    {e.needs_review && <small>Cần xem lại</small>}
-                    {e.translation || <em>Chưa dịch</em>}
-                  </span>
-                </button>
-              ))}
-              {rows.length > 50 && (
-                <div className="line">
-                  <button
-                    disabled={blocked || !page}
-                    onClick={() => {
-                      setPage(page - 1);
-                      focus(p, rows[(page - 1) * 50]);
-                    }}
-                  >
-                    Trước
-                  </button>
-                  Trang {page + 1}
-                  <button
-                    disabled={blocked || (page + 1) * 50 >= rows.length}
-                    onClick={() => {
-                      setPage(page + 1);
-                      focus(p, rows[(page + 1) * 50]);
-                    }}
-                  >
-                    Sau
-                  </button>
-                </div>
+              {v.native_patch && (
+                <NativePatch
+                  id={p.id}
+                  engine={p.engine}
+                  disabled={busy || blocked}
+                />
               )}
-            </section>
-          </div>
-        </main>
+              {v.trial_available && (
+                <Updates
+                  id={p.id}
+                  disabled={blocked || busy}
+                  reload={() => open(p)}
+                />
+              )}
+              {v.trial_available && (
+                <button
+                  className="primary"
+                  disabled={blocked || busy}
+                  onClick={() =>
+                    run(async () => {
+                      setTrial("");
+                      const path = await invoke<string | null>("build_trial", {
+                        id: p.id,
+                      });
+                      if (path) setTrial(path);
+                    })
+                  }
+                >
+                  <Play /> Dựng bản thử
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        <button
+          className="theme-switch"
+          title={theme === "dark" ? "Chế độ sáng" : "Chế độ tối"}
+          onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+        >
+          {theme === "dark" ? <Sun /> : <Moon />}
+        </button>
+      </header>
+      {!dialog && alert}
+      {p && v ? (
+        <>
+          {trial && (
+            <div className="trial" role="status">
+              Đã dựng và đọc lại bản thử tại <code>{trial}</code>
+              <button title="Đóng thông báo" onClick={() => setTrial("")}>
+                <X />
+              </button>
+            </div>
+          )}
+          <Workspace
+            key={p.id}
+            project={p}
+            view={v}
+            selection={selection}
+            blocked={blocked}
+            block={block}
+            onSelect={(e) => focus(p, e)}
+            update={(view, e) => {
+              setCurrent({ p, v: view });
+              select(e);
+            }}
+          />
+        </>
       ) : (
         <main>
           <div className="hero">
@@ -510,6 +346,7 @@ export default function App() {
             <div className="line">
               <button
                 disabled={busy}
+                className="primary"
                 onClick={() =>
                   run(async () =>
                     setDialog(await invoke<Scan[] | null>("scan_folder")),
@@ -521,7 +358,6 @@ export default function App() {
               </button>
               <button
                 disabled={busy}
-                className="primary"
                 onClick={() =>
                   run(async () =>
                     setDialog(await invoke<Preview | null>("choose_project")),
@@ -588,7 +424,7 @@ export default function App() {
                   <button className="project" onClick={() => open(p)}>
                     <strong>{p.name}</strong>
                     <small>
-                      {p.root || "Thiếu đường dẫn game"} ·{" "}
+                      {displayPath(p.root) || "Thiếu đường dẫn game"} ·{" "}
                       <span title={p.id}>{p.id.slice(0, 8)}</span>
                     </small>
                   </button>
@@ -702,7 +538,7 @@ export default function App() {
                           riêng.
                         </p>
                       )}
-                      <p>{d.root}</p>
+                      <p>{displayPath(d.root)}</p>
                       <small>{d.evidence.join(" · ")}</small>
                       <div className="chips">
                         {Object.entries(d.capabilities).map(([key, yes]) => (
@@ -743,7 +579,10 @@ export default function App() {
                   ))}
                 </>
               ) : (
-                <p>Chưa nhận diện được RPG Maker MV/MZ, Ren’Py, TyranoScript hoặc Unity.</p>
+                <p>
+                  Chưa nhận diện được RPG Maker MV/MZ, Ren’Py, TyranoScript hoặc
+                  Unity.
+                </p>
               )
             ) : (
               <>

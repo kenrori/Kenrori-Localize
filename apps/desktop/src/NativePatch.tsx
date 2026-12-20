@@ -1,3 +1,4 @@
+import { Package } from "lucide-react";
 import { UnityTools } from "./UnityTools";
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
@@ -37,6 +38,7 @@ export function NativePatch({
   return (
     <>
       <button
+        className="primary"
         disabled={disabled}
         onClick={() => {
           setError("");
@@ -44,7 +46,7 @@ export function NativePatch({
           setOpen(true);
         }}
       >
-        Quản lý bản dịch
+        <Package /> Quản lý bản dịch
       </button>
       {open && (
         <div className="shade">

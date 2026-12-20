@@ -26,6 +26,27 @@ def measure(page, size):
     page.locator(".row").first.wait_for()
     assert page.locator(".row").count() == 50
     opened = perf_counter()
+    if size >= 101:
+        # Enter jumps across pages. Ctrl+Enter must commit before advancing.
+        jump = page.get_by_label("Đến câu số")
+        jump.fill("100")
+        jump.press("Enter")
+        page.locator(".row.selected").filter(has_text="Câu mẫu 99").wait_for()
+        box = page.get_by_label("Sửa bản dịch")
+        box.fill("Bản dịch 99")
+        box.press("Control+Enter")
+        page.locator(".row.selected").filter(has_text="Câu mẫu 100").wait_for()
+        assert box.evaluate("e=>document.activeElement===e")
+        box.press("Alt+ArrowUp")
+        page.locator(".row.selected").filter(has_text="Bản dịch 99").wait_for()
+        assert box.input_value() == "Bản dịch 99"
+        page.set_viewport_size({"width":1920, "height":1040})
+        assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
+        y = box.bounding_box()["y"]
+        page.locator(".row-list").evaluate("el=>el.scrollTop=0")
+        assert box.bounding_box()["y"] == y
+        page.set_viewport_size({"width":1200, "height":760})
+    start_filter = perf_counter()
     search = page.get_by_label("Tìm trong tệp")
     search.fill(f"Câu mẫu {size-1}")
     page.locator(".row").filter(has_text=f"Câu mẫu {size-1}").wait_for()
@@ -41,7 +62,7 @@ def measure(page, size):
     page.get_by_role("button",name="Thư viện").click()
     page.get_by_text("Mở tiếp").click()
     page.locator(".row.selected").filter(has_text=f"Dịch {size-1}").wait_for()
-    print(f"{size}: open={(opened-start)*1000:.0f}ms filter={(filtered-opened)*1000:.0f}ms "
+    print(f"{size}: open={(opened-start)*1000:.0f}ms filter={(filtered-start_filter)*1000:.0f}ms "
           f"save={(saved-start_save)*1000:.0f}ms")
 
 
@@ -102,6 +123,28 @@ def main():
         text("Mở tiếp").click()
         page.locator(".row.selected").filter(has_text="Xin chào!").wait_for()
         editor = page.get_by_label("Sửa bản dịch")
+        assert page.evaluate("document.documentElement.scrollHeight <= innerHeight")
+        page.get_by_title("Thu gọn cây tệp").click()
+        page.get_by_title("Mở cây tệp").click()
+        page.get_by_label("Tìm tệp").fill("map0")
+        assert page.locator(".file-item:not(.directory)").count() == 1
+        page.get_by_label("Tìm tệp").clear()
+        for pane, delta in ((".file-pane", 25), (".inspector", -35)):
+            divider = page.locator(pane + " .divider")
+            region = page.locator(pane)
+            start = region.bounding_box()["width"]
+            rect = divider.bounding_box()
+            x,y = rect["x"]+rect["width"]/2,rect["y"]+rect["height"]/2
+            page.mouse.move(x,y)
+            page.mouse.down()
+            page.mouse.move(x+delta,y,steps=5)
+            page.mouse.up()
+            assert region.bounding_box()["width"] > start + 10
+            divider.press("Home")
+            assert abs(region.bounding_box()["width"] - start) <= 1
+        page.get_by_title("Tăng cỡ chữ").click()
+        assert editor.evaluate("e=>parseInt(getComputedStyle(e).fontSize)") == 20
+        page.get_by_title("Giảm cỡ chữ").click()
         text("Gợi ý AI").click()
         service = page.get_by_label("Dịch vụ AI")
         assert service.input_value() == "" and not text("Lấy gợi ý").count()
@@ -116,7 +159,7 @@ def main():
         editor.fill("Chào bạn!")
         page.locator(".row.selected").filter(has_text="Chào bạn!").wait_for()
         text("Duyệt câu").click()
-        text("Đã duyệt").wait_for()
+        page.locator('.row.selected [title="Đã duyệt"]').wait_for()
         text("Thay thế").click()
         page.get_by_label("Từ cần thay").fill("bạn")
         page.get_by_label("Thay bằng").fill("cậu")
@@ -124,7 +167,7 @@ def main():
         page.locator(".row.selected").filter(has_text="Chào cậu!").wait_for()
         text("Hoàn tác").click()
         page.locator(".row.selected").filter(has_text="Chào bạn!").wait_for()
-        text("Đã duyệt").wait_for()
+        page.locator('.row.selected [title="Đã duyệt"]').wait_for()
         text("Từ điển").click()
         page.get_by_label("Thuật ngữ").fill("こんにちは = Xin chào")
         page.get_by_label("Xưng hô").fill("Ken = tớ/cậu")
@@ -147,7 +190,7 @@ def main():
         assert page.locator(".row").count() == 1
         page.get_by_label("Tìm trong tệp").clear()
         page.get_by_title("Chế độ sáng").click()
-        for width in (1280, 720, 360):
+        for width in (1920, 1366, 1200, 1024, 981, 980, 720, 360):
             page.set_viewport_size({"width": width, "height": 740})
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.get_by_role("button", name="Thư viện").click()
