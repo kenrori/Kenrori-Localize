@@ -1,5 +1,6 @@
 //! Read game data and XUnity dictionaries separately. Runtime captures never identify a build.
 use super::*;
+use localize_core::UnityScan;
 use regex::Regex;
 use std::{io::Read, sync::LazyLock};
 mod bundle;
@@ -220,6 +221,7 @@ impl Reader<'_> {
 enum Input {
     Text,
     Binary,
+    Bundle,
     Marker,
 }
 fn sources(base: &Path, dir: &Path, files: &mut BTreeMap<PathBuf, Input>) -> Result<()> {
@@ -254,9 +256,9 @@ fn sources(base: &Path, dir: &Path, files: &mut BTreeMap<PathBuf, Input>) -> Res
             "globalgamemanagers" | "assembly-csharp.dll" | "global-metadata.dat" | "app.info"
         ) {
             Input::Marker
-        } else if matches!(ext.as_str(), "assets" | "bundle" | "unity3d" | "ab")
-            || name.starts_with("level")
-        {
+        } else if matches!(ext.as_str(), "bundle" | "unity3d" | "ab") {
+            Input::Bundle
+        } else if ext == "assets" || name.starts_with("level") {
             Input::Binary
         } else if rel
             .components()
@@ -292,6 +294,19 @@ fn sources(base: &Path, dir: &Path, files: &mut BTreeMap<PathBuf, Input>) -> Res
     }
     Ok(())
 }
+
+// Keep I/O errors fatal. Only a known size or format problem is recoverable.
+fn read_limited(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
+    let file = fs::File::open(path)?;
+    let len = file.metadata()?.len();
+    if len > limit {
+        return Ok(None);
+    }
+    let mut data = Vec::with_capacity(len as usize + 1);
+    file.take(limit + 1).read_to_end(&mut data)?;
+    Ok((data.len() as u64 <= limit).then_some(data))
+}
+
 pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
     if !valid_lang(src) || !valid_lang(tgt) {
         return Err("Mã ngôn ngữ không hợp lệ.".into());
@@ -303,7 +318,9 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
         return Err("Thiếu dữ liệu nhận diện Unity.".into());
     }
     let files: Vec<_> = inputs.keys().cloned().collect();
+    // Skipped files are still part of the exact build required by Patcher.
     let hashes = fingerprint(root, &files)?;
+    let mut report = UnityScan::default();
     let mut reader = Reader {
         src: src.split(['-', '_']).next().unwrap(),
         entries: vec![],
@@ -315,21 +332,23 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
         if matches!(kind, Input::Marker) {
             continue;
         }
-        let limit = if matches!(kind, Input::Text) {
-            50 << 20
-        } else {
-            512 << 20
+        let (limit, reason) = match kind {
+            Input::Text => (50 << 20, "Văn bản lớn hơn 50 MiB."),
+            _ => (512 << 20, "Tệp dữ liệu lớn hơn 512 MiB."),
         };
-        if path.metadata()?.len() > limit {
-            return Err(format!("Tệp vượt giới hạn đọc an toàn · {file}").into());
-        }
-        let raw = fs::read(&path)?;
+        let Some(raw) = read_limited(&path, limit)? else {
+            report.skip(file, reason);
+            continue;
+        };
         if matches!(kind, Input::Text) {
-            reader.script(&file, &String::from_utf8_lossy(&raw), false)
-        } else if let Some(decoded) = bundle::unpack(&raw)? {
-            reader.scan(&file, &decoded)
-        } else {
-            reader.scan(&file, &raw)
+            reader.script(&file, &String::from_utf8_lossy(&raw), false);
+            continue;
+        }
+        match bundle::unpack(&raw) {
+            Ok(Some(decoded)) => reader.scan(&file, &decoded),
+            Ok(None) if matches!(kind, Input::Binary) => reader.scan(&file, &raw),
+            Ok(None) => report.skip(file, "Không nhận diện được định dạng gói Unity."),
+            Err(_) => report.skip(file, bundle::INVALID),
         }
     }
     let mut captures = vec![];
@@ -345,20 +364,25 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
             continue;
         }
         let path = root.join(&rel);
-        if path.metadata()?.len() > 50 << 20 {
-            return Err("Từ điển XUnity quá lớn.".into());
-        }
-        let data = fs::read_to_string(&path)?;
+        let file = rel.to_string_lossy().replace('\\', "/");
+        let Some(raw) = read_limited(&path, 50 << 20)? else {
+            report.skip(file, "Từ điển XUnity lớn hơn 50 MiB.");
+            continue;
+        };
+        let Ok(data) = std::str::from_utf8(&raw) else {
+            report.skip(file, "Từ điển XUnity không dùng mã hóa UTF-8.");
+            continue;
+        };
         for line in data.trim_start_matches('\u{feff}').lines() {
             if let Some((s, tr)) = pair(line) {
-                reader.add(&rel.to_string_lossy().replace('\\', "/"), "", &s, &tr)
+                reader.add(&file, "", &s, &tr)
             }
         }
     }
     if fingerprint(root, &files)? != hashes {
         return Err("Bản Unity thay đổi trong khi đọc.".into());
     }
-    Ok(Project {
+    let mut project = Project {
         project_id: Some(Uuid::new_v4()),
         root: root.to_string_lossy().into(),
         engine: "unity".into(),
@@ -376,5 +400,9 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
             ("source_hashes".into(), hashes),
             ("adapter".into(), json!("unity-v2")),
         ]),
-    })
+    };
+    if report.skipped > 0 {
+        project.extra.insert("unity_scan".into(), json!(report));
+    }
+    Ok(project)
 }

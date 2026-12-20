@@ -17,6 +17,33 @@ pub struct Project {
     pub extra: BTreeMap<String, Value>,
 }
 
+/// Optional project metadata. A partial scan never changes the build fingerprint.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct UnityScan {
+    pub skipped: usize,
+    pub details: Vec<SkippedFile>,
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+pub struct SkippedFile {
+    pub file: String,
+    pub reason: String,
+}
+
+impl UnityScan {
+    pub const MAX_DETAILS: usize = 10;
+
+    pub fn skip(&mut self, file: String, reason: &str) {
+        self.skipped += 1;
+        if self.details.len() < Self::MAX_DETAILS {
+            self.details.push(SkippedFile {
+                file,
+                reason: reason.into(),
+            });
+        }
+    }
+}
+
 fn dialogue() -> String {
     "dialogue".into()
 }

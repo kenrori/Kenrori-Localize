@@ -1,7 +1,7 @@
 //! Bounded in-memory UnityFS block reader. No object deserialization or extraction to disk.
 use super::*;
 use std::io::{Cursor, Read};
-const INVALID: &str = "Gói Unity bị lỗi, được bảo vệ hoặc dùng định dạng chưa hỗ trợ.";
+pub(super) const INVALID: &str = "Không đọc được cấu trúc hoặc dữ liệu nén của gói Unity.";
 const LIMIT: usize = 512 << 20;
 fn bytes<'a>(c: &mut Cursor<&'a [u8]>, n: usize) -> Result<&'a [u8]> {
     let start = c.position() as usize;
@@ -21,7 +21,7 @@ fn decode(raw: &[u8], n: usize, flags: usize) -> Result<Vec<u8>> {
         return Err(INVALID.into());
     }
     let data = match flags & 63 {
-        0 => raw.to_owned(),
+        0 if raw.len() == n => raw.to_owned(),
         1 if raw.len() >= 5 => {
             let dict = u32::from_le_bytes(raw[1..5].try_into()?);
             if dict > 64 << 20 {
@@ -49,10 +49,11 @@ pub(super) fn unpack(raw: &[u8]) -> Result<Option<Vec<u8>>> {
     {
         return Ok(None);
     }
-    fn string(c: &mut Cursor<&[u8]>) -> Result<()> {
+    fn string<'a>(c: &mut Cursor<&'a [u8]>) -> Result<&'a [u8]> {
+        let start = c.position() as usize;
         for _ in 0..256 {
             if bytes(c, 1)? == [0] {
-                return Ok(());
+                return Ok(&c.get_ref()[start..c.position() as usize - 1]);
             }
         }
         Err(INVALID.into())
@@ -60,7 +61,7 @@ pub(super) fn unpack(raw: &[u8]) -> Result<Option<Vec<u8>>> {
     string(&mut c)?;
     let version = int(&mut c)?;
     string(&mut c)?;
-    string(&mut c)?;
+    let revision = string(&mut c)?;
     if version < 6 {
         if version >= 4 {
             bytes(&mut c, 20)?;
@@ -97,10 +98,41 @@ pub(super) fn unpack(raw: &[u8]) -> Result<Option<Vec<u8>>> {
     }
     if version >= 7 {
         align(&mut c)
+    } else if raw.starts_with(b"UnityFS") && aligned_2019(revision) {
+        // Some 2019.4 builds use the 16-byte boundary while still writing v6.
+        let start = c.position() as usize;
+        let end = start.next_multiple_of(16);
+        if start != end
+            && raw
+                .get(start..end)
+                .is_some_and(|pad| pad.iter().all(|b| *b == 0))
+        {
+            let mut aligned = c.clone();
+            align(&mut aligned);
+            if let Ok(data) = blocks(aligned, packed, plain, flags) {
+                return Ok(Some(data));
+            }
+        }
     }
+    blocks(c, packed, plain, flags).map(Some)
+}
+
+fn aligned_2019(revision: &[u8]) -> bool {
+    std::str::from_utf8(revision)
+        .ok()
+        .and_then(|s| s.strip_prefix("2019.4."))
+        .and_then(|s| s.split(|c: char| !c.is_ascii_digit()).next())
+        .and_then(|s| s.parse::<u32>().ok())
+        .is_some_and(|patch| patch >= 15)
+}
+
+fn blocks(mut c: Cursor<&[u8]>, packed: usize, plain: usize, flags: usize) -> Result<Vec<u8>> {
     let header = if flags & 128 != 0 {
-        raw.get(raw.len().checked_sub(packed).ok_or(INVALID)?..)
-            .ok_or(INVALID)?
+        let raw = *c.get_ref();
+        let (body, meta) = raw.split_at(raw.len().checked_sub(packed).ok_or(INVALID)?);
+        // A truncated block must never consume the trailing metadata.
+        *c.get_mut() = body;
+        meta
     } else {
         bytes(&mut c, packed)?
     };
@@ -124,7 +156,7 @@ pub(super) fn unpack(raw: &[u8]) -> Result<Option<Vec<u8>>> {
         let method = u16::from_be_bytes(bytes(&mut h, 2)?.try_into()?);
         result.extend(decode(bytes(&mut c, packed)?, n, method.into())?);
     }
-    Ok(Some(result))
+    Ok(result)
 }
 #[test]
 fn lz4_end_metadata_and_limits() {
@@ -145,6 +177,45 @@ fn lz4_end_metadata_and_limits() {
     raw.extend(compressed);
     raw.extend(h);
     assert_eq!(unpack(&raw).unwrap().unwrap(), text);
+    let mut truncated = raw.clone();
+    truncated.remove(48);
+    truncated[16..24].copy_from_slice(&((size - 1) as u64).to_be_bytes());
+    assert!(unpack(&truncated).is_err());
     raw[24] = 255;
     assert!(unpack(&raw).is_err());
+}
+
+#[test]
+fn unityfs_v6_before_and_after_2019_header_alignment() {
+    let payload = b"Unity dialogue";
+    let mut metadata = vec![0; 16];
+    metadata.extend(1u32.to_be_bytes());
+    metadata.extend((payload.len() as u32).to_be_bytes().repeat(2));
+    metadata.extend(0u16.to_be_bytes());
+    metadata.extend(0u32.to_be_bytes());
+    let packed = lz4_flex::block::compress(&metadata);
+    for (revision, aligned) in [
+        ("2019.4.9f1", false),
+        ("2019.4.15f1", true),
+        ("2019.4.20f1", false),
+    ] {
+        let mut raw = b"UnityFS\0\0\0\0\x065.x.x\0".to_vec();
+        raw.extend(revision.as_bytes());
+        raw.push(0);
+        let header = raw.len() + 20;
+        let offset = if aligned {
+            header.next_multiple_of(16)
+        } else {
+            header
+        };
+        let size = offset + packed.len() + payload.len();
+        raw.extend((size as u64).to_be_bytes());
+        raw.extend((packed.len() as u32).to_be_bytes());
+        raw.extend((metadata.len() as u32).to_be_bytes());
+        raw.extend(0x42u32.to_be_bytes());
+        raw.resize(offset, 0);
+        raw.extend(&packed);
+        raw.extend(payload);
+        assert_eq!(unpack(&raw).unwrap().unwrap(), payload, "{revision}");
+    }
 }

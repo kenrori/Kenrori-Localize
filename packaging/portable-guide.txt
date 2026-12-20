@@ -24,6 +24,13 @@ Chỉ chia sẻ bản dịch, khóa nguyên văn và font mà bạn có quyền 
 Ren’Py cần .rpy nguồn. TyranoScript cần .ks. Unity cần BepInEx và XUnity phù hợp.
 Chỉ cài plugin khi game cho phép. Chưa xác minh hiển thị trong game Unity đang chạy.
 
+Khi trích xuất Unity
+Nếu có cảnh báo “Đã bỏ qua … tệp”, mở dự án rồi bấm vào cảnh báo để xem tối đa
+10 đường dẫn và lý do. Các tệp đó chưa được trích xuất. Bạn vẫn có thể dịch
+các câu đã đọc được. Kiểm tra ngôn ngữ nguồn nếu chưa có câu nào.
+Với game cho phép mod và có XUnity phù hợp, vào Quản lý bản dịch, chọn Kiểm tra
+plugin rồi Bật thu câu trước khi mở game. Đóng game, Dừng thu câu và mở lại dự án.
+
 Hướng dẫn
 https://github.com/kenrori/Kenrori-Localize/blob/v{version}/apps/desktop/README.md
 https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/NATIVE.md

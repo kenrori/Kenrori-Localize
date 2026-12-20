@@ -41,6 +41,10 @@ type Project = Counts & {
   last_id: string;
   pinned: boolean;
   archived: boolean;
+  unity_scan?: {
+    skipped: number;
+    details: { file: string; reason: string }[];
+  };
 };
 export type Entry = {
   revision: number;
@@ -95,6 +99,24 @@ const abilities: Record<string, string> = {
   patch: "Tạo bản vá",
   remove: "Gỡ",
 };
+function ScanDetails({ scan }: { scan: NonNullable<Project["unity_scan"]> }) {
+  const remaining = scan.skipped - scan.details.length;
+  return (
+    <details className="scan-details">
+      <summary>Đã bỏ qua {scan.skipped} tệp</summary>
+      <p>Các câu trong những tệp sau chưa được trích xuất.</p>
+      <ul>
+        {scan.details.map(({ file, reason }) => (
+          <li key={file}>
+            <code>{file}</code>
+            <small>{reason}</small>
+          </li>
+        ))}
+      </ul>
+      {remaining > 0 && <small>Và {remaining} tệp khác.</small>}
+    </details>
+  );
+}
 function Meters({ count }: { count: Counts }) {
   if (!count.total) return <small>Không có câu cần dịch</small>;
   return (
@@ -313,6 +335,14 @@ export default function App() {
           {trial && (
             <p role="status">
               Đã dựng và đọc lại bản thử tại <code>{trial}</code>
+            </p>
+          )}
+          {p.unity_scan && <ScanDetails scan={p.unity_scan} />}
+          {p.engine === "unity" && !v.entries.length && v.native_patch && (
+            <p role="status">
+              Chưa tìm thấy câu phù hợp. Kiểm tra ngôn ngữ nguồn ({p.source}).
+              Nếu game hỗ trợ XUnity, chọn <b>Quản lý bản dịch</b> →{" "}
+              <b>Kiểm tra plugin</b> rồi <b>Bật thu câu</b> trước khi mở game.
             </p>
           )}
           <div className="reader">
@@ -565,11 +595,20 @@ export default function App() {
                   {p.missing_root && (
                     <div className="warning">Thiếu thư mục game</div>
                   )}
+                  {p.unity_scan && (
+                    <div className="warning">
+                      Đã bỏ qua {p.unity_scan.skipped} tệp
+                    </div>
+                  )}
                   <small>
                     {p.source} → {p.target} · {p.total} câu · Game{" "}
                     {p.build || "—"} · Bản dịch {p.patch || "—"}
                   </small>
-                  <Meters count={p} />
+                  {p.engine === "unity" && !p.total ? (
+                    <small>Chưa tìm thấy câu phù hợp</small>
+                  ) : (
+                    <Meters count={p} />
+                  )}
                   <footer>
                     <small>
                       {p.opened
@@ -616,6 +655,7 @@ export default function App() {
               </h2>
               <button
                 title="Đóng"
+                disabled={busy}
                 onClick={() => {
                   setDialog(null);
                   setError("");
@@ -637,6 +677,7 @@ export default function App() {
                       Nguồn
                       <input
                         maxLength={24}
+                        disabled={busy}
                         value={source}
                         onChange={(e) => setSource(e.target.value)}
                       />
@@ -645,11 +686,13 @@ export default function App() {
                       Đích
                       <input
                         maxLength={24}
+                        disabled={busy}
                         value={target}
                         onChange={(e) => setTarget(e.target.value)}
                       />
                     </label>
                   </div>
+                  {busy && <p role="status">Đang trích xuất dữ liệu…</p>}
                   {dialog.map((d, index) => (
                     <article key={d.root + d.engine}>
                       <b>{engines[d.engine]}</b>

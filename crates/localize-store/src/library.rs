@@ -1,6 +1,7 @@
 use crate::{Result, Store};
+use localize_core::UnityScan;
 use rusqlite::params;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 pub const MIGRATION: &str = "
@@ -30,6 +31,8 @@ pub struct Summary {
     pub total: usize,
     pub translated: usize,
     pub reviewed: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unity_scan: Option<UnityScan>,
 }
 
 impl Store {
@@ -64,6 +67,16 @@ impl Store {
                 total: r.get(8)?,
                 translated: r.get(9)?,
                 reviewed: r.get(10)?,
+                unity_scan: meta
+                    .get("unity_scan")
+                    .filter(|scan| {
+                        meta["engine"] == "unity"
+                            && scan["details"]
+                                .as_array()
+                                .is_some_and(|v| v.len() <= UnityScan::MAX_DETAILS)
+                    })
+                    .and_then(|scan| UnityScan::deserialize(scan).ok())
+                    .filter(|scan| scan.skipped > 0 && scan.skipped >= scan.details.len()),
             });
         }
         Ok(result)

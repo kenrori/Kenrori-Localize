@@ -70,6 +70,10 @@ Heal 100 HP[p]"##,
         samples.join("Game 3D mẫu/Demo_Data/globalgamemanagers"),
         "fixture",
     )?;
+    fs::write(
+        samples.join("Game 3D mẫu/Demo_Data/bad.bundle"),
+        b"UnityFS\0bad",
+    )?;
     let unity = kenrori_localize::UnityTools::default();
     let mut next_font = 0;
     let mut exchange = Vec::new();
