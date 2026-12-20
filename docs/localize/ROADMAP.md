@@ -27,3 +27,4 @@ Thêm một dòng sau mỗi nhiệm vụ với mốc, PR, commit được kiểm
 - R2 PASSED · PR #1 · 24c8ef6 · Windows x64 Tauri và Python, SQLite và Chromium đạt. Tiếp theo R3.
 - R3 PASSED · PR #1 · 3b9c355 · 14/14 Rust, 98/98 Python, 3/3 UI, hai quy trình CI Windows và đo M07. Tiếp theo R4.
 - R4 BLOCKED · PR #1 · 61b11b6 · 19/19 Rust trên Linux, 17/17 trên Windows, EXE Tauri và Python đạt, 98/98 Python, 3/3 UI, Chromium và SQLite với cả hai mẫu, 4/4 lượt chạy sự kiện bằng CoreScript MV. Cần xác minh trong engine MZ được phép dùng trước khi sang R5. Xem [STATUS](STATUS.md).
+- R4 BLOCKED · PR #1 · 50b0a9a · [Trang kiểm tra ngoại tuyến](../../tools/Kenrori-Localize-R4.html) đã chạy 4/4 lượt MV trên Windows, đối chiếu hai mẫu Rust và chặn báo cáo sai. Còn thiếu lần chạy MZ hợp lệ theo [hướng dẫn](../../apps/desktop/README.md). Chưa sang R5.

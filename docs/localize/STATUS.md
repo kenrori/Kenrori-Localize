@@ -9,7 +9,7 @@ Chủ repo đã đổi tên tại chỗ thành [kenrori/Kenrori-Localize](https:
 |R1|PASSED|4dade4f|
 |R2|PASSED|24c8ef6|
 |R3|PASSED|3b9c355|
-|R4|BLOCKED|61b11b6|
+|R4|BLOCKED|50b0a9a|
 |R5|TODO|—|
 |R6|TODO|—|
 |R7|TODO|—|
@@ -102,8 +102,17 @@ Các phép đo Chromium bao gồm cầu nối kiểm thử, chưa đo tốc đ�
 
 Tệp có thời hạn lưu, cần đăng nhập GitHub để tải. Xác minh bằng runner và thông tin artifact. Chưa đối chiếu lại sau khi tải về Cloud. Chưa phát hành cho người chơi.
 
+### Kiểm chứng ngoại tuyến tại 50b0a9a
+
+Tiếp tục từ 6c23dcf sau khi đối chiếu repo, ba nhánh và PR #1. Chưa có SDK hay mẫu MZ hợp lệ trong môi trường. 7b47922 thêm ca kiểm thử trước khi triển khai. 50b0a9a thêm [trang kiểm tra](../../tools/Kenrori-Localize-R4.html), trình tạo mẫu và đối chiếu báo cáo. Mỗi mẫu đi qua bộ đọc, lưu và mở lại SQLite, dựng thử rồi đọc lại. Có 6 câu MV và 9 câu MZ, gồm 3 vị trí tên người nói trên MZ. Tệp HTML không nhúng thư viện engine.
+
+- Debian 13 x64, Rust và Python như trên. Chạy lại các lệnh hồi quy R4, định dạng, clippy, build, Rust 19/0/0, Python 98/0/0, Vitest 3/0/0, cả hai luồng Chromium đạt. `cargo build --locked --example engine_trial` và `python tools/verify_mv.py ../work/mv-engine` đạt 4/0/0 lượt MV.
+- Chrome trên Cloud trả `ERR_BLOCKED_BY_ADMINISTRATOR` với địa chỉ file. Chạy `python tools/check_r4.py --localhost --mv-checkout ../work/mv-engine` trong Chromium với Playwright phục vụ dữ liệu cục bộ từ bộ nhớ. Kiểm tra khớp cả hai mẫu, màn hình 360 px, chặn tải báo cáo khi thiếu engine, chạy 4 lượt MV thành công, tải và đối chiếu JSON. Từ chối báo cáo sai engine, đổi nhãn MV thành MZ, sai mã mẫu, thiếu phiên bản, thiếu lượt, đảo nhánh, thừa trường và sai kiểu. Chưa có kết quả chạy MZ.
+- [Windows Server 2025 x64 tại 50b0a9a](https://github.com/kenrori/Kenrori-Localize/actions/runs/50569220815) đạt 17/0/0 Rust, typecheck, Vitest, build, WebView2 và Chromium. Chạy trực tiếp từ tệp với `python tools/check_r4.py --mv-checkout .r4-mv` sau khi dựng ví dụ Rust. Lần này đã kiểm tra được file trên Windows, 4/4 lượt CoreScript MV, từ chối thiếu runtime và báo cáo không đúng, tải và đọc lại JSON. [CI Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50569220756) gồm kiểm thử, đóng gói EXE và mở UI đạt.
+- [ZIP chứa duy nhất trang kiểm tra](https://github.com/kenrori/Kenrori-Localize/actions/runs/50569220815/artifacts/17343016046) được lưu 7 ngày trên Actions. [Tệp HTML tại mã đã kiểm tra](https://github.com/kenrori/Kenrori-Localize/blob/50b0a9aae0b47fcbc0894a71b078464c9eda3681/tools/Kenrori-Localize-R4.html) có thể tải trực tiếp bằng nút Download raw file. Không cần cài phần mềm dịch để chạy. Tạm ngừng tại R4 cho tới khi có kết quả từ bản cài MZ hợp lệ. Có thể quay lại nhánh riêng tại 6c23dcf để bỏ riêng công cụ kiểm chứng này.
+
 ### Cách tiếp tục và hoàn tác
 
-Cần thư mục phát triển MZ chính thức được phép sử dụng trong môi trường thử hoặc một dự án MZ tối giản kèm quyền kiểm thử và runtime phù hợp. Dùng bản sao riêng, tách khỏi Git và CI. Chạy lại các lệnh trên, kiểm tra người nói, màu, biến và kết quả từng lựa chọn trước và sau dựng bằng engine MZ tin cậy. Ghi phiên bản và kết quả vào đây. Chỉ chuyển mốc sau khi cả MV và MZ đạt.
+Có thể chạy trên máy có bản MZ hợp lệ theo [hướng dẫn ngoại tuyến](../../apps/desktop/README.md). Đối chiếu báo cáo bằng `python tools/r4_samples.py --mz-report ../kenrori-localize-r4-mz.json` sau khi dựng ví dụ Rust. Cần xác minh nguồn chạy và quyền sử dụng vì tệp JSON không chứng thực danh tính máy hoặc người chạy. Nếu chạy tại môi trường phát triển, cần bản MZ chính thức hoặc dự án MZ tối giản kèm quyền kiểm thử và runtime phù hợp. Dùng bản sao riêng, tách khỏi Git và CI. Chạy lại các lệnh trên, kiểm tra người nói, màu, biến và kết quả từng lựa chọn trước và sau dựng bằng engine MZ tin cậy. Ghi phiên bản và kết quả vào đây. Chỉ chuyển mốc sau khi cả MV và MZ đạt.
 
 Để quay lại R3, xuất các bản dịch cần giữ, đóng ứng dụng, sao lưu thư viện SQLite rồi dùng mã 3b9c355 trên nhánh riêng. R4 không nâng schema. Có thể bỏ thư mục thử riêng đã đối chiếu. Không cần khôi phục hoặc xóa gì trong game gốc.

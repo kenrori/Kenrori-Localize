@@ -69,3 +69,28 @@ python tools/verify_mv.py ../mv-engine
 ```
 
 Phép thử đọc đúng các đối tượng Git ở bản đã ghim, ghép mã theo thứ tự của CoreScript và dùng dữ liệu tự tạo trong thư mục tạm. Chromium chỉ nhận tài nguyên cục bộ. Kiểm tra hai nhánh trước và sau khi trích xuất, biên tập qua SQLite, đóng mở lại và dựng bản thử. Bốn kết quả phải đúng lựa chọn, lời đáp, biến 42 và mã màu. Phép thử này kiểm tra xử lý sự kiện MV, chưa đo hiển thị font hoặc xác nhận giao diện game đầy đủ.
+
+### Kiểm tra ngoại tuyến trên máy có RPG Maker MZ
+
+Bạn có thể xác minh trong engine trên máy đã cài RPG Maker mà vẫn giữ toàn bộ mã engine tại chỗ. Chỉ cần một dự án trống mới tạo và tệp HTML. Không cần cài bộ công cụ Rust hay Python để chạy trang này.
+
+1. Tạo một dự án trống trong RPG Maker MZ mà bạn có quyền dùng. Không dùng game tải từ mạng, thư mục có plugin hoặc bản cài đã chỉnh sửa. Trang sẽ chạy JavaScript trong thư mục `js` của dự án đã chọn.
+2. Lấy [Kenrori-Localize-R4.html](../../tools/Kenrori-Localize-R4.html) bằng nút **Download raw file** của GitHub. Đặt tệp cạnh `index.html`, cùng cấp với `js`, giữ nguyên phần mở rộng `.html`.
+3. Mở tệp vừa lưu bằng Chrome hoặc Edge. Chọn **RPG Maker MZ** rồi **Chạy kiểm tra**. Trang nạp `js/libs/pixi.js`, `rmmz_core.js`, `rmmz_managers.js`, `rmmz_objects.js` và `rmmz_windows.js` từ máy. Trang không gọi máy chủ hay khởi chạy game.
+4. Kiểm tra cả bốn lượt. Ở bản gốc, **Enter** đến **Camp**, **Return** đến **Gate**. Ở bản dịch, **Đi vào** đến **Trại**, **Quay lại** đến **Cổng**. Người nói MZ đổi từ **Guide** thành **Hướng dẫn viên**. Cả hai bản phải giữ mã màu 2 và giá trị biến 42.
+5. Khi đạt, chọn **Lưu báo cáo JSON**. Chỉ chia sẻ `kenrori-localize-r4-mz.json` và xác nhận đã chạy trong dự án trống có quyền sử dụng. Không gửi mã nguồn engine, game, save hoặc khóa bản quyền. Nếu gặp lỗi, cung cấp tên phiên bản và thông báo lỗi sau khi bỏ thông tin cá nhân. Để hoàn tác, xóa riêng tệp HTML đã thêm.
+
+Trang dùng các sự kiện tự viết trước và sau khi dịch bằng Rust và SQLite. Phép thử kiểm tra logic hội thoại bằng engine thật trên máy. Kết quả không xác nhận hình ảnh, font hay toàn bộ game. Báo cáo chỉ chứa phiên bản lược đồ, engine, phiên bản engine, mã SHA-256 của mẫu và kết quả bốn lượt. Cần đối chiếu nguồn của báo cáo trước khi nghiệm thu.
+
+### Dành cho người kiểm tra mã
+
+Dùng Python có Playwright, Chromium và bản CoreScript MV đã nêu ở trên. Chạy từ gốc repo. Lệnh cuối chỉ dùng sau khi nhận được báo cáo MZ, giữ báo cáo ngoài Git.
+
+```sh
+cargo build --locked --example engine_trial
+python tools/r4_samples.py
+python tools/check_r4.py --mv-checkout ../mv-engine
+python tools/r4_samples.py --mz-report ../kenrori-localize-r4-mz.json
+```
+
+`r4_samples.py` dựng lại hai mẫu bằng bộ đọc, SQLite và bộ dựng rồi so byte với dữ liệu nhúng. Chỉ thêm `--refresh` khi chủ đích cập nhật mẫu trong HTML. Nếu Chrome được quản lý chặn mở tệp cục bộ, `check_r4.py --localhost --mv-checkout ../mv-engine` dùng Playwright xử lý các yêu cầu nội bộ trong bộ nhớ. Kết quả này phải ghi tách biệt với lần mở tệp trực tiếp. Không dùng kết quả của MV để xác minh MZ.
