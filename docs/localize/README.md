@@ -1,6 +1,6 @@
 # Kenrori Localize · Hồ sơ tiếp quản
 
-Mốc khảo sát [Python 0.3.1](../../). Đối chiếu lại khi nhánh cơ sở thay đổi. Đây là kế hoạch chuyển đổi, chưa có ứng dụng Rust hay bộ cài mới trong thay đổi tài liệu này.
+Mốc khảo sát ban đầu là [Python 0.3.1](../../). Xem [trạng thái đã kiểm chứng](STATUS.md), [hướng dẫn desktop](../../apps/desktop/README.md) và [ba engine chuyển sang Rust sau R8](NATIVE.md) để đối chiếu với bản hiện hành.
 
 **Bắt đầu** bằng [AGENTS.md](../../AGENTS.md), sau đó dùng một prompt chạy tuần tự P0a đến R8 trong [PROMPTS.md](PROMPTS.md). Xem [ROADMAP.md](ROADMAP.md) để biết thứ tự, [ARCHITECTURE.md](ARCHITECTURE.md) cho hợp đồng dữ liệu và [ACCEPTANCE.md](ACCEPTANCE.md) cho điều kiện nghiệm thu.
 

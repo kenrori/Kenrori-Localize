@@ -4,7 +4,7 @@ Bản thử của thư viện dự án chạy cục bộ với WebView2. Mở �
 
 Tìm theo tên, engine hoặc đường dẫn. Khi hai tên giống nhau, đối chiếu đường dẫn và tám ký tự đầu của UUID. Ghim để ưu tiên hay lưu trữ để ẩn dự án khỏi danh sách chính. Chọn tệp, chọn câu rồi quay lại thư viện. **Mở tiếp** khôi phục lần chọn cuối. Tím là tỷ lệ dịch, xanh là tỷ lệ duyệt. QA hiển thị câu cần xem lại, lỗi mã điều khiển và cảnh báo độ dài. Biểu tượng mặt trời đổi sang giao diện sáng.
 
-**Quét game** mở hộp thoại chọn thư mục. Quét tối đa bốn cấp, 50.000 mục, nhận diện MV/MZ dựa trên System.json và tệp lõi tương ứng, cùng các mẫu văn bản ở bảng dưới. Không chạy JavaScript trong game. Đường dẫn kết quả trỏ tới thư mục chứa data/ và js/, có thể là www/ bên trong thư mục game. Các khả năng ghi và gỡ ở đây chỉ phản ánh phần Rust.
+**Quét game** mở hộp thoại chọn thư mục. Quét tối đa bốn cấp, 50.000 mục, nhận diện MV/MZ dựa trên System.json và tệp lõi tương ứng, cùng các mẫu văn bản ở bảng dưới. Không chạy JavaScript trong game. Với MV/MZ, đường dẫn kết quả trỏ tới thư mục chứa data/ và js/, có thể là www/ bên trong thư mục game. Các khả năng ghi và gỡ ở đây chỉ phản ánh phần Rust.
 
 ## Khả năng theo engine
 
@@ -14,13 +14,13 @@ Các cột ghi, font, đóng gói và gỡ nói về thao tác trên bản cài 
 |---|---|---|---|---|---|---|
 | RPG Maker MV | data và rpg_core.js | JSON chuẩn | Patcher | Chưa | Patcher | Patcher |
 | RPG Maker MZ | data và rmmz_core.js | JSON chuẩn | Patcher | Chưa | Patcher | Patcher |
-| Ren’Py | game có .rpy, .rpa hoặc .rpyc | Lời thoại dấu nháy kép, lựa chọn và nhãn giao diện đơn giản trong .rpy | Python | Python | Python | Python |
-| TyranoScript | data/scenario | .ks UTF-8, thẻ thông dụng, lựa chọn text trong dấu nháy kép | Python | Chưa | Python | Python |
-| Unity | thư mục *_Data và dấu hiệu runtime | .txt trong StreamingAssets và XUnity theo ngôn ngữ đích | Python | Chưa | Python | Python |
+| Ren’Py | game có .rpy, .rpa hoặc .rpyc | .rpy nguồn, lời thoại, menu và giao diện | Bộ lọc .rpy | TTF, OTF | Patcher | Ứng dụng hoặc Patcher |
+| TyranoScript | data/scenario, gồm www và resources/app | .ks UTF-8 hoặc CP932, lời thoại và lựa chọn | Thay .ks có backup | Chưa | Patcher | Ứng dụng hoặc Patcher |
+| Unity | một thư mục `*_Data` có dấu hiệu runtime | Asset, bundle hỗ trợ, StreamingAssets, XUnity, thu khi chơi | Từ điển XUnity và cấu hình | Chưa | Patcher | Ứng dụng hoặc Patcher |
 
-Trong bảng, **Patcher** là EXE riêng. Màn hình quét chỉ báo khả năng của bộ đọc tích hợp. Dựng thử, snapshot và chuyển build hiện dành cho MV/MZ. Với Ren’Py, cần tệp .rpy trực tiếp trong game để nhận dạng, sau đó mới đọc thêm thư mục con. Không giải mã archive hoặc thực thi mã. Với TyranoScript, chọn thư mục cha của data, có thể là www hoặc resources/app. CP932 dùng công cụ Python. Với Unity, chọn thư mục có đúng một *_Data. Tệp XUnity UTF-8 ở BepInEx/Translation hoặc AutoTranslator/Translation phải có thư mục <ngôn-ngữ>/Text. Dòng đã dịch được nhập ở trạng thái chưa duyệt. Tệp StreamingAssets được tách từng dòng, hãy kiểm tra thủ công.
+Với ba engine sau, chọn **Quét game** rồi **Trích xuất**. Sửa câu và chờ tự lưu. Đóng game, sao lưu và thử trên bản sao trước khi chọn **Quản lý bản dịch**. Xem [từng bước, phiên bản plugin và giới hạn đã kiểm thử](../../docs/localize/NATIVE.md). Cả ứng dụng và Patcher chạy độc lập với công cụ Python. Dựng bản thử, snapshot và chuyển build tự động hiện dành cho MV/MZ.
 
-Ba bộ đọc mới ưu tiên biên tập. Muốn dùng các chức năng ghi đánh dấu **Python**, bắt đầu với quy trình trích xuất và biên tập Python trong [hướng dẫn tương thích](../../README.md). Gói trao đổi của desktop có ID và revision riêng, không đưa thẳng vào lệnh inject Python. Chưa có chuyển đổi ngược tự động.
+Giữ các dự án cũ riêng để đối chiếu. Gỡ bản cài cũ bằng đúng công cụ đã cài, sau đó trích xuất mới. Không đưa gói trao đổi có ID và revision của desktop vào lệnh inject Python. Giao diện Ren’Py cần .rpy trực tiếp trong game để nhận dạng. Không trích xuất từ archive hoặc bytecode. Unity có thể tạo dự án chưa có câu để thu khi chơi. File XUnity theo đúng ngôn ngữ đích được nhập ở trạng thái chưa duyệt.
 
 ## Gợi ý AI trên máy
 
@@ -133,18 +133,18 @@ Trong một dự án đang mở, chọn câu rồi bấm **So sánh font**. Ch�
 
 ## Đóng gói cho Windows x64
 
-Kenrori Localize Patcher là công cụ dòng lệnh độc lập kèm menu tiếng Việt. Bản thử chỉ hỗ trợ các trường JSON chuẩn đã trích từ MV/MZ. Giữ bản sạch và thử trước trên một bản sao. Không đóng gói game, bản dựng thử, save, plugin, font, khóa API hoặc bản dịch bạn không có quyền phân phối.
+Kenrori Localize Patcher là công cụ dòng lệnh độc lập kèm menu tiếng Việt. Với MV/MZ, chỉ dùng trường JSON chuẩn đã trích. Với các engine khác, xem [hướng dẫn đóng gói](../../docs/localize/NATIVE.md). Giữ bản sạch và thử trước trên một bản sao. Không đóng gói game, bản dựng thử, save, plugin hay khóa API. Chỉ kèm font Ren’Py và câu dịch có quyền phân phối.
 
-**Người dịch** duyệt các câu, kiểm tra QA, dựng bản thử, rồi chọn **Xuất dịch** trong trình biên tập để xem UUID đầy đủ tại trường `project_id` của gói JSON. Đóng ứng dụng. Dùng PowerShell 7 ở nơi đã giải nén Patcher. Thay UUID, phiên bản, ghi chú và tên ZIP của mình. Chỉ dùng `--rights` khi có quyền phân phối tất cả câu đã dịch, kể cả bản nháp đã qua QA. Đánh dấu bỏ qua hoặc xóa phần chưa được phép trước khi tạo gói.
+**Người dịch** duyệt các câu, kiểm tra QA, thử trên bản sao, rồi chọn **Xuất dịch** trong trình biên tập để xem UUID đầy đủ tại trường `project_id` của gói JSON. Đóng ứng dụng. Dùng PowerShell 7 ở nơi đã giải nén Patcher. Thay UUID, phiên bản, ghi chú và tên ZIP của mình. Chỉ dùng `--rights` khi có quyền phân phối tất cả câu đã dịch, kể cả bản nháp đã qua QA. Đánh dấu bỏ qua hoặc xóa phần chưa được phép trước khi tạo gói.
 
 ```powershell
 $db = Join-Path $env:LOCALAPPDATA "com.kenrori.localize\library.sqlite"
 .\kenrori-localize-patcher.exe pack $db "UUID-của-dự-án" P1 "Bản thử đầu tiên" ".\kenrori-localize-P1.zip" --rights
 ```
 
-Gói chứa EXE, patch.json có engine, nền tảng, UUID, mã build SHA-256, ID và câu dịch, hướng dẫn theo engine và CHANGELOG.txt. Gói không ký số. Kiểm tra nguồn và mã băm qua kênh đáng tin cậy trước khi chạy. Phiên bản P1/P2 do người dịch đặt, độc lập với phiên bản game. Dữ liệu thử trong CI chỉ dùng cho game giả lập tự viết.
+Gói chứa EXE, patch.json có engine, nền tảng, UUID, mã build SHA-256, khóa và câu dịch, hướng dẫn theo engine và CHANGELOG.txt. Với Unity, khóa là nguyên văn câu đã dịch. Với Ren’Py có thể thêm font. Gói không ký số. Kiểm tra nguồn và mã băm qua kênh đáng tin cậy trước khi chạy. Phiên bản P1/P2 do người dịch đặt, độc lập với phiên bản game. Dữ liệu thử trong CI chỉ dùng cho game giả lập tự viết.
 
-**Người chơi** đóng game, sao lưu, giải nén gói tin cậy ở thư mục khác. Chạy EXE, gõ 1 rồi nhập đường dẫn tới thư mục có data và js. Với MV, thường là www. Với MZ, thường là thư mục game. Để cập nhật cùng build, dùng mục 1 của gói tiếp theo. Không chạy đồng thời game hay công cụ cập nhật trong lúc cài.
+**Người chơi** đóng game, sao lưu, giải nén gói tin cậy ở thư mục khác. Chạy EXE, gõ 1 rồi nhập đường dẫn tới đúng thư mục đã quét. Với MV, thường là www. Với MZ, thường là thư mục game. Để cập nhật cùng build, dùng mục 1 của gói tiếp theo. Không chạy đồng thời game hay công cụ cập nhật trong lúc cài.
 
 - Chọn 2 khi lần trước bị ngắt. Patcher đối chiếu hash và quay lại trạng thái trước thao tác bị ngắt. Nếu giao dịch trước đã xong, mục này chỉ sửa tệp đã trở lại đúng gốc có chứng cứ.
 - Chọn 3 để gỡ trước khi nâng phiên bản game. Sau khi khôi phục, thư mục riêng .kenrori-localize được đổi thành .kenrori-localize-archive-<UUID> trong game để giữ bằng chứng và backup cục bộ. Không gửi thư mục này cho người khác.

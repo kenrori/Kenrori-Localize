@@ -14,6 +14,11 @@ Chủ repo đã đổi tên tại chỗ thành [kenrori/Kenrori-Localize](https:
 |R6|PASSED|cc073a5|
 |R7|PASSED|c8a0114|
 |R8|PASSED|0e7632c|
+|[Ren’Py nguồn](NATIVE.md)|PASSED|60a572a|
+|[TyranoScript nguồn](NATIVE.md#tyranoscript)|PASSED|6e2bba4|
+|[Unity · dữ liệu, cài và giao thức](NATIVE.md#unity)|PASSED|4b1d115|
+
+[Bản thử Windows với cả ba engine](#bản-thử-có-cả-ba-engine-chuyển-sau-r8)
 
 Mốc TODO chưa chạy, chưa có dữ liệu hay thay đổi cần hoàn tác. Debian 13 x64, Python 3.12.14 trong venv, KENRORIGT_HOME tạm trước import, chỉ dùng mẫu tổng hợp. Cài bằng `python -m pip install -e '.[claude]' pytest mss`. Mốc cơ sở `python -m pytest -q` đạt 71, trượt 0, bỏ qua 0.
 
@@ -176,7 +181,7 @@ Làm tuần tự trên Debian 13 x64. Mỗi phần thêm test trước, chạy `
 | AI | 034fbdd → e6861ed | 33/0/0 Rust, 6/0/0 UI, 98/0/0 Python. Kiểm tra HTTP loopback với phản hồi tổng hợp, không gửi thông tin xác thực, không theo chuyển hướng, chặn sai số, chặn revision cũ. Thử chọn dịch vụ, lấy gợi ý và áp dụng nháp qua Chromium. Không dùng khóa thật hoặc đánh giá chất lượng mô hình. |
 | Web | 4547c3f → 454af65 | Chạy lại cùng số lượng với cả hai luồng Chromium desktop. Dựng `cargo build --locked --example exchange_fixture`, chạy `python apps/web/tests/browser.py`. Qua Chromium 360 px, tắt mạng sau tải lần đầu, phục hồi bản nháp, tải JSON, phát hiện ID trùng, nhập lại và mở lại SQLite, ngăn ghi lô xung đột. |
 
-Đã xem lại màn hình so sánh build ở 360 px, hai bản dịch xung đột trên PC và ứng dụng web ở 360 px. Các adapter mới đọc văn bản và trao đổi bản dịch trong Rust. Chức năng ghi, cài và gỡ của ba engine này vẫn nằm ở Python. Không có thử nghiệm chạy game Ren’Py, TyranoScript hay Unity thương mại. Không cài patch lên Android. Không thay đổi cơ chế lưu khóa cũ của Python. Ưu tiên biến môi trường khi dùng công cụ tương thích.
+Đã xem lại màn hình so sánh build ở 360 px, hai bản dịch xung đột trên PC và ứng dụng web ở 360 px. Tại mốc R8, các adapter mới đọc văn bản và trao đổi bản dịch trong Rust. Các chức năng ghi, cài và gỡ được chuyển sau đó, xem [hồ sơ hiện tại](NATIVE.md). Không có thử nghiệm chạy game Ren’Py, TyranoScript hay Unity thương mại. Không cài patch lên Android. Không thay đổi cơ chế lưu khóa cũ của Python. Ưu tiên biến môi trường khi dùng công cụ tương thích.
 
 Đo lại M07 với `cargo build --release --examples --locked`, `target/release/examples/measure N` và `python apps/desktop/test_browser.py N`. Lượt Chromium dùng cầu nối Playwright và kiểm tra đóng mở. Thời gian lưu gồm chờ tự lưu. Đây là một lượt tổng hợp, không phải phép đo tốc độ Windows WebView2.
 
@@ -230,3 +235,14 @@ Các đường dẫn có thời hạn theo chính sách Actions. Đây là mã b
 Ren’Py PASSED ở 60a572a. [Hồ sơ chuyển các engine sang Rust](NATIVE.md) ghi mẫu, phạm vi, kiểm thử và cách hoàn tác.
 
 TyranoScript PASSED ở 6e2bba4. [Bằng chứng trên mẫu STRIKEWORKS](NATIVE.md#tyranoscript).
+
+Unity PASSED ở 4b1d115 cho trích xuất, quản lý tệp plugin, từ điển, cài, sửa, gỡ và thu qua giao thức XUnity. [Phạm vi, kiểm thử Kailius và giới hạn runtime](NATIVE.md#unity). Không dùng Python để chạy desktop hoặc Patcher. 47/0/0 Rust Linux, 44/0/0 Windows, 6/0/0 UI và 98/0/0 Python. [Desktop Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50634906520), [Android](https://github.com/kenrori/Kenrori-Localize/actions/runs/50634906530) và [Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50634906536) đạt đủ 4 tác vụ.
+
+### Bản thử có cả ba engine chuyển sau R8
+
+| ZIP GitHub Actions tại 4b1d115 | SHA-256 gói tải về |
+|---|---|
+| [Kenrori Localize Windows x64](https://github.com/kenrori/Kenrori-Localize/actions/runs/50634906520/artifacts/17370095638) | 1dab992b870404aa24331f0a7fa86b3f4a37b7b814b66172f4140bf33f314b75 |
+| [Kenrori Localize Patcher Windows x64](https://github.com/kenrori/Kenrori-Localize/actions/runs/50634906520/artifacts/17369437940) | 612ebf645e2ef08922e7c8b6e9048899ac1c2cba35dbade15abb30eb6d58cc00 |
+
+Lưu 7 ngày theo cấu hình Actions. ZIP Patcher có thêm gói dữ liệu giả để kiểm thử. Các gói chưa ký, chưa phải bản phát hành. Không dùng gói giả để cài cho game thật.

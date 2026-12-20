@@ -3,11 +3,14 @@
 Ứng dụng biên tập chính cho Windows x64 dùng Rust, SQLite và Tauri 2. Bạn có thể dịch thủ công ngoại tuyến, dùng font cục bộ, quản lý nhiều dự án và trao đổi gói dịch với điện thoại. AI tắt mặc định trên desktop. Đây là bản thử nghiệm trên nhánh tích hợp, chưa phát hành.
 
 - [Mở thư viện, nhập dự án cũ và kiểm tra build](apps/desktop/README.md)
+- [Dịch, cài và gỡ cho Ren’Py, TyranoScript và Unity](docs/localize/NATIVE.md)
 - [Xuất ZIP và dùng Kenrori Localize Patcher cho RPG Maker MV/MZ](apps/desktop/README.md#đóng-gói-cho-windows-x64)
 - [Biên tập trên Web và Android](apps/web/README.md)
 - [Bằng chứng kiểm thử, giới hạn và hoàn tác](docs/localize/STATUS.md)
 
-Công cụ Python được giữ lại để mở dữ liệu và chạy các tính năng chưa chuyển hết, đặc biệt là plugin, chèn bản dịch và dịch màn hình. Khi thử cả hai bản, giải nén vào hai thư mục riêng. Chúng cùng dùng tên kenrori-localize.exe. Bản Rust mở độc lập, không yêu cầu cài Python.
+**Không cần cài Python** để dùng trình biên tập Rust và Patcher cho năm engine trên. Với Unity, để hiển thị bản dịch trong game cần BepInEx và XUnity tương thích. Với Ren’Py, game dùng trình thông dịch tích hợp của engine.
+
+Giữ công cụ Python để đối chiếu dự án cũ, dịch màn hình và OCR. Khi thử cả hai bản, giải nén vào hai thư mục riêng. Chúng cùng dùng tên kenrori-localize.exe.
 
 ## Công cụ Python tương thích
 
@@ -130,7 +133,9 @@ Nếu game Ren'Py chỉ có `.rpa`/`.rpyc`, hãy giải nén bằng unrpa và d�
 - `names.json` là bảng thuật ngữ, ví dụ `{"ハロルド": "Harold", "魔王": "Ma Vương"}`.
 - Có cache tại `~/.kenrorigt/cache.sqlite`, nên câu đã dịch sẽ không bị dịch (và tính tiền) lại.
 
-### Game Unity: dịch, sửa, soát lỗi rồi ra patch
+### Unity với công cụ Python tương thích
+
+Với bản Rust, dùng [quy trình Unity trong ứng dụng Windows](docs/localize/NATIVE.md#unity).
 
 Unity đóng gói chữ trong file asset nhị phân, nên Kenrori Localize không sửa asset mà dùng plugin [XUnity.AutoTranslator](https://github.com/bbepis/XUnity.AutoTranslator) (chạy trên BepInEx) để thay chữ lúc game hiển thị. Trong giao diện, mở game Unity ở bước *Dịch file* sẽ thấy ba bước:
 
