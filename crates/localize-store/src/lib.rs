@@ -231,3 +231,53 @@ fn read_project(db: &Connection, uuid: Uuid) -> Result<Project> {
     }
     Ok(p)
 }
+
+#[cfg(test)]
+mod migration_tests {
+    use super::*;
+    #[test]
+    fn v4_library_is_backed_up_once_and_keeps_archived_rows() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let file = tmp.path().join("library.sqlite");
+        let db = Connection::open(&file)?;
+        for sql in [
+            SCHEMA,
+            library::MIGRATION,
+            editor::MIGRATION,
+            updates::MIGRATION,
+        ] {
+            db.execute_batch(sql)?;
+        }
+        let id = Uuid::new_v4();
+        db.execute("INSERT INTO projects(id,name,metadata,fingerprint,original,pinned,archived) VALUES(?,'Cảng','{}','sample',x'ff',1,1)",[id.to_string()])?;
+        drop(db);
+        for _ in 0..2 {
+            let store = Store::open(&file)?;
+            let row = store.list()?.remove(0);
+            assert!(row.archived && row.pinned && row.trash_token.is_none());
+            assert_eq!(row.id, id);
+            assert_eq!(store.source(id)?, vec![0xff]);
+            assert_eq!(
+                store
+                    .db
+                    .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?,
+                5
+            );
+        }
+        let copies: Vec<_> = fs::read_dir(tmp.path())?
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|ext| ext == "bak"))
+            .collect();
+        assert_eq!(copies.len(), 1);
+        let backup = Connection::open(copies[0].path())?;
+        assert_eq!(
+            backup.pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?,
+            4
+        );
+        assert_eq!(
+            backup.query_row("SELECT name FROM projects", [], |r| r.get::<_, String>(0))?,
+            "Cảng"
+        );
+        Ok(())
+    }
+}
