@@ -151,7 +151,8 @@ def main():
         b = float(second.locator(".scene").get_attribute("data-width"))
         assert a != b and a > 0 and b > 0
         assert not first.is_visible()
-        print("R5 frame 26/360/4", a, b, first.locator("summary").text_content(), second.locator("summary").text_content())
+        counts = [slot.locator("summary").text_content().split()[0] for slot in (first, second)]
+        print("R5 frame 26/360/4", a, b, *counts)
         sample.fill("Ữ e\u0301 🚲" + " thử" * 90)
         assert "U+1F6B2" in second.inner_text() and "Tràn dòng" in second.inner_text()
         text("Xem A").click()
