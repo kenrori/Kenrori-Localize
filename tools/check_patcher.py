@@ -6,8 +6,10 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-exe = Path("target/debug/kenrori-localize-patcher.exe").resolve()
-fixture = exe.parent / "examples/package_fixture.exe"
+portable = sys.argv[1:] == ["--portable"]
+assert portable or len(sys.argv) == 1
+exe = Path("target/verified" if portable else "target/debug", "kenrori-localize-patcher.exe").resolve()
+fixture = Path("target/release" if portable else "target/debug", "examples/package_fixture.exe").resolve()
 assert sys.platform == "win32"
 with tempfile.TemporaryDirectory() as directory:
     tmp = Path(directory)

@@ -36,3 +36,4 @@ Thêm một dòng sau mỗi nhiệm vụ với mốc, PR, commit được kiểm
 - Sau R8 · Ren’Py PASSED · PR #1 · 60a572a · 36 Rust, 6 UI, 98 Python và 4/4 CI. The Question chạy qua menu và lời thoại. Tiếp theo TyranoScript.
 - Sau R8 · TyranoScript PASSED · PR #1 · 6e2bba4 · 40 Rust, 6 UI, 98 Python, 4/4 CI, mẫu STRIKEWORKS đạt cả ba nhánh trước, sau dịch và sau gỡ. Tiếp theo Unity.
 - Sau R8 · Unity PASSED ở phạm vi [dữ liệu, gói cài và giao thức](NATIVE.md#unity) · PR #1 · 4b1d115 · 47 Rust Linux, 44 Rust Windows, 6 UI, 98 Python và 4/4 CI. Kailius 1.0, 5/5 nhãn qua bộ đọc XUnity và máy khách C#. Chưa xác minh hiển thị khi chạy Unity.
+- Chuẩn bị v0.4.0-beta.1 · e7eafdc đặt điều kiện kiểm thử đóng gói. Hồi quy cục bộ đạt 47 Rust, 6 UI, 98 Python. [Quy trình kiểm tra và phát hành](BETA.md) tách biệt với phiên bản Python 0.3.1.

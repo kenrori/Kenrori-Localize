@@ -1,0 +1,29 @@
+Kenrori Localize {version} · Windows 10/11 x64
+
+Giải nén vào thư mục riêng, bên ngoài thư mục game. Cần Microsoft Edge WebView2 Runtime.
+Mở kenrori-localize.exe để dịch. Không cần cài Python, Rust hoặc Node.js.
+Bản Beta chưa ký số. Chỉ dùng gói từ GitHub Releases của kenrori/Kenrori-Localize.
+Đối chiếu SHA-256 trước khi mở. SHA256SUMS.txt bên trong ZIP dùng để kiểm tra từng tệp.
+
+Bắt đầu
+1. Đóng game. Sao lưu game, save và dữ liệu dự án. Thử trước trên bản sao sạch.
+2. Chọn Quét game rồi chọn thư mục, engine, ngôn ngữ nguồn và đích. Bấm Trích xuất.
+3. Chọn một câu, dịch, giữ nguyên số và mã điều khiển. Đợi tự lưu và kiểm tra QA.
+4. Với RPG Maker MV/MZ, chọn Dựng bản thử. Với Ren’Py, TyranoScript hoặc Unity,
+   chọn Quản lý bản dịch. Dùng lại đúng thư mục đã quét.
+5. Đóng game và gỡ bản dịch trước khi nâng phiên bản game. Nếu bị ngắt, dùng Sửa chữa.
+   Gặp xung đột thì dừng và giữ bản sao. Không xóa BepInEx hay phục hồi hàng loạt tệp .bak.
+
+Dự án lưu trong %LOCALAPPDATA%\com.kenrori.localize. Đóng ứng dụng trước khi sao lưu.
+Có thể nhập JSON dự án cũ. Giữ bản gốc và gỡ bản vá cũ bằng công cụ đã cài nó.
+AI tắt mặc định. Khi dùng Unity, kiểm tra cả dịch vụ XUnity đã cấu hình trên máy.
+
+kenrori-localize-patcher.exe dùng để tạo, cài, sửa hoặc gỡ một gói bản dịch.
+Gói tải này không kèm bản dịch game. Cần tạo hoặc nhận patch.json đúng build để cài.
+Chỉ chia sẻ bản dịch, khóa nguyên văn và font mà bạn có quyền phân phối.
+Ren’Py cần .rpy nguồn. TyranoScript cần .ks. Unity cần BepInEx và XUnity phù hợp.
+Chỉ cài plugin khi game cho phép. Chưa xác minh hiển thị trong game Unity đang chạy.
+
+Hướng dẫn
+https://github.com/kenrori/Kenrori-Localize/blob/v{version}/apps/desktop/README.md
+https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/NATIVE.md

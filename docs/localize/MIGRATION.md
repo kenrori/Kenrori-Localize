@@ -10,7 +10,7 @@
 | GT_TOKEN | Tên biến phiên nội bộ của UI Python, không dùng làm nhãn. |
 | kenrori/KenroriGT | Tên lịch sử của [kenrori/Kenrori-Localize](https://github.com/kenrori/Kenrori-Localize), cùng ID GitHub 1480103059. |
 
-Các kiểm thử giữ nguyên tên tệp tương thích. Tài liệu bàn giao, mốc Git, nội dung lịch sử và các release cũ ghi đúng tên tại thời điểm tạo. Chưa có phiên bản Patcher phát hành.
+Các kiểm thử giữ nguyên tên tệp tương thích. Tài liệu bàn giao, mốc Git, nội dung lịch sử và các release cũ ghi đúng tên tại thời điểm tạo. Từ v0.4.0-beta.1, Patcher nằm trong ZIP Windows của bản Rust.
 
 ## Phụ thuộc desktop
 
