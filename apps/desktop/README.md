@@ -6,6 +6,18 @@ Tìm theo tên, engine hoặc đường dẫn. Khi hai tên giống nhau, đối
 
 **Quét game** mở hộp thoại chọn thư mục. Quét tối đa bốn cấp, 50.000 mục, nhận diện MV/MZ dựa trên System.json và tệp lõi tương ứng, cùng các mẫu văn bản ở bảng dưới. Không chạy JavaScript trong game. Với MV/MZ, đường dẫn kết quả trỏ tới thư mục chứa data/ và js/, có thể là www/ bên trong thư mục game. Các khả năng ghi và gỡ ở đây chỉ phản ánh phần Rust.
 
+## Màn hình biên tập
+
+![Màn hình biên tập với cây tệp, danh sách song ngữ và ô dịch](workspace.png)
+
+Ảnh dùng dữ liệu minh họa. Trên màn hình rộng, kéo đường phân cách để đổi độ rộng cây tệp hoặc ô biên tập. Nhấp đúp để đặt lại. Có thể chọn đường phân cách bằng Tab rồi dùng phím trái, phải hoặc Home. Nút cạnh **Tệp dự án** thu gọn cột trái. Khi cửa sổ hẹp, bấm tên tệp để mở danh sách tệp.
+
+- **Tìm tệp** lọc theo đường dẫn. Bấm tên thư mục để thu hoặc mở các nhánh. Tỷ lệ cạnh tệp là phần đã dịch. Di chuột lên tệp để xem cả tỷ lệ duyệt và số cảnh báo.
+- **Tìm trong tệp** tra theo nguyên văn, bản dịch, người nói hoặc mã câu. Chọn biểu tượng thông tin cạnh tiêu đề **Biên tập** để xem đường dẫn, mã câu và phiên bản. Số thứ tự trên bảng chỉ giúp định vị.
+- **Đến câu** rồi Enter để nhảy đến một dòng, kể cả ở trang khác. Khi đang lọc, ô **Kết quả** nhận thứ tự trong danh sách đã lọc. Cột # vẫn giữ số thứ tự gốc trong tệp.
+- **Alt + ↑ / ↓** chọn câu trước hoặc sau khi đã lưu. **Ctrl + Enter** lưu phần đang nhập và chuyển tới câu tiếp theo. Lệnh này không đánh dấu đã duyệt. Nếu lưu thất bại, giữ nguyên câu hiện tại và xử lý cảnh báo.
+- Bấm hai nút **A** để đổi cỡ chữ của bảng và ô dịch. Ứng dụng nhớ cỡ chữ, độ rộng và trạng thái thu gọn của cây tệp trên máy này.
+
 ## Khả năng theo engine
 
 Các cột ghi, font, đóng gói và gỡ nói về thao tác trên bản cài của người chơi. So sánh TTF/OTF trong trình biên tập dùng được độc lập với các cột này.
