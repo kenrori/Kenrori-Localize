@@ -25,3 +25,4 @@ Thêm một dòng sau mỗi nhiệm vụ với mốc, PR, commit được kiểm
 - P0b PASSED · PR #1 · b0123fa · 97/97 Python, wheel và Chromium đạt. Tiếp theo R1.
 - R1 PASSED · PR #1 · 4dade4f · Rust 5/5, Python 97/97. Tiếp theo R2.
 - R2 PASSED · PR #1 · 24c8ef6 · Windows x64 Tauri và Python, SQLite và Chromium đạt. Tiếp theo R3.
+- R3 PASSED · PR #1 · 3b9c355 · 14/14 Rust, 98/98 Python, 3/3 UI, hai quy trình CI Windows và đo M07. Tiếp theo R4.

@@ -8,8 +8,8 @@ Repo 1480103059, main 4a212ce, tài liệu 78a790b, tiếp tục [draft PR #1](h
 |P0b|PASSED|b0123fa|
 |R1|PASSED|4dade4f|
 |R2|PASSED|24c8ef6|
-|R3|IN_PROGRESS|—|
-|R4|TODO|—|
+|R3|PASSED|3b9c355|
+|R4|IN_PROGRESS|—|
 |R5|TODO|—|
 |R6|TODO|—|
 |R7|TODO|—|
@@ -54,3 +54,27 @@ Giới hạn R2 là xem, quét và quản lý thư viện. Chưa ghi game. Trư�
 e9faae3 [CI Windows](https://github.com/kenrori/KenroriGT/actions/runs/50515166741) đạt Rust 9/0/0 (ca liên kết Unix chỉ áp dụng Linux), UI 3/0/0 và EXE WebView2. [Artifact](https://github.com/kenrori/KenroriGT/actions/runs/50515166741/artifacts/17321051148). CI Python 50515166799 lỗi lúc thu thập vì nạp Playwright trước khi có phụ thuộc desktop. 24c8ef6 giữ kiểm thử trình duyệt ở tác vụ desktop, chạy lại trong venv sạch chỉ cài theo CI, 98/0/0. Mã ứng dụng không thay đổi so với e9faae3.
 
 24c8ef6 chạy lại từ npm ci và đủ lệnh trên, Rust 10/0/0, UI 3/0/0, Python 98/0/0 và hai luồng Chromium đạt. [Windows desktop](https://github.com/kenrori/KenroriGT/actions/runs/50515470436) gồm EXE và Chromium trên SQLite tạm, [Windows Python](https://github.com/kenrori/KenroriGT/actions/runs/50515470387) gồm selftest và kiểm tra mở giao diện đều đạt. [Bản Tauri thử](https://github.com/kenrori/KenroriGT/actions/runs/50515470436/artifacts/17321315100) và [bản Python thử](https://github.com/kenrori/KenroriGT/actions/runs/50515470387/artifacts/17321171282) có thời hạn lưu của Actions. Không phải release.
+
+## R3 • M02, M04, M07
+
+12a83eb thêm các ca thử trước khi viết editor. 3b9c355 trên Debian 13 x64, AMD EPYC 7763, 5 CPU khả dụng, giới hạn bộ nhớ 16 GiB. Cùng lệnh R2 gồm fmt, clippy, build và test Rust 14/0/0, Python 98/0/0, UI typecheck, build và Vitest 3/0/0, Chromium cả Python và desktop đạt. Lặp lại lưu, mở lại, duyệt, thay thế, hoàn tác, từ điển, lọc, trao đổi ngoài. Kiểm tra riêng kết quả nền trễ, revision cũ sau hoàn tác, thiếu/thừa/trùng ID, đổi nguyên văn, đổi UUID, lô lỗi QA và khôi phục revision. Dùng regex 1.13.2 (MIT hoặc Apache-2.0). Không dùng AI.
+
+Đo một lượt mỗi cỡ theo [hướng dẫn](../../apps/desktop/README.md), dữ liệu tự sinh. Phần Rust release mở lại và đọc toàn dự án SQLite, lọc trong bộ nhớ, ghi một câu, từ chối bản trả trễ và kiểm tra lại sau đóng mở. Đỉnh RSS gồm cả giai đoạn tạo và nhập mẫu.
+
+|Câu|Mở Rust (ms)|Lọc (ms)|Lưu (ms)|Đỉnh RSS (KiB)|SQLite (byte)|
+|---:|---:|---:|---:|---:|---:|
+|10.000|16,78|1,49|4,01|33.212|4.595.712|
+|50.000|68,01|4,57|4,50|141.068|23.117.824|
+|100.000|271,60|9,12|7,62|276.940|46.358.528|
+
+Chromium dùng cùng bộ xử lý Rust qua tiến trình fixture, chỉ 50 câu trên DOM. UI vẫn nạp dữ liệu toàn dự án vào bộ nhớ. Lưu tính từ lúc điền ô, gồm 450 ms chờ. Cột JSON đo thêm bằng cách trả nguyên dòng stdout và dùng .then(JSON.parse) ở phía trang thay cho việc Playwright chuyển từng thuộc tính. Bộ nhớ JS đo ngay sau mở trong lượt JSON với --enable-precise-memory-info, không phải RSS của trình duyệt.
+
+|Câu|Mở qua Playwright (ms)|Lọc (ms)|Lưu (ms)|Mở qua JSON (ms)|Lọc (ms)|Lưu (ms)|Heap JS (MiB)|
+|---:|---:|---:|---:|---:|---:|---:|---:|
+|10.000|2.508|30|801|525|30|804|12,9|
+|50.000|10.795|154|842|1.945|51|855|50,3|
+|100.000|28.576|76|857|5.148|71|834|97,6|
+
+Các phép đo Chromium bao gồm cầu nối kiểm thử, chưa đo tốc độ WebView2. Cảnh báo độ dài chỉ là ước lượng. Khi quay về R2, đóng ứng dụng, sao lưu DB v3, phục hồi bản sao lưu trước migration v3 và dùng mã 24c8ef6. Xuất các bản dịch mới trước khi quay lại.
+
+[CI Tauri Windows](https://github.com/kenrori/KenroriGT/actions/runs/50516365869) và [CI Python Windows](https://github.com/kenrori/KenroriGT/actions/runs/50516365864) đạt ở 3b9c355, gồm WebView2, SQLite và Chromium. [EXE desktop thử](https://github.com/kenrori/KenroriGT/actions/runs/50516365869/artifacts/17320489102), [EXE Python thử](https://github.com/kenrori/KenroriGT/actions/runs/50516365864/artifacts/17320424285). Sau khi mở lại môi trường, đối chiếu nhánh và chạy lại toàn bộ lệnh hồi quy cục bộ ở trên, kết quả không đổi.
