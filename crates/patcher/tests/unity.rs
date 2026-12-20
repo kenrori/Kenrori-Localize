@@ -174,11 +174,16 @@ fn bounded_diagnostics_and_unreadable_dictionary() -> Result<()> {
     for n in 0..12 {
         fs::write(root.join(format!("Story_Data/{n:02}.bundle")), b"UnityFS\0")?;
     }
+    fs::write(root.join("Story_Data/00.bundle"), b"unknown container")?;
     let p = extract(root, "unity", "ja", "vi")?;
     let report = &p.extra["unity_scan"];
     assert_eq!(report["skipped"], 13);
     assert_eq!(report["details"].as_array().unwrap().len(), 10);
     assert_eq!(report["details"][0]["file"], "Story_Data/00.bundle");
+    assert!(report["details"][0]["reason"]
+        .as_str()
+        .unwrap()
+        .contains("định dạng"));
     assert!(extract(root, "unity", "../", "vi").is_err());
     fs::create_dir(root.join("Other_Data"))?;
     fs::write(root.join("Other_Data/globalgamemanagers"), "2")?;

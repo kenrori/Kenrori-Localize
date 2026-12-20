@@ -258,7 +258,7 @@ def main():
             page.get_by_role("button", name="Thư viện").click()
             text(game).click()
             if engine == "Unity":
-                text("Đã bỏ qua 1 tệp").click()
+                page.locator("summary").filter(has_text="Đã bỏ qua 1 tệp").click()
                 text("Demo_Data/bad.bundle").wait_for()
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.locator(".row.selected").filter(has_text=tr).wait_for()
@@ -270,10 +270,10 @@ def main():
         hit.get_by_role("button", name="Trích xuất").click()
         page.get_by_role("dialog").wait_for(state="hidden")
         card = page.locator("article").filter(has_text="Game 3D mẫu").filter(has_text="→ fr")
-        card.get_by_text("Chưa tìm thấy câu phù hợp").click()
+        card.get_by_text("Chưa tìm thấy câu phù hợp").wait_for()
         card.get_by_role("button", name="Mở dự án").click()
         page.get_by_role("status").filter(has_text="Bật thu câu").wait_for()
-        text("Đã bỏ qua 1 tệp").click()
+        page.locator("summary").filter(has_text="Đã bỏ qua 1 tệp").click()
         text("Demo_Data/bad.bundle").wait_for()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert not errors, errors

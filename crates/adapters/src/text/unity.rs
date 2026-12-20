@@ -348,10 +348,7 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
             Ok(Some(decoded)) => reader.scan(&file, &decoded),
             Ok(None) if matches!(kind, Input::Binary) => reader.scan(&file, &raw),
             Ok(None) => report.skip(file, "Không nhận diện được định dạng gói Unity."),
-            Err(_) => report.skip(
-                file,
-                "Không đọc được cấu trúc hoặc dữ liệu nén của gói Unity.",
-            ),
+            Err(_) => report.skip(file, bundle::INVALID),
         }
     }
     let mut captures = vec![];
