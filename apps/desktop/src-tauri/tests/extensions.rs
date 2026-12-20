@@ -105,3 +105,12 @@ fn unity_keeps_capture_and_isolates_target() {
         b"fixture"
     );
 }
+
+#[test]
+fn packaged_scenario_shown_once() {
+    let root = tempfile::tempdir().unwrap();
+    fs::create_dir_all(root.path().join("resources/app/data/scenario")).unwrap();
+    let hits = scan(root.path()).unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].root, root.path().canonicalize().unwrap());
+}
