@@ -49,6 +49,15 @@ fn main() -> Result<()> {
     e "Welcome [name]""##,
         )?;
     }
+    {
+        let sample = samples.join("Lựa chọn mẫu").join("data/scenario/open.ks");
+        fs::create_dir_all(sample.parent().unwrap())?;
+        fs::write(
+            sample,
+            r##"#May
+Heal 100 HP[p]"##,
+        )?;
+    }
     let mut next_font = 0;
     let mut exchange = Vec::new();
     for line in io::stdin().lock().lines() {

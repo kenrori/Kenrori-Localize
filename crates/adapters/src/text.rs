@@ -27,6 +27,10 @@ pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
             hits.push(("renpy", "game/*.rpa hoặc *.rpyc".into(), false));
         }
     }
+    let scenario = root.join("data/scenario");
+    if scenario.is_dir() && !scenario.is_symlink() && scenario.canonicalize()? == scenario {
+        hits.push(("tyrano", "data/scenario".into(), true));
+    }
     Ok(hits)
 }
 fn gather(root: &Path, dir: &Path, ext: &str, files: &mut Vec<PathBuf>) -> Result<()> {
@@ -158,6 +162,7 @@ fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
 pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {
     let (folder, ext) = match engine {
         "renpy" => ("game", "rpy"),
+        "tyrano" => ("data/scenario", "ks"),
         _ => return Err("Chưa có bộ đọc.".into()),
     };
     if src.trim().is_empty() || tgt.trim().is_empty() || src.trim().eq_ignore_ascii_case(tgt.trim())
@@ -174,7 +179,11 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
         let file = rel.to_string_lossy().replace('\\', "/");
         let data = fs::read_to_string(root.join(rel))?;
         let data = data.trim_start_matches('\u{feff}');
-        renpy(&file, data, &mut entries);
+        if engine == "tyrano" {
+            tyrano(&file, data, &mut entries)
+        } else {
+            renpy(&file, data, &mut entries);
+        }
     }
     if hashes != fingerprint(&root, &files)? {
         return Err("Dữ liệu thay đổi khi đọc".into());
@@ -191,4 +200,65 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
             ("adapter".into(), json!("text-v1")),
         ]),
     })
+}
+
+fn tyrano(file: &str, data: &str, out: &mut Vec<Entry>) {
+    let (mut speaker, mut scene, mut script, mut comment) = ("", "", false, false);
+    for (i, line) in data.lines().enumerate() {
+        let s = line.trim();
+        if s.starts_with("/*") {
+            comment = true;
+        }
+        if comment {
+            comment = !s.contains("*/");
+            continue;
+        }
+        if s.starts_with("[iscript") || s.starts_with("@iscript") {
+            script = true;
+        }
+        if script {
+            script = !(s.contains("[endscript") || s.starts_with("@endscript"));
+            continue;
+        }
+        if s.is_empty() || s.starts_with(';') {
+            continue;
+        }
+        if s.starts_with(['*', '@']) {
+            scene = s;
+            continue;
+        }
+        if let Some(name) = s.strip_prefix('#') {
+            speaker = name.split(':').next().unwrap_or("").trim();
+            continue;
+        }
+        let mut tail = s;
+        let mut choice = false;
+        while let Some(tag) = tail.strip_prefix('[').and_then(|v| v.split_once(']')) {
+            let (cmd, rest) = tag;
+            if matches!(
+                cmd.split_whitespace().next(),
+                Some("glink" | "button" | "ptext" | "mtext")
+            ) {
+                if let Some((_, value)) = cmd.split_once(" text=\"") {
+                    if let Some((text, _)) = value.split_once('"') {
+                        let mut e = row(file, i + 1, text, "choice", speaker, scene);
+                        e.id.push_str(&format!(":{}", s.len() - tail.len()));
+                        e.loc = json!([i, "attr", text]);
+                        out.push(e);
+                        choice = true;
+                    }
+                }
+            }
+            tail = rest.trim_start();
+        }
+        if tail.is_empty() {
+            scene = s;
+            continue;
+        }
+        if !choice {
+            let mut e = row(file, i + 1, s, "dialogue", speaker, scene);
+            e.loc = json!([i, "line"]);
+            out.push(e);
+        }
+    }
 }
