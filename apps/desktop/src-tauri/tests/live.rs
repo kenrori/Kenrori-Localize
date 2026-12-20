@@ -52,6 +52,10 @@ fn capture_only_token_scope_repeat_manual_edit_and_shutdown() -> Result<()> {
     assert!(!cfg.exists());
     assert!(TcpStream::connect(host).is_err());
     let reopened = Library::open(&db)?;
+    let projects = reopened.list()?;
+    let report = projects[0].unity_scan.as_ref().unwrap();
+    assert_eq!(report.skipped, 1);
+    assert_eq!(report.details[0].file, "Tiny_Data/only.bundle");
     assert_eq!(reopened.open_project(id)?.entries[0].translation, "Câu mới");
     Ok(())
 }

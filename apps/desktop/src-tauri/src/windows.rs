@@ -94,7 +94,7 @@ fn scan_folder(state: State<'_, Session>) -> Reply<Option<Vec<Detection>>> {
 }
 
 #[tauri::command]
-fn extract_game(
+async fn extract_game(
     state: State<'_, Session>,
     index: usize,
     source: String,
@@ -107,12 +107,15 @@ fn extract_game(
         .get(index)
         .cloned()
         .ok_or("Hãy quét lại game.")?;
-    let id = state
-        .lib
-        .lock()
-        .map_err(message)?
-        .extract_game(&hit, &source, &target)
-        .map_err(message)?;
+    let lib = state.lib.clone();
+    let id = tauri::async_runtime::spawn_blocking(move || {
+        lib.lock()
+            .map_err(message)?
+            .extract_game(&hit, &source, &target)
+            .map_err(message)
+    })
+    .await
+    .map_err(message)??;
     state.scanned.lock().map_err(message)?.clear();
     Ok(id)
 }
