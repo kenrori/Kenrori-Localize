@@ -155,3 +155,74 @@ fn reject_linked_files() {
     std::os::unix::fs::symlink(root.join("save/file1.rmmzsave"), root.join("js/alias")).unwrap();
     assert!(extract(&root, "rpgmaker_mz", "en", "vi").is_err());
 }
+
+#[test]
+fn private_files_and_ambiguous_sources() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("game");
+    game(&root, "rpgmaker_mz");
+    for name in [
+        "data/Actors.json.bak",
+        "data/file1.RPGSAVE",
+        "js/file2.rmmzsave",
+    ] {
+        fs::write(root.join(name), "private").unwrap();
+    }
+    let p = extract(&root, "rpgmaker_mz", "en", "vi").unwrap();
+    let out = trial(&p, &root, tmp.path()).unwrap();
+    for name in [
+        "data/Actors.json.bak",
+        "data/file1.RPGSAVE",
+        "js/file2.rmmzsave",
+    ] {
+        assert!(!out.join(name).exists());
+        assert_eq!(fs::read(root.join(name)).unwrap(), b"private");
+    }
+    assert!(extract(&root, "rpgmaker_mz", " EN ", "en").is_err());
+    fs::write(root.join("js/plugins/Mod.js"), "/* update */").unwrap();
+    assert!(trial(&p, &root, tmp.path()).is_err());
+    fs::write(root.join("data/System.json"), "[]").unwrap();
+    assert!(extract(&root, "rpgmaker_mz", "en", "vi").is_err());
+}
+
+#[test]
+fn mz_speaker_and_common_events_are_translated_without_touching_plugin_commands() {
+    let tmp = tempdir().unwrap();
+    let root = tmp.path().join("game");
+    game(&root, "rpgmaker_mz");
+    let events = json!([null,{"list":[
+        {"code":101,"indent":0,"parameters":["",0,0,2,"Nina"]},
+        {"code":401,"indent":0,"parameters":["A message"]},
+        {"code":357,"indent":0,"parameters":["Mod","message","Nina",{"key":"A message"}]},
+        {"code":0,"indent":0,"parameters":[]}
+    ]}]);
+    fs::write(root.join("data/CommonEvents.json"), events.to_string()).unwrap();
+    let mut p = extract(&root, "rpgmaker_mz", "en", "vi").unwrap();
+    for e in p
+        .entries
+        .iter_mut()
+        .filter(|e| e.file == "data/CommonEvents.json")
+    {
+        e.translation = match e.kind.as_str() {
+            "name" => "Ni Na",
+            "dialogue" => {
+                assert_eq!(e.speaker, "Nina");
+                "Một lời nhắn"
+            }
+            _ => panic!("Mã plugin không được dịch"),
+        }
+        .to_string();
+    }
+    let out = trial(&p, &root, tmp.path()).unwrap();
+    let copy: Value =
+        serde_json::from_slice(&fs::read(out.join("data/CommonEvents.json")).unwrap()).unwrap();
+    let list = &copy[1]["list"];
+    assert_eq!(list[0]["parameters"][4], "Ni Na");
+    assert_eq!(list[1]["parameters"][0], "Một lời nhắn");
+    assert_eq!(list[2], events[1]["list"][2]);
+    let reopened = extract(&out, "rpgmaker_mz", "vi", "en").unwrap();
+    assert!(reopened
+        .entries
+        .iter()
+        .any(|e| e.text == "Một lời nhắn" && e.speaker == "Ni Na"));
+}
