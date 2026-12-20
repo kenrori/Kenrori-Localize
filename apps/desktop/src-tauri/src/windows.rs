@@ -293,6 +293,7 @@ pub fn start() {
         })
         .invoke_handler(tauri::generate_handler![
             editor,
+            suggest,
             export_rows,
             import_rows,
             choose_project,
@@ -366,4 +367,24 @@ fn restore(state: State<'_, Session>, id: Uuid, snapshot: Uuid) -> Reply<()> {
         .map_err(message)?
         .restore(id, snapshot)
         .map_err(message)
+}
+
+#[tauri::command]
+async fn suggest(
+    state: State<'_, Session>,
+    id: Uuid,
+    segment: String,
+    revision: u64,
+    provider: String,
+    model: String,
+) -> Reply<String> {
+    let req = state
+        .lib
+        .lock()
+        .map_err(message)?
+        .ai_request(id, &segment, revision, &provider, &model)
+        .map_err(message)?;
+    tauri::async_runtime::spawn_blocking(move || req.send().map_err(message))
+        .await
+        .map_err(|_| "Không thể tạo gợi ý.".to_owned())?
 }

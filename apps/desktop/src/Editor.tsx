@@ -1,3 +1,4 @@
+import { Ai } from "./Ai";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { BookText, CheckCheck, Undo2, Upload, Download } from "lucide-react";
@@ -261,7 +262,21 @@ export function Editor({ id, entry, view, rows, update, block }: Props) {
           <Upload />
           Nhập dịch
         </button>
+        <button
+          disabled={entry.skip}
+          onClick={() => setTools(tools === "ai" ? "" : "ai")}
+        >
+          Gợi ý AI
+        </button>
       </fieldset>
+      {tools === "ai" && (
+        <Ai
+          id={id}
+          entry={entry}
+          disabled={busy || dirty || entry.skip}
+          choose={change}
+        />
+      )}
       {tools === "dictionary" && (
         <div className="tray">
           <p>Mỗi dòng một cặp, ví dụ Save = Lưu hoặc Ken = tớ/cậu.</p>

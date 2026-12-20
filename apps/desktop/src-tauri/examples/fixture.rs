@@ -102,6 +102,16 @@ Heal 100 HP[p]"##,
                 next_font = 1 - next_font;
                 json!(kenrori_localize::read_font(&path)?)
             }
+            "suggest" => {
+                let request = app.ai_request(
+                    id(),
+                    args["segment"].as_str().unwrap(),
+                    args["revision"].as_u64().unwrap(),
+                    args["provider"].as_str().unwrap(),
+                    args["model"].as_str().unwrap(),
+                )?;
+                json!(request.suggestion(&json!({"message":{"content":"Gợi ý thử!"}}))?)
+            }
             "ready" => Value::Null,
             "list_projects" => json!(app.list()?),
             "choose_project" => {
