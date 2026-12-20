@@ -158,6 +158,7 @@ pub fn scan(selected: &Path) -> Result<Vec<Detection>> {
     let root = local_path(selected, true)?;
     let mut stack = vec![(root.clone(), 0)];
     let mut hits = Vec::new();
+    let mut scenarios = std::collections::BTreeSet::new();
     let mut visited = 0;
     while let Some((dir, depth)) = stack.pop() {
         let safe = |rel: &str| {
@@ -192,6 +193,9 @@ pub fn scan(selected: &Path) -> Result<Vec<Detection>> {
             }
         }
         for (engine, evidence, extract) in localize_adapters::text::detect(&dir)? {
+            if engine == "tyrano" && !scenarios.insert(dir.join(&evidence)) {
+                continue;
+            }
             hits.push(Detection {
                 root: dir.clone(),
                 engine: engine.into(),
