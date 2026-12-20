@@ -1,0 +1,133 @@
+use localize_adapters::{extract, trial};
+use localize_store::{Edit, Store};
+use serde_json::json;
+use std::{fs, path::Path};
+
+fn game(path: &Path, name: &str, second: bool) -> localize_core::Project {
+    fs::create_dir_all(path.join("data")).unwrap();
+    fs::create_dir_all(path.join("js")).unwrap();
+    fs::write(path.join("js/rmmz_core.js"), "core").unwrap();
+    fs::write(
+        path.join("data/System.json"),
+        json!({"gameTitle":name,"advanced":{"gameId":1234}}).to_string(),
+    )
+    .unwrap();
+    let mut commands = json!([
+    {"code":101,"parameters":["",0,0,0,"May"]},
+    {"code":401,"parameters":["Heal 100 HP"]},
+    {"code":102,"parameters":[["Yes","No"]]},
+    {"code":402,"parameters":[0,"Yes"]},
+    {"code":401,"parameters":["Same"]},
+    {"code":402,"parameters":[1,"No"]},
+    {"code":401,"parameters":["Same"]},
+    {"code":404},
+    {"code":401,"parameters":["Anchor"]},
+    {"code":401,"parameters":["Gone"]}
+    ]);
+    if second {
+        commands[1]["parameters"][0] = json!("Heal 150 HP");
+        commands.as_array_mut().unwrap().pop();
+        commands
+            .as_array_mut()
+            .unwrap()
+            .insert(5, json!({"code":401,"parameters":["Inserted"]}));
+    }
+    fs::write(
+        path.join("data/Map001.json"),
+        json!({"events":[null,{"id":1,"pages":[{"list":commands}]}]}).to_string(),
+    )
+    .unwrap();
+    extract(path, "rpgmaker_mz", "en", "vi").unwrap()
+}
+#[test]
+fn m03_review_restore_and_stale_writes() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("A/Game");
+    let path = temp.path().join("db");
+    let mut db = Store::open(&path).unwrap();
+    let mut a = game(&root, "A", false);
+    for e in &mut a.entries {
+        e.translation = match e.text.as_str() {
+            "Same" => "Trùng",
+            "Anchor" => "Neo",
+            "Heal 100 HP" => "Hồi 100 HP",
+            _ => "",
+        }
+        .into();
+    }
+    let raw = serde_json::to_vec(&a).unwrap();
+    let id = db.import_bytes(&raw, "Game", false).unwrap();
+    assert!(db.import_bytes(&raw, "Game", false).is_err());
+    let b = game(&temp.path().join("B/Game"), "B", false);
+    let other = db
+        .import_bytes(&serde_json::to_vec(&b).unwrap(), "Game", false)
+        .unwrap();
+    assert!(db.preview_update(id, b).is_err());
+    let stale = db.export(id).unwrap();
+    let new = game(&root, "A", true);
+    let plan = db.preview_update(id, new.clone()).unwrap();
+    assert_eq!(plan.counts, [5, 1, 1, 2, 1]);
+    assert!(plan.rows.iter().any(|r| r.before == "Heal 100 HP"
+        && r.translation == "Hồi 100 HP"
+        && r.after == "Heal 150 HP"));
+    assert_eq!(db.project(id).unwrap(), a);
+    db.apply_update(id, new, &plan.token).unwrap();
+    drop(db);
+    let mut db = Store::open(&path).unwrap();
+    let current = db.project(id).unwrap();
+    for e in &current.entries {
+        if e.text == "Anchor" {
+            assert_eq!(e.translation, "Neo")
+        } else {
+            assert_eq!(e.translation, "")
+        }
+    }
+    assert_eq!(db.project(other).unwrap(), b);
+    assert!(db.exchange(id, &stale).is_err());
+    let history = db.history(id).unwrap();
+    assert_eq!(history.len(), 2);
+    assert!(db.restore(other, history[1].id).is_err());
+    db.restore(id, history[1].id).unwrap();
+    let restored = db.project(id).unwrap();
+    assert_eq!(restored.entries[1].translation, "Hồi 100 HP");
+    assert_eq!(restored.extra, a.extra);
+    assert_eq!(db.source(id).unwrap(), raw);
+    assert!(db.exchange(id, &stale).is_err());
+    assert!(fs::read_to_string(root.join("data/Map001.json"))
+        .unwrap()
+        .contains("150 HP"));
+}
+#[test]
+fn unsafe_base_and_stale_preview() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("Game");
+    let mut db = Store::open(&temp.path().join("db")).unwrap();
+    let a = game(&root, "A", false);
+    let id = db
+        .import_bytes(&serde_json::to_vec(&a).unwrap(), "Game", false)
+        .unwrap();
+    let out = trial(&a, &root, temp.path()).unwrap();
+    assert!(localize_adapters::clean_extract(&out, "rpgmaker_mz", "en", "vi").is_err());
+    assert!(db.preview_update(id, game(&root, "B", true)).is_err());
+    let mut new = game(&root, "A", true);
+    new.target_lang = "de".into();
+    assert!(db.preview_update(id, new.clone()).is_err());
+    new.target_lang = "vi".into();
+    new.entries.last_mut().unwrap().speaker = "Bob".into();
+    let plan = db.preview_update(id, new.clone()).unwrap();
+    assert_eq!(plan.counts[3], 3);
+    db.edit(
+        id,
+        &[Edit {
+            id: a.entries[0].id.clone(),
+            revision: 0,
+            translation: "Tên".into(),
+            reviewed: false,
+        }],
+    )
+    .unwrap();
+    assert!(db.apply_update(id, new, &plan.token).is_err());
+    assert!(db.history(id).unwrap().is_empty());
+    fs::create_dir(root.join("data_vi")).unwrap();
+    assert!(localize_adapters::clean_extract(&root, "rpgmaker_mz", "en", "vi").is_err());
+}
