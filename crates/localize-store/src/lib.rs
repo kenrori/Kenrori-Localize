@@ -44,7 +44,16 @@ fn contains_credentials(value: &serde_json::Value) -> bool {
 
 fn missing_root(root: &str) -> bool {
     let path = Path::new(root);
-    !path.is_absolute() || root.replace('\\', "/").starts_with("//") || !path.is_dir()
+    // Windows canonicalize returns a verbatim disk path. Never probe UNC or device paths.
+    #[cfg(windows)]
+    let local = matches!(
+        path.components().next(),
+        Some(std::path::Component::Prefix(p))
+            if matches!(p.kind(), std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_))
+    );
+    #[cfg(not(windows))]
+    let local = !root.replace('\\', "/").starts_with("//");
+    !local || !path.is_absolute() || !path.is_dir()
 }
 
 fn parse(raw: &[u8]) -> Result<(Project, Report)> {

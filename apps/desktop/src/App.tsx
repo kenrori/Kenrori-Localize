@@ -624,6 +624,11 @@ export default function App() {
                   {dialog.map((d, index) => (
                     <article key={d.root + d.engine}>
                       <b>{engines[d.engine]}</b>
+                      {d.engine === "rpgmaker_mz" && (
+                        <p className="warning">
+                          Bản thử MZ chưa được xác minh trong engine.
+                        </p>
+                      )}
                       <p>{d.root}</p>
                       <small>{d.evidence.join(" · ")}</small>
                       <div className="chips">

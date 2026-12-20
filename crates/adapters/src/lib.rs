@@ -25,6 +25,11 @@ fn paths(root: &Path) -> Result<Vec<PathBuf>> {
                 .and_then(|v| v.to_str())
                 .ok_or("Tên tệp không hợp lệ")?;
             if name.starts_with('.')
+                || path.extension().is_some_and(|ext| {
+                    ["rpgsave", "rmmzsave", "bak"]
+                        .iter()
+                        .any(|suffix| ext.eq_ignore_ascii_case(suffix))
+                })
                 || ["save", "saves"]
                     .iter()
                     .any(|s| name.eq_ignore_ascii_case(s))
@@ -82,6 +87,8 @@ fn fingerprint(root: &Path, files: &[PathBuf]) -> Result<Value> {
 }
 
 pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {
+    let src = src.trim();
+    let tgt = tgt.trim();
     let root = root.canonicalize()?;
     let files = paths(&root)?;
     let core = match engine {
@@ -91,9 +98,9 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
     };
     if !root.join(core).is_file()
         || !root.join("data/System.json").is_file()
-        || src.trim().is_empty()
-        || tgt.trim().is_empty()
-        || src == tgt
+        || src.is_empty()
+        || tgt.is_empty()
+        || src.eq_ignore_ascii_case(tgt)
     {
         return Err("Kiểm tra thư mục chứa data và js, engine và cặp ngôn ngữ.".into());
     }
@@ -168,6 +175,7 @@ pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
         }
     }
     let files = paths(&root)?;
+    let mut expected_hashes = project.extra["source_hashes"].clone();
     let staging = tempfile::Builder::new()
         .prefix("kenrori-localize-")
         .tempdir_in(parent)?;
@@ -180,12 +188,17 @@ pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
         fs::create_dir_all(out.parent().ok_or("Thiếu thư mục đích")?)?;
         let key = rel.to_string_lossy().replace('\\', "/");
         if let Some(rows) = edits.remove(key.as_str()) {
-            fs::write(&out, splice::patch(&fs::read_to_string(from)?, &rows)?)?;
+            let patched = splice::patch(&fs::read_to_string(from)?, &rows)?;
+            expected_hashes[&key] = json!(format!("{:x}", Sha256::digest(patched.as_bytes())));
+            fs::write(&out, patched)?;
         } else {
             fs::copy(from, out)?;
         }
     }
-    if !edits.is_empty() || fingerprint(&root, &files)? != project.extra["source_hashes"] {
+    if !edits.is_empty()
+        || paths(&root)? != files
+        || fingerprint(&root, &files)? != project.extra["source_hashes"]
+    {
         return Err("Nguồn thay đổi trong lúc dựng thử.".into());
     }
     let reopened = extract(
@@ -194,7 +207,8 @@ pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
         &project.source_lang,
         &project.target_lang,
     )?;
-    if reopened.entries.len() != project.entries.len()
+    if reopened.extra["source_hashes"] != expected_hashes
+        || reopened.entries.len() != project.entries.len()
         || reopened
             .entries
             .iter()

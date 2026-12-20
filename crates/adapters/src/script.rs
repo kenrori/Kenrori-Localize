@@ -118,6 +118,10 @@ impl Reader<'_> {
 }
 
 pub fn collect(name: &str, data: &Value, entries: &mut Vec<Entry>) -> Result<()> {
+    let object = map(name) || name == "System.json";
+    if (object && !data.is_object()) || (!object && !data.is_array()) {
+        return Err(format!("Cấu trúc JSON không đúng trong {name}.").into());
+    }
     let mut reader = Reader {
         file: format!("data/{name}"),
         data,

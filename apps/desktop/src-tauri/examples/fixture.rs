@@ -10,7 +10,13 @@ use std::{
 fn main() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let db = temp.path().join("fixture.db");
-    let game = temp.path().join("Trò chơi mẫu");
+    let samples = temp.path().join("samples");
+    let game = samples.join("Trò chơi mẫu");
+    let mz = samples.join("Mẫu MZ");
+    fs::create_dir_all(mz.join("data"))?;
+    fs::create_dir_all(mz.join("js"))?;
+    fs::write(mz.join("js/rmmz_core.js"), "")?;
+    fs::write(mz.join("data/System.json"), r#"{"gameTitle":"Journey"}"#)?;
     for folder in ["www/js", "www/data"] {
         fs::create_dir_all(game.join(folder))?;
     }
@@ -57,12 +63,19 @@ fn main() -> Result<()> {
             }
             "import_project" => json!(app.import(&raw, "Game", args["copy"].as_bool().unwrap())?),
             "extract_game" => json!(app.extract_game(
-                &scan(&game)?[args["index"].as_u64().unwrap() as usize],
+                &scan(&samples)?[args["index"].as_u64().unwrap() as usize],
                 args["source"].as_str().unwrap(),
                 args["target"].as_str().unwrap(),
             )?),
-            "build_trial" => json!(app.build_trial(id(), &game.join("www"), temp.path())?),
-            "scan_folder" => json!(scan(&game)?),
+            "build_trial" => {
+                let is_mz = app
+                    .list()?
+                    .iter()
+                    .any(|p| p.id == id() && p.engine == "rpgmaker_mz");
+                let root = if is_mz { mz.clone() } else { game.join("www") };
+                json!(app.build_trial(id(), &root, temp.path())?)
+            }
+            "scan_folder" => json!(scan(&samples)?),
             "open_project" => json!(app.open_project(id())?),
             "set_flags" => {
                 app.set_flags(

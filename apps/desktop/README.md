@@ -46,3 +46,26 @@ Dùng ô tìm và bộ lọc trong tệp, rồi chọn **Thay thế**. Đối ch
 ### Đo với dữ liệu tổng hợp
 
 Ở gốc repo, sau khi dựng giao diện, dùng `cargo build --release --examples --locked`. Chạy `target/release/examples/measure 10000` và `python apps/desktop/test_browser.py 10000`, lặp lại với 50000 và 100000. Có thể dùng getrusage(RUSAGE_CHILDREN) trong tiến trình Python riêng cho từng lượt để lấy đỉnh RSS của phép đo Rust. Chương trình Chromium đi qua cầu nối Playwright. Không dùng thời gian đó làm số liệu WebView2.
+
+## Dựng bản thử RPG Maker MV và MZ
+
+Chỉ dùng trên bản sao mà bạn được phép chỉnh sửa. MV đã được kiểm tra bằng trình thông dịch sự kiện CoreScript với dữ liệu tự viết. MZ đã được thử trên JSON tự viết, còn thiếu xác minh trong engine. Luồng này tạo thư mục nội dung web riêng để kiểm tra cục bộ. Chưa có bộ cài hoặc EXE chạy game trong bản thử.
+
+1. Chọn **Quét game** và đối chiếu tên engine, đường dẫn cùng hai tệp nhận diện. Đặt mã ngôn ngữ nguồn, chẳng hạn `en` hoặc `ja`, và đích `vi`. Chọn **Trích xuất** ở đúng thư mục. Mỗi lần tạo một dự án độc lập.
+2. Mở dự án, chọn tệp và câu, sửa bản dịch, chờ lưu. Kiểm tra mã màu, biến, số, thẻ và xuống dòng. Câu chưa dịch hoặc được bỏ qua giữ nguyên văn. Bản dịch có lỗi chặn hoặc cần xem lại sẽ dừng quá trình dựng.
+3. Chọn **Dựng bản thử**. Chọn lại đúng thư mục chứa `data` và `js` của bản gốc, rồi chọn nơi lưu bên ngoài game. Ứng dụng kiểm tra nguồn, tạo thư mục mới có tiền tố `kenrori-localize-`, đọc lại dữ liệu, so khớp và hiển thị đường dẫn. Nếu dữ liệu hoặc plugin đổi, giữ dự án cũ và trích xuất lại để đối chiếu.
+4. Kiểm tra kết quả độc lập trong môi trường phát triển hợp lệ. Ứng dụng không khởi chạy game, EXE hay plugin. Để hoàn tác, giữ bản gốc, lưu lại phần biên tập cần thiết và bỏ riêng thư mục thử vừa tạo sau khi kiểm tra đường dẫn.
+
+Phạm vi gồm tiêu đề, thuật ngữ, một số trường dữ liệu chuẩn, lời thoại, lựa chọn, sự kiện bản đồ, sự kiện chung và trận đánh. Nhãn nhánh 402 được đồng bộ với lựa chọn 102 theo mức lồng. Mã script, lệnh plugin, ghi chú và khóa dữ liệu được giữ nguyên. Tệp JavaScript được sao chép để giữ môi trường chạy, không đưa bản thử này lên mạng hoặc gửi cho người chơi. Bỏ qua thư mục save, saves, tệp ẩn, phần mở rộng .rpgsave, .rmmzsave và .bak. Tài nguyên ngoài các thư mục web chuẩn hoặc nội dung riêng của plugin có thể cần kiểm tra thêm.
+
+### Kiểm chứng trong MV
+
+Dùng Git, Rust, Python có Playwright và Chromium. Chạy tại gốc repo, dùng một thư mục độc lập cho [CoreScript chính thức](https://github.com/rpgtkoolmv/corescript/tree/182e31449707ba7e406db0485c44c2a9d11e2dcd) theo giấy phép MIT.
+
+```sh
+git clone https://github.com/rpgtkoolmv/corescript.git ../mv-engine
+cargo build --locked --example engine_trial
+python tools/verify_mv.py ../mv-engine
+```
+
+Phép thử đọc đúng các đối tượng Git ở bản đã ghim, ghép mã theo thứ tự của CoreScript và dùng dữ liệu tự tạo trong thư mục tạm. Chromium chỉ nhận tài nguyên cục bộ. Kiểm tra hai nhánh trước và sau khi trích xuất, biên tập qua SQLite, đóng mở lại và dựng bản thử. Bốn kết quả phải đúng lựa chọn, lời đáp, biến 42 và mã màu. Phép thử này kiểm tra xử lý sự kiện MV, chưa đo hiển thị font hoặc xác nhận giao diện game đầy đủ.
