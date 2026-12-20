@@ -18,6 +18,7 @@ pub struct Library(Store);
 #[derive(Serialize)]
 pub struct View {
     pub trial_available: bool,
+    pub native_patch: bool,
     pub dictionary: localize_store::Dictionary,
     pub notices: BTreeMap<String, localize_core::Qa>,
     pub entries: Vec<Entry>,
@@ -74,6 +75,7 @@ impl Library {
     pub fn open_project(&self, id: Uuid) -> Result<View> {
         let project = self.0.project(id)?;
         let trial_available = trial_available(&project);
+        let native_patch = can_patch(&project);
         let mut entries = project.entries;
         let tree = progress(&entries);
         let mut issues: BTreeMap<String, usize> = BTreeMap::new();
@@ -93,6 +95,7 @@ impl Library {
         }
         Ok(View {
             trial_available,
+            native_patch,
             notices,
             dictionary: self.0.dictionary(id)?,
             entries,
@@ -197,10 +200,10 @@ pub fn scan(selected: &Path) -> Result<Vec<Detection>> {
                     detect: true,
                     extract,
                     trial: false,
-                    write: false,
-                    font: false,
-                    patch: false,
-                    remove: false,
+                    write: extract && supports_patch(engine),
+                    font: extract && engine == "renpy",
+                    patch: extract && supports_patch(engine),
+                    remove: extract && supports_patch(engine),
                 },
             });
         }
@@ -246,5 +249,38 @@ impl Library {
     }
     pub fn restore(&mut self, id: Uuid, snapshot: Uuid) -> Result<()> {
         self.0.restore(id, snapshot)
+    }
+}
+
+fn supports_patch(engine: &str) -> bool {
+    matches!(engine, "renpy")
+}
+fn can_patch(p: &localize_core::Project) -> bool {
+    supports_patch(&p.engine) && p.extra.get("build_id").is_some_and(|v| v.is_string())
+}
+impl Library {
+    pub fn native_patch(
+        &self,
+        id: Uuid,
+        root: &Path,
+        action: &str,
+        font: Option<&[u8]>,
+    ) -> Result<()> {
+        let p = self.0.project(id)?;
+        if !can_patch(&p) || root.canonicalize()?.to_string_lossy() != p.root {
+            return Err("Chọn đúng bản cài và trích xuất lại bằng bộ đọc mới.".into());
+        }
+        match action {
+            "install" => {
+                let mut patch = localize_patcher::create(&p, "local", "Bản thử tại chỗ", true)?;
+                if let Some(bytes) = font {
+                    patch = patch.with_font(bytes)?;
+                }
+                localize_patcher::install(root, &patch)
+            }
+            "repair" => localize_patcher::repair(root),
+            "remove" => localize_patcher::remove(root),
+            _ => Err("Thao tác không được hỗ trợ.".into()),
+        }
     }
 }

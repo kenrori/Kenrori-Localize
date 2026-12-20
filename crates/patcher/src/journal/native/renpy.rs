@@ -1,0 +1,94 @@
+use super::*;
+use base64::{prelude::BASE64_STANDARD, Engine};
+const SCRIPT: &str = "game/zz_kenrori_localize.rpy";
+const FONT: &str = "game/kenrori-localize.ttf";
+pub(super) fn allowed(name: &str) -> bool {
+    matches!(name, SCRIPT | FONT)
+}
+pub(super) fn font(bytes: &[u8]) -> Result<()> {
+    if bytes.len() > 16 * 1024 * 1024 || ttf_parser::Face::parse(bytes, 0).is_err() {
+        return Err("Font TTF hoặc OTF không hợp lệ.".into());
+    }
+    Ok(())
+}
+pub(super) fn prepare(clean: &Project, patch: &Patch) -> Result<Files> {
+    for item in fs::read_dir(Path::new(&clean.root).join("game"))? {
+        let name = item?.file_name().to_string_lossy().to_lowercase();
+        if name.starts_with("zz_kenrorigt_") && (name.ends_with(".rpy") || name.ends_with(".rpyc"))
+        {
+            return Err("Hãy gỡ bản dịch cũ bằng công cụ đã cài nó.".into());
+        }
+    }
+    let mut data = BTreeMap::new();
+    let mut count = 0;
+    for e in &clean.entries {
+        let text = patch.edits.get(&e.id).unwrap_or(&e.text);
+        if text != &e.text {
+            count += 1;
+            if text.trim().is_empty() || !qa("renpy", &e.text, text).errors.is_empty() {
+                return Err("QA Ren’Py không đạt.".into());
+            }
+        }
+        if data.insert(&e.text, text).is_some_and(|prev| prev != text) {
+            return Err(format!(
+                "Cùng nguyên văn có nhiều bản dịch. Hãy đối chiếu {} trước khi tạo bảng tra.",
+                e.id
+            )
+            .into());
+        }
+    }
+    data.retain(|k, v| *k != *v);
+    if count != patch.edits.len() {
+        return Err(CONFLICT.into());
+    }
+    let mut files = Files::new();
+    // Ren'Py provides this embedded scripting environment. No external interpreter.
+    let mut script = String::from("# Kenrori Localize\ninit 999 python:\n    _kl_text = {\n");
+    for (k, v) in data {
+        script.push_str(&format!(
+            "        {}: {},\n",
+            serde_json::to_string(k)?,
+            serde_json::to_string(v)?
+        ));
+    }
+    script.push_str(
+        r#"    }
+    def _kl_chain(previous, mapping):
+        def lookup(s):
+            if previous is not None:
+                s = previous(s)
+            return mapping.get(s, s)
+        return lookup
+    config.say_menu_text_filter = _kl_chain(config.say_menu_text_filter, _kl_text)
+    config.replace_text = _kl_chain(config.replace_text, _kl_text)
+"#,
+    );
+    if let Some(encoded) = &patch.font {
+        let bytes = BASE64_STANDARD.decode(encoded)?;
+        font(&bytes)?;
+        files.insert(FONT.into(), bytes);
+        script.push_str(r#"    for _kl_style in ("default", "say_dialogue", "say_label", "say_thought", "button_text", "choice_button_text", "nvl_dialogue", "input", "label_text", "text", "menu_choice"):
+        getattr(style, _kl_style).font = "kenrori-localize.ttf"
+"#);
+    }
+    files.insert(SCRIPT.into(), script.into_bytes());
+    Ok(files)
+}
+pub(super) fn cache(root: &Path, r: &Receipt, dir: &Path) -> Result<Option<(PathBuf, String)>> {
+    let file = path(root, "game/zz_kenrori_localize.rpyc")?;
+    let Some(bytes) = content(&file)? else {
+        return Ok(None);
+    };
+    let row = r.files.get(SCRIPT).ok_or(CONFLICT)?;
+    // Ren'Py RPC2 appends the source-file MD5. Keep generated caches in the local
+    // archive, never delete them or deserialize their Python objects.
+    if bytes.starts_with(b"RENPY RPC2") {
+        for key in [&row.installed, &row.planned].into_iter().flatten() {
+            let raw = object(dir, key)?;
+            if bytes.ends_with(&md5::Md5::digest(raw)) {
+                return Ok(Some((file, hash(&bytes))));
+            }
+        }
+    }
+    Err(CONFLICT.into())
+}

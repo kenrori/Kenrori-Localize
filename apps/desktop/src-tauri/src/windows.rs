@@ -294,6 +294,7 @@ pub fn start() {
         .invoke_handler(tauri::generate_handler![
             editor,
             suggest,
+            native_patch,
             export_rows,
             import_rows,
             choose_project,
@@ -387,4 +388,45 @@ async fn suggest(
     tauri::async_runtime::spawn_blocking(move || req.send().map_err(message))
         .await
         .map_err(|_| "Không thể tạo gợi ý.".to_owned())?
+}
+
+#[tauri::command]
+fn native_patch(
+    state: State<'_, Session>,
+    id: Uuid,
+    action: String,
+    with_font: bool,
+) -> Reply<bool> {
+    let Some(folder) = rfd::FileDialog::new()
+        .set_title("Chọn lại đúng thư mục game đã sao lưu")
+        .pick_folder()
+    else {
+        return Ok(false);
+    };
+    let root = local_path(&folder, true).map_err(message)?;
+    let bytes = if with_font && action == "install" {
+        let Some(font) = rfd::FileDialog::new()
+            .set_title("Chọn font được phép sử dụng")
+            .add_filter("Font", &["ttf", "otf"])
+            .pick_file()
+        else {
+            return Ok(false);
+        };
+        let font = kenrori_localize::read_font(&font).map_err(message)?;
+        use base64::Engine;
+        Some(
+            base64::prelude::BASE64_STANDARD
+                .decode(font.bytes)
+                .map_err(message)?,
+        )
+    } else {
+        None
+    };
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .native_patch(id, &root, &action, bytes.as_deref())
+        .map_err(message)?;
+    Ok(true)
 }

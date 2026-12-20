@@ -123,6 +123,13 @@ Heal 100 HP[p]"##,
                 args["source"].as_str().unwrap(),
                 args["target"].as_str().unwrap(),
             )?),
+            "native_patch" => {
+                let project = app.list()?.into_iter().find(|p| p.id == id()).unwrap();
+                let root = std::path::PathBuf::from(project.root);
+                assert!(root.starts_with(samples.canonicalize()?));
+                app.native_patch(id(), &root, args["action"].as_str().unwrap(), None)?;
+                json!(true)
+            }
             "history" => json!(app.history(id())?),
             "restore" => {
                 app.restore(id(), args["snapshot"].as_str().unwrap().parse()?)?;

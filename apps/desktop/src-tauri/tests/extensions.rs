@@ -9,7 +9,11 @@ fn lifecycle(root: &Path, engine: &str, text: &str, tr: &str, count: usize) {
         .find(|h| h.engine == engine)
         .unwrap();
     assert!(hit.capabilities.detect && hit.capabilities.extract);
-    assert!(!hit.capabilities.write && !hit.capabilities.remove && !hit.capabilities.patch);
+    let supported = matches!(engine, "renpy");
+    assert_eq!(hit.capabilities.write, supported);
+    assert_eq!(hit.capabilities.patch, supported);
+    assert_eq!(hit.capabilities.remove, supported);
+    assert_eq!(hit.capabilities.font, engine == "renpy");
     let db = root.join("library.db");
     let mut app = Library::open(&db).unwrap();
     let id = app.extract_game(&hit, "en", "vi").unwrap();

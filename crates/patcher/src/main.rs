@@ -22,18 +22,25 @@ fn run(mut args: Vec<String>) -> Result<()> {
             _ => return Err("Đã hủy.".into()),
         };
         args.push(action.into());
-        args.push(ask(
-            "Nhập thư mục chứa data và js của bản game đã sao lưu.",
-        )?);
+        args.push(ask("Nhập thư mục gốc đã quét của bản game đã sao lưu.")?);
     }
     match args.as_slice(){
- [op,db,id,version,notes,zip,flag] if op=="pack" && flag=="--rights"=>{
+ [op,db,id,version,notes,zip,flag,options @ ..] if op=="pack" && flag=="--rights"=>{
  if !cfg!(all(windows,target_arch="x86_64")){return Err("Hãy đóng gói bằng Patcher Windows x64.".into());}
  let path=Path::new(db);
  if !path.is_file()||path.is_symlink(){return Err("Không tìm thấy thư viện.".into());}
  let store=localize_store::Store::open(path)?;
  let project=store.project(id.parse()?)?;
- let p=create(&project,version,notes,true)?;
+ let mut p=create(&project,version,notes,true)?;
+ match options{
+ []=>{},
+ [option,path] if option=="--font"=>{
+ let file=Path::new(path);
+ if file.is_symlink()||!file.is_file()||file.metadata()?.len()>16*1024*1024{return Err("Font không hợp lệ.".into());}
+ p=p.with_font(&fs::read(file)?)?;
+ },
+ _=>return Err("Dùng --font <TTF-hoặc-OTF> sau --rights.".into())
+ }
  archive(Path::new(zip),&p,&fs::read(env::current_exe()?)?)?;
  println!("Đã tạo ZIP thử nghiệm · {} · {}",p.version,p.build);
  }
@@ -46,7 +53,7 @@ fn run(mut args: Vec<String>) -> Result<()> {
  p.validate()?;
  println!("{} · {} · {}",p.engine,p.version,p.build);install(Path::new(root),&p)?;
  }
- _=>return Err("Dùng install <game> [patch.json], repair <game>, remove <game> hoặc pack <db> <UUID> <phiên-bản> <ghi-chú> <tệp.zip> --rights".into())
+ _=>return Err("Dùng install <game> [patch.json], repair <game>, remove <game> hoặc pack <db> <UUID> <phiên-bản> <ghi-chú> <tệp.zip> --rights [--font font.ttf]".into())
  }
     println!("Hoàn tất. Đã kiểm tra dữ liệu.");
     Ok(())

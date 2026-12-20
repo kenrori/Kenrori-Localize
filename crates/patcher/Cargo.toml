@@ -9,6 +9,9 @@ name="kenrori-localize-patcher"
 path="src/main.rs"
 
 [dependencies]
+md-5="0.10.6"
+base64="=0.22.1"
+ttf-parser="0.25.1"
 localize-core.workspace=true
 localize-adapters={path="../adapters"}
 localize-store={path="../localize-store"}

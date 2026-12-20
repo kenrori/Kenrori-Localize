@@ -50,6 +50,7 @@ fn gather(root: &Path, dir: &Path, ext: &str, files: &mut Vec<PathBuf>) -> Resul
         let name = item.file_name();
         let s = name.to_str().ok_or("Tên tệp không hợp lệ")?;
         if s.starts_with('.')
+            || s == "zz_kenrori_localize.rpy"
             || s.starts_with("zz_kenrorigt_")
             || matches!(s.to_lowercase().as_str(), "save" | "saves" | "tl" | "renpy")
         {
@@ -83,85 +84,111 @@ fn row(file: &str, line: usize, text: &str, kind: &str, speaker: &str, context: 
     }
 }
 fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static SAY: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"^(?:([A-Za-z_][\w.]*)(?:\s+[\w-]+)*\s+)?("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')(?:\s+with\s+\w+)?(?:\s+id\s+\w+)?(?:\s+if\s+[^:#]+)?\s*(:)?\s*(?:#.*)?$"#).unwrap()
+    });
+    static UI: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"\b_\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\)"#).unwrap()
+    });
+    static ASSET: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\.(png|jpe?g|webp|ogg|mp3|wav|opus|ttf|otf|webm|avi|rpy|rpyc)$|^[\w/.-]+/[\w/.-]+$").unwrap()
+    });
+    const SKIP:&str="define default image show scene hide play queue stop jump call label screen style init transform return if elif else while translate old new voice add imagebutton idle hover insensitive selected_idle selected_hover background font use key action at python nvl window pause renpy sound music audio frame foreground ground xalign yalign style_prefix variant";
+    fn decode(lit: &str) -> String {
+        let mut result = String::new();
+        let mut chars = lit[1..lit.len() - 1].chars();
+        while let Some(c) = chars.next() {
+            let c = if c == '\\' {
+                match chars.next() {
+                    Some('n') => '\n',
+                    Some(v @ ('"' | '\'' | '\\' | '%' | ' ')) => v,
+                    Some(v) => {
+                        result.push('\\');
+                        v
+                    }
+                    None => '\\',
+                }
+            } else {
+                c
+            };
+            if c == ' ' || c == '\t' {
+                if !result.ends_with(' ') {
+                    result.push(' ');
+                }
+            } else {
+                result.push(c);
+            }
+        }
+        result
+    }
     let mut label = "";
-    let mut skip = None;
+    let mut block = None;
     for (n, line) in data.lines().enumerate() {
         let s = line.trim();
         if s.is_empty() || s.starts_with('#') {
             continue;
         }
         let indent = line.len() - line.trim_start().len();
-        if skip.is_some_and(|level| indent > level) {
-            continue;
+        if block.is_some_and(|(level, _)| indent <= level) {
+            block = None;
         }
-        skip = None;
-        if s.starts_with("label ") {
+        if block.is_none() && s.starts_with("label ") {
             label = s;
             continue;
         }
-        if s.ends_with(':')
+        if block.is_none()
+            && s.ends_with(':')
             && (s
                 .split_whitespace()
                 .any(|v| v.trim_end_matches(':') == "python")
                 || s.starts_with("translate "))
         {
-            skip = Some(indent);
+            block = Some((indent, s.starts_with("translate ")));
             continue;
         }
-        let Some(start) = s.find('"') else { continue };
-        let who = s[..start].trim();
-        if !who
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
-            || matches!(
-                who,
-                "show"
-                    | "scene"
-                    | "hide"
-                    | "play"
-                    | "queue"
-                    | "voice"
-                    | "sound"
-                    | "music"
-                    | "image"
-                    | "jump"
-                    | "call"
-                    | "return"
-                    | "old"
-                    | "new"
-                    | "add"
-                    | "font"
-                    | "background"
-                    | "define"
-                    | "default"
-                    | "pause"
-            )
-        {
+        if block.is_some_and(|(_, translate)| translate) {
             continue;
         }
-        let lit = &s[start..];
-        let choice = lit.ends_with(':');
-        let Ok(text) = serde_json::from_str::<String>(lit.trim_end_matches(':').trim()) else {
-            continue;
-        };
-        if text.trim().is_empty() {
-            continue;
+        if block.is_none() && !s.starts_with('$') {
+            if let Some(m) = SAY.captures(s) {
+                let who = m.get(1).map_or("", |v| v.as_str());
+                let text = decode(&m[2]);
+                if !text.trim().is_empty()
+                    && !ASSET.is_match(&text)
+                    && !SKIP
+                        .split_whitespace()
+                        .any(|v| v == who.split('.').next().unwrap_or(""))
+                {
+                    let kind = if m.get(3).is_some() && who.is_empty() {
+                        "choice"
+                    } else if matches!(who, "text" | "textbutton" | "tooltip") {
+                        "ui"
+                    } else {
+                        "dialogue"
+                    };
+                    out.push(row(
+                        file,
+                        n + 1,
+                        &text,
+                        kind,
+                        if kind == "dialogue" { who } else { "" },
+                        label,
+                    ));
+                    continue;
+                }
+            }
         }
-        let kind = if choice {
-            "choice"
-        } else if matches!(who, "text" | "textbutton" | "tooltip") {
-            "ui"
-        } else {
-            "dialogue"
-        };
-        out.push(row(
-            file,
-            n + 1,
-            &text,
-            kind,
-            if kind == "dialogue" { who } else { "" },
-            label,
-        ));
+        for m in UI.captures_iter(s) {
+            let text = decode(&m[1]);
+            if text.trim().is_empty() || ASSET.is_match(&text) {
+                continue;
+            }
+            let mut e = row(file, n + 1, &text, "ui", "", label);
+            e.id.push_str(&format!(":ui:{}", m.get(1).unwrap().start()));
+            out.push(e);
+        }
     }
 }
 
@@ -228,6 +255,13 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
         target_lang: tgt.trim().into(),
         entries,
         extra: BTreeMap::from([
+            (
+                "build_id".into(),
+                json!(format!(
+                    "{:x}",
+                    Sha256::digest(serde_json::to_vec(&hashes)?)
+                )),
+            ),
             ("source_hashes".into(), hashes),
             ("adapter".into(), json!("text-v1")),
         ]),

@@ -1876,6 +1876,7 @@ dependencies = [
  "base64 0.22.1",
  "localize-adapters",
  "localize-core",
+ "localize-patcher",
  "localize-store",
  "rfd",
  "serde",
@@ -1997,6 +1998,7 @@ version = "0.1.0"
 dependencies = [
  "localize-core",
  "localize-store",
+ "regex",
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
@@ -2017,15 +2019,18 @@ dependencies = [
 name = "localize-patcher"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
  "fs2",
  "localize-adapters",
  "localize-core",
  "localize-store",
+ "md-5",
  "serde",
  "serde_json",
  "sha2 0.10.9",
  "tauri-winres",
  "tempfile",
+ "ttf-parser",
  "uuid",
  "zip",
 ]
@@ -2067,6 +2072,16 @@ dependencies = [
  "log",
  "tendril",
  "web_atoms",
+]
+
+[[package]]
+name = "md-5"
+version = "0.10.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d89e7ee0cfbedfc4da3340218492196241d89eefb6dab27de5df917a6d2e78cf"
+dependencies = [
+ "cfg-if",
+ "digest 0.10.7",
 ]
 
 [[package]]

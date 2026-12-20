@@ -23,6 +23,10 @@ pub struct Patch {
     target: String,
     platform: String,
     pub edits: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    source: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    font: Option<String>,
     checksum: String,
 }
 impl Patch {
@@ -34,7 +38,11 @@ impl Patch {
     pub fn validate(&self) -> Result<()> {
         if self.schema != 1
             || self.edits.is_empty()
-            || !matches!(self.engine.as_str(), "rpgmaker_mv" | "rpgmaker_mz")
+            || !matches!(
+                self.engine.as_str(),
+                "rpgmaker_mv" | "rpgmaker_mz" | "renpy"
+            )
+            || self.font.is_some() && self.engine != "renpy"
             || self.version.is_empty()
             || self.version.len() > 48
             || !self
@@ -83,6 +91,12 @@ pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<P
         version: version.into(),
         notes: notes.into(),
         edits,
+        source: if p.engine == "renpy" {
+            p.source_lang.clone()
+        } else {
+            String::new()
+        },
+        font: None,
         checksum: String::new(),
     };
     patch.checksum = patch.digest()?;
@@ -99,7 +113,9 @@ pub fn archive(out: &Path, p: &Patch, exe: &[u8]) -> Result<()> {
     let mut file = tempfile::NamedTempFile::new_in(parent)?;
     let mut z = ZipWriter::new(&mut file);
     let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    let dir = if p.engine == "rpgmaker_mv" {
+    let dir = if p.engine == "renpy" {
+        "thư mục Ren’Py chứa game/ và mã nguồn .rpy"
+    } else if p.engine == "rpgmaker_mv" {
         "thư mục www chứa data và js của RPG Maker MV"
     } else {
         "thư mục chứa data và js của RPG Maker MZ"
@@ -120,4 +136,19 @@ pub fn archive(out: &Path, p: &Patch, exe: &[u8]) -> Result<()> {
     file.as_file().sync_all()?;
     file.persist_noclobber(out)?;
     Ok(())
+}
+
+impl Patch {
+    pub fn with_font(mut self, bytes: &[u8]) -> Result<Self> {
+        use base64::{prelude::BASE64_STANDARD, Engine};
+        if self.engine != "renpy"
+            || bytes.len() > 16 * 1024 * 1024
+            || ttf_parser::Face::parse(bytes, 0).is_err()
+        {
+            return Err("Cần dự án Ren’Py và font TTF/OTF hợp lệ.".into());
+        }
+        self.font = Some(BASE64_STANDARD.encode(bytes));
+        self.checksum = self.digest()?;
+        Ok(self)
+    }
 }

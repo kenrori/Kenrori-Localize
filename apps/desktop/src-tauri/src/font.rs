@@ -7,7 +7,7 @@ use std::{fs, io::Read, path::Path};
 pub struct Font {
     pub name: String,
     pub ranges: Vec<(u32, u32)>,
-    bytes: String,
+    pub bytes: String,
 }
 
 pub fn read_font(path: &Path) -> Result<Font> {

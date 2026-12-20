@@ -9,6 +9,7 @@ ureq = { version = "=3.6.0", default-features = false }
 ttf-parser = "0.25.1"
 base64 = "=0.22.1"
 localize-adapters = { path = "../../../crates/adapters" }
+localize-patcher = { path = "../../../crates/patcher" }
 localize-store = { path = "../../../crates/localize-store" }
 localize-core.workspace = true
 serde.workspace = true

@@ -1,3 +1,4 @@
+import { NativePatch } from "./NativePatch";
 import { Updates } from "./Updates";
 import { FontPreview } from "./FontPreview";
 import { Editor, type Dictionary, type Issue } from "./Editor";
@@ -55,6 +56,7 @@ export type Entry = {
 };
 export type View = {
   trial_available: boolean;
+  native_patch?: boolean;
   dictionary: Dictionary;
   notices: Record<string, Issue>;
   entries: Entry[];
@@ -274,6 +276,13 @@ export default function App() {
               <FontPreview
                 initial={selection?.translation || selection?.text || ""}
                 close={() => showFonts(false)}
+              />
+            )}
+            {v.native_patch && (
+              <NativePatch
+                id={p.id}
+                engine={p.engine}
+                disabled={busy || blocked}
               />
             )}
             {v.trial_available && (

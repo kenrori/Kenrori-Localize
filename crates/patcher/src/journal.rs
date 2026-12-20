@@ -1,3 +1,4 @@
+mod native;
 use super::*;
 use localize_adapters::{inventory, render};
 use serde_json::json;
@@ -128,6 +129,9 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
         return Err(CONFLICT.into());
     }
     let dir = root.join(DIR);
+    if native::handles(&dir, &op) {
+        return native::run(&root, op, space, fail);
+    }
     let exists = dir.try_exists()?;
     let mut lock = None;
     let mut s = if exists {
