@@ -1,6 +1,6 @@
 # Kenrori Localize • Nhật ký kiểm chứng
 
-Repo 1480103059, main 4a212ce, tài liệu 78a790b, tiếp tục [draft PR #1](https://github.com/kenrori/KenroriGT/pull/1) từ 8d65bc5. GitHub trả 404 cho tên đích và 403 Resource not accessible by integration khi yêu cầu đổi tên tại chỗ. Cần quyền Administration write của kết nối. Giữ nguyên remote, lịch sử và đường phát hành.
+Chủ repo đã đổi tên tại chỗ thành [kenrori/Kenrori-Localize](https://github.com/kenrori/Kenrori-Localize). Đã xác minh ID GitHub `1480103059`, cập nhật `origin` cho cả fetch và push, đối chiếu lịch sử và ba nhánh. Tại thời điểm đổi tên, `main` ở 4a212ce, `docs/kenrori-localize-handoff` ở 78a790b và `feature/project-isolation-v04` ở b7ebc78. [PR nháp #1](https://github.com/kenrori/Kenrori-Localize/pull/1) tiếp tục trên cùng nhánh tích hợp từ 8d65bc5.
 
 |Mốc|Trạng thái|Mã kiểm thử|
 |---|---|---|
@@ -27,7 +27,7 @@ Mốc TODO chưa chạy, chưa có dữ liệu hay thay đổi cần hoàn tác.
 
 Hai thư mục Game, trùng slug, đổi metadata, ngôn ngữ, người nói, nhãn, số HP, dòng chèn, trùng câu, CSV cũ và mới, JSON cũ, Unity khi chơi. Giữ bản cũ chưa chắc chắn trong history của JSON. Sao lưu JSON trước khi dùng. CSV cũ chỉ nhập với --confirm-legacy sau khi tự đối chiếu game, ngôn ngữ và cảnh. Đổi vị trí cài hoặc metadata nhận dạng có thể tạo dự án riêng. Hoàn tác mã trên nhánh riêng bằng git revert 6a966e4 34fd834, dùng lại bản JSON đã sao lưu.
 
-[CI Windows P0a](https://github.com/kenrori/KenroriGT/actions/runs/50513296139) đạt cả hai tác vụ.
+[CI Windows P0a](https://github.com/kenrori/Kenrori-Localize/actions/runs/50513296139) đạt cả hai tác vụ.
 
 ## P0b • P0-03 đến P0-05
 
@@ -35,7 +35,7 @@ Hai thư mục Game, trùng slug, đổi metadata, ngôn ngữ, người nói, n
 
 Nhật ký riêng trong KENRORIGT_HOME/installs, gỡ trước khi đổi phiên bản. Khi mất điện và còn pending.json, dừng để kiểm tra thủ công. Chưa có Patcher R7. Không phân phối ZIP mẫu. Khôi phục mã bằng git revert b0123fa 2168040 sau khi gỡ trên bản sao đã kiểm chứng.
 
-[CI Windows P0b](https://github.com/kenrori/KenroriGT/actions/runs/50513753248) đạt cả hai tác vụ.
+[CI Windows P0b](https://github.com/kenrori/Kenrori-Localize/actions/runs/50513753248) đạt cả hai tác vụ.
 
 ## R1 • M01–02
 
@@ -45,15 +45,15 @@ Nhật ký riêng trong KENRORIGT_HOME/installs, gỡ trước khi đổi phiên
 
 ## R2 • Thư viện Windows x64
 
-8c9bf66 [Windows Tauri](https://github.com/kenrori/KenroriGT/actions/runs/50514726020) và [Python](https://github.com/kenrori/KenroriGT/actions/runs/50514725894) thành công. [EXE thử Tauri](https://github.com/kenrori/KenroriGT/actions/runs/50514726020/artifacts/17320253322) được kiểm tra trên runner Windows với WebView2 và SQLite. SHA-256 của ZIP do Actions báo là 9cc5468124be5b5a5769db521b9933ab36c868cb2e46de8b271c2a0de819f10b. Cloud không tải lại được từ máy chủ lưu ZIP (403). Không dùng kết quả Linux để xác nhận Windows.
+8c9bf66 [Windows Tauri](https://github.com/kenrori/Kenrori-Localize/actions/runs/50514726020) và [Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50514725894) thành công. [EXE thử Tauri](https://github.com/kenrori/Kenrori-Localize/actions/runs/50514726020/artifacts/17320253322) được kiểm tra trên runner Windows với WebView2 và SQLite. SHA-256 của ZIP do Actions báo là 9cc5468124be5b5a5769db521b9933ab36c868cb2e46de8b271c2a0de819f10b. Cloud không tải lại được từ máy chủ lưu ZIP (403). Không dùng kết quả Linux để xác nhận Windows.
 
 e9faae3 Debian 13 x64. Cùng lệnh Rust như R1, 10/0/0, Python 98/0/0. Node 24 trong apps/desktop chạy `npm ci`, `npm run typecheck`, `npm test` 3/0/0, `npm run build`. `cargo build --example fixture --locked` và `python apps/desktop/test_browser.py` đạt trên Chromium với SQLite tạm, cùng tên, nhập bản sao, tìm, ghim, lưu trữ, khôi phục, mở lại, 360/720/1280 px và đổi chủ đề. Đã so với engines.detect_engine của Python trên mẫu MV www và MZ data/www, khớp engine và hai dấu hiệu. Rust nêu thư mục nội dung, Python có thể nêu thư mục cha của www. Đã thử cả hai lệnh CLI --help, xem metadata sau python packaging/make_version.py. Ngoại lệ định danh ở [MIGRATION](MIGRATION.md).
 
 Giới hạn R2 là xem, quét và quản lý thư viện. Chưa ghi game. Trước khi quay lại, đóng ứng dụng, sao lưu thư mục SQLite, chọn bản dự phòng v1 nếu cần, dùng nhánh tại 76e5363 cho mã trước R2.
 
-e9faae3 [CI Windows](https://github.com/kenrori/KenroriGT/actions/runs/50515166741) đạt Rust 9/0/0 (ca liên kết Unix chỉ áp dụng Linux), UI 3/0/0 và EXE WebView2. [Artifact](https://github.com/kenrori/KenroriGT/actions/runs/50515166741/artifacts/17321051148). CI Python 50515166799 lỗi lúc thu thập vì nạp Playwright trước khi có phụ thuộc desktop. 24c8ef6 giữ kiểm thử trình duyệt ở tác vụ desktop, chạy lại trong venv sạch chỉ cài theo CI, 98/0/0. Mã ứng dụng không thay đổi so với e9faae3.
+e9faae3 [CI Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50515166741) đạt Rust 9/0/0 (ca liên kết Unix chỉ áp dụng Linux), UI 3/0/0 và EXE WebView2. [Artifact](https://github.com/kenrori/Kenrori-Localize/actions/runs/50515166741/artifacts/17321051148). CI Python 50515166799 lỗi lúc thu thập vì nạp Playwright trước khi có phụ thuộc desktop. 24c8ef6 giữ kiểm thử trình duyệt ở tác vụ desktop, chạy lại trong venv sạch chỉ cài theo CI, 98/0/0. Mã ứng dụng không thay đổi so với e9faae3.
 
-24c8ef6 chạy lại từ npm ci và đủ lệnh trên, Rust 10/0/0, UI 3/0/0, Python 98/0/0 và hai luồng Chromium đạt. [Windows desktop](https://github.com/kenrori/KenroriGT/actions/runs/50515470436) gồm EXE và Chromium trên SQLite tạm, [Windows Python](https://github.com/kenrori/KenroriGT/actions/runs/50515470387) gồm selftest và kiểm tra mở giao diện đều đạt. [Bản Tauri thử](https://github.com/kenrori/KenroriGT/actions/runs/50515470436/artifacts/17321315100) và [bản Python thử](https://github.com/kenrori/KenroriGT/actions/runs/50515470387/artifacts/17321171282) có thời hạn lưu của Actions. Không phải release.
+24c8ef6 chạy lại từ npm ci và đủ lệnh trên, Rust 10/0/0, UI 3/0/0, Python 98/0/0 và hai luồng Chromium đạt. [Windows desktop](https://github.com/kenrori/Kenrori-Localize/actions/runs/50515470436) gồm EXE và Chromium trên SQLite tạm, [Windows Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50515470387) gồm selftest và kiểm tra mở giao diện đều đạt. [Bản Tauri thử](https://github.com/kenrori/Kenrori-Localize/actions/runs/50515470436/artifacts/17321315100) và [bản Python thử](https://github.com/kenrori/Kenrori-Localize/actions/runs/50515470387/artifacts/17321171282) có thời hạn lưu của Actions. Không phải release.
 
 ## R3 • M02, M04, M07
 
@@ -77,7 +77,7 @@ Chromium dùng cùng bộ xử lý Rust qua tiến trình fixture, chỉ 50 câu
 
 Các phép đo Chromium bao gồm cầu nối kiểm thử, chưa đo tốc độ WebView2. Cảnh báo độ dài chỉ là ước lượng. Khi quay về R2, đóng ứng dụng, sao lưu DB v3, phục hồi bản sao lưu trước migration v3 và dùng mã 24c8ef6. Xuất các bản dịch mới trước khi quay lại.
 
-[CI Tauri Windows](https://github.com/kenrori/KenroriGT/actions/runs/50516365869) và [CI Python Windows](https://github.com/kenrori/KenroriGT/actions/runs/50516365864) đạt ở 3b9c355, gồm WebView2, SQLite và Chromium. [EXE desktop thử](https://github.com/kenrori/KenroriGT/actions/runs/50516365869/artifacts/17320489102), [EXE Python thử](https://github.com/kenrori/KenroriGT/actions/runs/50516365864/artifacts/17320424285). Sau khi mở lại môi trường, đối chiếu nhánh và chạy lại toàn bộ lệnh hồi quy cục bộ ở trên, kết quả không đổi.
+[CI Tauri Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50516365869) và [CI Python Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50516365864) đạt ở 3b9c355, gồm WebView2, SQLite và Chromium. [EXE desktop thử](https://github.com/kenrori/Kenrori-Localize/actions/runs/50516365869/artifacts/17320489102), [EXE Python thử](https://github.com/kenrori/Kenrori-Localize/actions/runs/50516365864/artifacts/17320424285). Sau khi mở lại môi trường, đối chiếu nhánh và chạy lại toàn bộ lệnh hồi quy cục bộ ở trên, kết quả không đổi.
 
 ## R4 • RPG Maker MV và MZ
 
@@ -85,7 +85,7 @@ Các phép đo Chromium bao gồm cầu nối kiểm thử, chưa đo tốc đ�
 
 ### Dữ liệu và kiểm thử
 
-- 347a864 thêm các ca kiểm thử trước khi viết bộ đọc. 3cd7a7d thêm `crates/adapters`, nối bộ đọc với SQLite, hộp thoại chọn thư mục của Tauri và hai thao tác Trích xuất, Dựng bản thử trong React. [Windows desktop](https://github.com/kenrori/KenroriGT/actions/runs/50565147358) và [Windows Python](https://github.com/kenrori/KenroriGT/actions/runs/50565147354) đạt ở lần này.
+- 347a864 thêm các ca kiểm thử trước khi viết bộ đọc. 3cd7a7d thêm `crates/adapters`, nối bộ đọc với SQLite, hộp thoại chọn thư mục của Tauri và hai thao tác Trích xuất, Dựng bản thử trong React. [Windows desktop](https://github.com/kenrori/Kenrori-Localize/actions/runs/50565147358) và [Windows Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50565147354) đạt ở lần này.
 - 4425496 thêm kiểm thử tên người nói MZ, sự kiện chung, lệnh plugin, cặp ngôn ngữ và tệp riêng tư. Tái hiện lỗi sao chép tệp .bak nằm lẫn trong data. 61b11b6 loại .bak, .rpgsave, .rmmzsave khỏi thư mục dựng ở mọi cấp. Kiểm tra lại byte gốc, dữ liệu sau dựng, SHA-256 của JSON và mã JS, danh sách tệp nguồn, đường dẫn đĩa Windows và trường hợp plugin thay đổi. Tệp hình ảnh, âm thanh được sao chép trong bản thử, chưa có snapshot tài nguyên như dự kiến ở R6.
 - 61b11b6 trên Debian 13 x64. `cargo test -p localize-adapters --test rpg` đạt 5/0/0. Cả MV và MZ được thử không sửa, sửa một câu, lựa chọn 102/402 lồng nhau, mã điều khiển, BOM, CRLF, vị trí giả, nguồn thay đổi và liên kết trên Linux. So khớp byte ở các tệp không đổi trong mẫu, kiểm tra lệnh 355 và 357. Phạm vi hỗ trợ và cách chạy trong [hướng dẫn desktop](../../apps/desktop/README.md).
 - Chạy lại `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --locked` 19/0/0, `cargo build --workspace --locked` và `cargo build --example fixture --locked`. Trong apps/desktop chạy `npm ci`, `npm run typecheck`, `npm test` 3/0/0, `npm run build`. Tại gốc chạy `python apps/desktop/test_browser.py`, luồng Chromium của UI Python và `python -m pytest -q` 98/0/0. Thử thao tác thư viện, biên tập, quét và dựng từ cả hai mẫu trên màn hình hẹp. Đọc lại chính tệp đã dựng và mở lại câu trong SQLite. Cầu nối thử nghiệm dùng thư mục tạm, chưa tự động bấm hộp thoại thư mục Windows.
@@ -93,12 +93,12 @@ Các phép đo Chromium bao gồm cầu nối kiểm thử, chưa đo tốc đ�
 
 ### Bản dựng thử Windows tại 61b11b6
 
-[CI desktop](https://github.com/kenrori/KenroriGT/actions/runs/50565622912) đạt trên Windows Server 2025 x64. Rust 17/0/0, hai ca liên kết chỉ biên dịch trên Unix. Typecheck, Vitest, build, EXE Tauri với WebView2, tiêu đề và SQLite, Chromium dựng và đọc lại mẫu MV/MZ đều đạt. [CI Python](https://github.com/kenrori/KenroriGT/actions/runs/50565622926) đạt 98/0/0 trên Ubuntu, đóng gói, selftest và mở UI trên Windows thành công. Hai EXE đều mang tên kenrori-localize.exe, nên giải nén vào hai thư mục riêng.
+[CI desktop](https://github.com/kenrori/Kenrori-Localize/actions/runs/50565622912) đạt trên Windows Server 2025 x64. Rust 17/0/0, hai ca liên kết chỉ biên dịch trên Unix. Typecheck, Vitest, build, EXE Tauri với WebView2, tiêu đề và SQLite, Chromium dựng và đọc lại mẫu MV/MZ đều đạt. [CI Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50565622926) đạt 98/0/0 trên Ubuntu, đóng gói, selftest và mở UI trên Windows thành công. Hai EXE đều mang tên kenrori-localize.exe, nên giải nén vào hai thư mục riêng.
 
 | Tệp thử trên GitHub Actions | SHA-256 của ZIP do Actions ghi nhận |
 |---|---|
-| [Tauri x64](https://github.com/kenrori/KenroriGT/actions/runs/50565622912/artifacts/17341117284) | `3e6283d97aa06c0010ac28dfe48e47842beeded9fda8e5d03955d5efa12b1c72` |
-| [Python x64](https://github.com/kenrori/KenroriGT/actions/runs/50565622926/artifacts/17340199759) | `f8b3bfc769c7680ae064366b9e9ebd6027d356121b7e4618ea43a0d28f463815` |
+| [Tauri x64](https://github.com/kenrori/Kenrori-Localize/actions/runs/50565622912/artifacts/17341117284) | `3e6283d97aa06c0010ac28dfe48e47842beeded9fda8e5d03955d5efa12b1c72` |
+| [Python x64](https://github.com/kenrori/Kenrori-Localize/actions/runs/50565622926/artifacts/17340199759) | `f8b3bfc769c7680ae064366b9e9ebd6027d356121b7e4618ea43a0d28f463815` |
 
 Tệp có thời hạn lưu, cần đăng nhập GitHub để tải. Xác minh bằng runner và thông tin artifact. Chưa đối chiếu lại sau khi tải về Cloud. Chưa phát hành cho người chơi.
 

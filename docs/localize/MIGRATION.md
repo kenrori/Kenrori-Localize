@@ -8,7 +8,7 @@
 | KenroriGT_<lang> | Mã đăng ký và tên tệp plugin MV/MZ. Không tạo đăng ký thứ hai. |
 | KenroriGT.txt, _KenroriGT_live.txt, kenrorigt_unity.json, .kenrorigt.bak | XUnity và phát hiện bản cài cũ. Chỉ phục hồi khi có nhật ký hiện hành. |
 | GT_TOKEN | Tên biến phiên nội bộ của UI Python, không dùng làm nhãn. |
-| kenrori/KenroriGT | Remote và URL bằng chứng GitHub đến khi đổi tên cùng ID 1480103059. |
+| kenrori/KenroriGT | Tên lịch sử của [kenrori/Kenrori-Localize](https://github.com/kenrori/Kenrori-Localize), cùng ID GitHub 1480103059. |
 
 Các kiểm thử giữ nguyên tên tệp tương thích. Tài liệu bàn giao, mốc Git, nội dung lịch sử và các release cũ ghi đúng tên tại thời điểm tạo. Chưa có phiên bản Patcher phát hành.
 
