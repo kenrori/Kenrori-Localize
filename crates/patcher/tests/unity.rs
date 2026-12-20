@@ -95,3 +95,23 @@ fn unity_patch_live_conflict_and_clean_restore() -> Result<()> {
     assert_eq!(fs::read_to_string(&other)?, "mod");
     Ok(())
 }
+#[test]
+fn unity_backend_and_explicit_verified_packages() -> Result<()> {
+    use localize_patcher::unity::{plugins, status};
+    let t = sample()?;
+    let root = t.path();
+    let mut exe = [0u8; 512];
+    exe[..2].copy_from_slice(b"MZ");
+    exe[60] = 128;
+    exe[128..134].copy_from_slice(b"PE\0\0\x4c\x01");
+    fs::write(root.join("Story.exe"), exe)?;
+    let info = status(root)?;
+    assert_eq!((info.backend, info.arch), ("mono", "x86"));
+    fs::write(root.join("GameAssembly.dll"), "")?;
+    assert_eq!(status(root)?.backend, "il2cpp");
+    let z = root.join("fake.zip");
+    fs::write(&z, "not signed")?;
+    assert!(plugins(root, "install", &[z.clone(), z]).is_err());
+    assert!(!root.join("BepInEx").exists());
+    Ok(())
+}
