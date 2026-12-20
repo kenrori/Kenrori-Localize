@@ -142,7 +142,7 @@ fn p0_legacy_same_slug_and_stale_csv() {
         ("A/Game", "Game", "Heal 100 HP", "Hồi 100 HP"),
         ("B/Game", "Game", "Exit", ""),
         ("C/Game!", "Game!", "Exit", ""),
-        ("D/Game?", "Game?", "Exit", ""),
+        ("D/Game#", "Game#", "Exit", ""),
     ] {
         let root = dir.path().join(folder);
         fs::create_dir_all(root.join("data/scenario")).unwrap();
