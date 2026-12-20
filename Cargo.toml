@@ -10,3 +10,6 @@ uuid = { version = "1", features = ["v4", "serde"] }
 sha2 = "0.10"
 rusqlite = { version = "0.32", features = ["bundled", "backup"] }
 tempfile = "3"
+
+[profile.dev.package.ttf-parser]
+opt-level = 3

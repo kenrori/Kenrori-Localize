@@ -1,3 +1,5 @@
+mod font;
+pub use font::{read_font, Font};
 mod editor;
 pub use editor::Command;
 use localize_core::{progress, Entry, Progress};

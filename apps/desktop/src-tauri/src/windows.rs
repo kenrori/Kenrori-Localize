@@ -242,6 +242,15 @@ fn import_rows(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::
         .map_err(message)
 }
 
+#[tauri::command]
+fn choose_font() -> Reply<Option<kenrori_localize::Font>> {
+    rfd::FileDialog::new()
+        .add_filter("Font", &["ttf", "otf"])
+        .pick_file()
+        .map(|p| kenrori_localize::read_font(&p).map_err(message))
+        .transpose()
+}
+
 pub fn start() {
     tauri::Builder::default()
         .setup(|app| {
@@ -287,6 +296,7 @@ pub fn start() {
             choose_project,
             import_project,
             scan_folder,
+            choose_font,
             extract_game,
             build_trial,
             list_projects,

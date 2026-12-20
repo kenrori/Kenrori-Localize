@@ -1,3 +1,4 @@
+import { FontPreview } from "./FontPreview";
 import { Editor, type Dictionary, type Issue } from "./Editor";
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -113,6 +114,7 @@ export default function App() {
   const [theme, setTheme] = useState(localStorage.getItem("theme") || "dark");
   const [source, setSource] = useState("ja");
   const [target, setTarget] = useState("vi");
+  const [fontOpen, showFonts] = useState(false);
   const [trial, setTrial] = useState("");
   const [items, setItems] = useState<Project[]>([]);
   const [archived, setArchive] = useState(false);
@@ -264,6 +266,15 @@ export default function App() {
             </button>
             <b>{p.name}</b>
             <small>{engines[p.engine] || p.engine}</small>
+            <button disabled={busy || blocked} onClick={() => showFonts(true)}>
+              So sánh font
+            </button>
+            {fontOpen && (
+              <FontPreview
+                initial={selection?.translation || selection?.text || ""}
+                close={() => showFonts(false)}
+              />
+            )}
             {v.trial_available && (
               <button
                 className="primary"
@@ -626,7 +637,8 @@ export default function App() {
                       <b>{engines[d.engine]}</b>
                       {d.engine === "rpgmaker_mz" && (
                         <p className="warning">
-                          Đã thử hội thoại trên MZ 1.8.1. Hãy kiểm tra plugin riêng.
+                          Đã thử hội thoại trên MZ 1.8.1. Hãy kiểm tra plugin
+                          riêng.
                         </p>
                       )}
                       <p>{d.root}</p>

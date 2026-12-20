@@ -528,3 +528,61 @@ aside small {
   margin: 0 0 16px;
   overflow-wrap: anywhere;
 }
+.font-panel {
+  width: min(100%, 1060px);
+  min-width: 0;
+}
+.font-panel textarea {
+  margin: 14px 0;
+  width: 100%;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px;
+  font: inherit;
+}
+.font-settings {
+  margin-bottom: 12px;
+}
+.font-settings label {
+  min-width: 0;
+  flex: 1 1 152px;
+}
+.font-settings input {
+  width: 70px;
+  text-align: right;
+}
+.font-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.font-panel .font-grid article {
+  min-width: 0;
+}
+.font-panel .current {
+  border-color: var(--accent);
+}
+.scene-scroll {
+  max-width: 100%;
+  overflow: auto;
+  margin-top: 12px;
+  padding: 2px;
+}
+.scene {
+  white-space: pre;
+  overflow: auto;
+  background: #191927;
+  color: #fbfbff;
+  outline: 1px solid #746996;
+  box-sizing: content-box;
+}
+@media (max-width: 740px) {
+  .font-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .font-grid article:not(.current) {
+    display: none;
+  }
+}

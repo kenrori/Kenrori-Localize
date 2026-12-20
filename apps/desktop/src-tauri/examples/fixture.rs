@@ -40,6 +40,7 @@ fn main() -> Result<()> {
         )?;
         app.import(&bytes, "Benchmark", false)?;
     }
+    let mut next_font = 0;
     let mut exchange = Vec::new();
     for line in io::stdin().lock().lines() {
         let q: Value = serde_json::from_str(&line?)?;
@@ -56,6 +57,21 @@ fn main() -> Result<()> {
                 json!(true)
             }
             "import_rows" => app.import_rows(id(), &exchange)?,
+            "choose_font" => {
+                let path = if cfg!(windows) {
+                    std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap())
+                        .join(["Fonts/arial.ttf", "Fonts/times.ttf"][next_font])
+                } else {
+                    std::path::PathBuf::from(
+                        [
+                            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                            "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Regular.otf",
+                        ][next_font],
+                    )
+                };
+                next_font = 1 - next_font;
+                json!(kenrori_localize::read_font(&path)?)
+            }
             "ready" => Value::Null,
             "list_projects" => json!(app.list()?),
             "choose_project" => {
