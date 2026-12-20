@@ -6,6 +6,19 @@ Tìm theo tên, engine, ngôn ngữ, UUID hoặc đường dẫn. Khi hai tên g
 
 ![Thư viện với dữ liệu minh họa](library.png)
 
+## Thùng rác và dung lượng
+
+- Trong **Dự án** hoặc **Lưu trữ**, bấm biểu tượng thùng rác trên thẻ để xóa khỏi danh sách. Bấm **Hoàn tác** ngay sau đó hoặc vào **Thùng rác → Khôi phục** sau này. Dự án trở về đúng mục cũ với trạng thái ghim, bản dịch, từ điển, lịch sử và vị trí đang làm. Thùng rác không tự dọn.
+- Dùng **Chọn nhiều** để đánh dấu từng dự án hoặc **Chọn tất cả** trong kết quả đang hiện. Đổi từ khóa hoặc chuyển mục sẽ bỏ lựa chọn. Thanh thao tác ghi số dự án đã chọn và tổng dung lượng.
+- Chỉ **Thùng rác** có **Xóa vĩnh viễn**. Đối chiếu tên, đường dẫn, mã dự án và ngôn ngữ. Bấm **Hủy** hoặc Escape để giữ lại, hoặc **Xác nhận xóa** để loại khỏi thư viện. Không thể hoàn tác bước này trong ứng dụng.
+- Nếu đang thu câu Unity, dừng phiên trước. Thao tác xóa chỉ áp dụng cho thư viện trên máy. Game, save, tệp JSON ngoài, bản vá đã xuất và bản dịch đã cài được giữ nguyên. Muốn gỡ bản dịch, hãy làm trong **Quản lý bản dịch** trước khi xóa vĩnh viễn.
+
+![Chọn nhiều dự án trong Thùng rác](trash.png)
+
+**Dung lượng** ước tính số byte dữ liệu lưu cho dự án, gồm bản nhập, thông tin dự án, câu kể cả câu bỏ qua, từ điển, lịch sử sửa và các bản chụp. Số này loại trừ tệp game, tệp đã xuất, bản sao lưu và chi phí lưu trữ của SQLite. Sau khi xóa vĩnh viễn, SQLite có thể tái sử dụng chỗ trống mà tệp trên đĩa chưa thu nhỏ.
+
+**Nâng cấp từ Beta 4** · Đóng các phiên bản ứng dụng, sao lưu thư mục `%LOCALAPPDATA%\com.kenrori.localize` và chừa đủ chỗ cho một bản sao thư viện. Khi mở thư viện cũ lần đầu, Beta 5 tự sao lưu SQLite sang tệp `.bak` có tên riêng trước khi nâng cấp. Các bản sao lưu cũ vẫn có thể chứa dữ liệu đã xóa. Nếu quay lại Beta 4, dùng bản sao thư viện trước nâng cấp và giữ riêng dữ liệu mới.
+
 ## Quét và chọn ngôn ngữ
 
 **Quét game** mở hộp thoại chọn thư mục. Quét tối đa bốn cấp, 50.000 mục, nhận diện MV/MZ dựa trên System.json và tệp lõi tương ứng, cùng các mẫu văn bản ở bảng dưới. Không chạy JavaScript trong game. Với MV/MZ, đường dẫn kết quả trỏ tới thư mục chứa data/ và js/, có thể là www/ bên trong thư mục game. Các khả năng ghi và gỡ ở đây chỉ phản ánh phần Rust.

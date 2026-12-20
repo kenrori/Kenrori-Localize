@@ -5,6 +5,11 @@ Mở kenrori-localize.exe để dịch. Không cần cài Python, Rust hoặc No
 Bản Beta chưa ký số. Chỉ dùng gói từ GitHub Releases của kenrori/Kenrori-Localize.
 Đối chiếu SHA-256 trước khi mở. SHA256SUMS.txt bên trong ZIP dùng để kiểm tra từng tệp.
 
+Nâng cấp từ Beta 4
+Đóng ứng dụng và sao lưu thư mục dữ liệu trước khi mở bản mới. Chừa đủ chỗ cho
+một bản sao thư viện. Beta 5 tạo bản .bak trước khi nâng cấp SQLite.
+Muốn quay lại Beta 4, dùng bản sao thư viện trước khi nâng cấp.
+
 Bắt đầu
 1. Đóng game. Sao lưu game, save và dữ liệu dự án. Thử trước trên bản sao sạch.
 2. Chọn Quét game, mở thư mục và chọn game. Đọc mẫu câu, kiểm tra nguồn và đích
@@ -51,3 +56,13 @@ Sửa ngôn ngữ nguồn
   Chọn nguồn đúng rồi bấm Lưu thay đổi. Các câu, bản dịch và vị trí được giữ lại.
   Thao tác này không trích xuất lại. Hãy xuất lại gói trao đổi và bản vá.
 - Quản lý bản dịch có mục Plugin và thu câu cho Unity.
+
+Thùng rác và dung lượng
+- Bấm biểu tượng thùng rác để chuyển dự án vào Thùng rác. Bấm Hoàn tác hoặc
+  vào Thùng rác và chọn Khôi phục. Không có thời hạn tự xóa.
+- Dùng Chọn nhiều để xử lý theo nhóm. Chọn tất cả chỉ áp dụng cho kết quả đang hiện.
+- Dừng thu câu Unity trước. Nếu cần gỡ bản dịch đã cài, hãy gỡ trước khi xóa dự án.
+- Xóa vĩnh viễn chỉ có trong Thùng rác. Kiểm tra từng mã dự án trước khi bấm
+  Xác nhận xóa. Không thể hoàn tác. Game, save, tệp xuất và bản sao lưu vẫn còn.
+- Dung lượng hiển thị là ước tính dữ liệu dự án trong thư viện. SQLite có thể
+  giữ lại chỗ trống để tái sử dụng.
