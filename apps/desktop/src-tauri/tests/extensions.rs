@@ -54,3 +54,18 @@ label start:
         source
     );
 }
+
+#[test]
+fn tyrano_script_boundaries() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("data/scenario")).unwrap();
+    let source="\u{feff}*start\r\n#May\r\nHeal 100 HP[p]\r\n[iscript]\r\nignore()\r\n[endscript]\r\n[glink text=\"Go\" target=\"*end\"]\r\n;ignore";
+    let file = root.join("data/scenario/start.ks");
+    fs::write(&file, source).unwrap();
+    lifecycle(root, "tyrano", "Heal 100 HP[p]", "Hồi 100 HP[p]", 2);
+    let p = localize_adapters::text::extract(root, "tyrano", "en", "vi").unwrap();
+    assert_eq!(p.entries[0].speaker, "May");
+    assert_eq!(p.entries[1].text, "Go");
+    assert_eq!(fs::read_to_string(file).unwrap(), source);
+}
