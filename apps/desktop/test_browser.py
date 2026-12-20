@@ -134,6 +134,15 @@ def main():
         text("Đã xuất tệp").wait_for()
         text("Nhập dịch").click()
         text("Đã lưu · 0 câu").wait_for()
+        editor.fill("Chào bạn PC!")
+        page.locator(".row.selected").filter(has_text="Chào bạn PC!").wait_for()
+        text("Nhập dịch").click()
+        text("Giữ bản PC").wait_for()
+        assert "Chào bạn!" in page.locator(".tray").inner_text()
+        assert editor.input_value()=="Chào bạn PC!"
+        text("Giữ bản PC").click()
+        text("Hoàn tác").click()
+        page.locator(".row.selected").filter(has_text="Chào bạn!").wait_for()
         page.get_by_label("Tìm trong tệp").fill("Chào bạn")
         assert page.locator(".row").count() == 1
         page.get_by_label("Tìm trong tệp").clear()

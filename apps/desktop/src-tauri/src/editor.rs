@@ -49,6 +49,29 @@ impl Library {
     pub fn export_rows(&self, id: Uuid) -> Result<Vec<u8>> {
         Ok(serde_json::to_vec_pretty(&self.0.export(id)?)?)
     }
+    pub fn exchange_preview(&mut self, id: Uuid, bytes: &[u8]) -> Result<Value> {
+        if let Ok(incoming) = serde_json::from_slice::<Bundle>(bytes) {
+            if incoming.project_id == id && incoming.schema == 1 {
+                let current = self.0.export(id)?;
+                if current.source != incoming.source || current.target != incoming.target {
+                    return Err("Sai cặp ngôn ngữ.".into());
+                }
+                let map: BTreeMap<_, _> = current.rows.iter().map(|r| (&r.id, r)).collect();
+                let mut conflicts = Vec::new();
+                for row in &incoming.rows {
+                    if let Some(pc) = map.get(&row.id) {
+                        if pc.revision != row.revision || pc.text != row.text {
+                            conflicts.push(json!({"id":row.id,"original":pc.text,"external":row.text,"pc":pc.translation,"incoming":row.translation,"revision":pc.revision,"old":row.revision}));
+                        }
+                    }
+                }
+                if !conflicts.is_empty() {
+                    return Ok(json!({"conflicts":conflicts}));
+                }
+            }
+        }
+        self.import_rows(id, bytes)
+    }
     pub fn import_rows(&mut self, id: Uuid, bytes: &[u8]) -> Result<Value> {
         if bytes.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
             return Err("Tệp cũ hoặc CSV thiếu bằng chứng UUID, nguyên văn và revision. Hãy dùng JSON đã xuất từ dự án.".into());

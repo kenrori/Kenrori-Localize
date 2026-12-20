@@ -9,6 +9,15 @@ export type Dictionary = {
   pronouns: Record<string, string>;
 };
 export type Issue = { errors: string[]; warnings: string[] };
+type Conflict = {
+  id: string;
+  original: string;
+  external: string;
+  pc: string;
+  incoming: string;
+  revision: number;
+  old: number;
+};
 type Changes = { rows: Entry[]; notices: Record<string, Issue> };
 type Props = {
   id: string;
@@ -80,6 +89,7 @@ function encode(terms: Record<string, string>) {
     .join("\n");
 }
 export function Editor({ id, entry, view, rows, update, block }: Props) {
+  const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [draft, setDraft] = useState(entry.translation);
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
@@ -252,9 +262,18 @@ export function Editor({ id, entry, view, rows, update, block }: Props) {
         <button
           onClick={() =>
             execute(async () => {
-              const result = await invoke<Changes | null>("import_rows", {
+              const result = await invoke<
+                Changes | { conflicts: Conflict[] } | null
+              >("import_rows", {
                 id,
               });
+              if (result && "conflicts" in result) {
+                setConflicts(result.conflicts);
+                setTools("conflicts");
+                return "Chưa nhập vì có xung đột";
+              }
+              setConflicts([]);
+              setTools("");
               return result ? commit(result) : "";
             })
           }
@@ -276,6 +295,33 @@ export function Editor({ id, entry, view, rows, update, block }: Props) {
           disabled={busy || dirty || entry.skip}
           choose={change}
         />
+      )}
+      {tools === "conflicts" && (
+        <div className="tray">
+          <b>{conflicts.length} câu xung đột · Chưa ghi câu nào</b>
+          <p>
+            Đối chiếu từng câu, giữ lại phần cần dùng rồi xuất gói mới từ PC.
+          </p>
+          {conflicts.slice(0, 50).map((c, i) => (
+            <article key={i}>
+              <small>{c.id}</small>
+              <p>
+                PC · {c.revision} · {c.original}
+              </p>
+              <p>{c.pc}</p>
+              <p>
+                Gói nhập · {c.old} · {c.external}
+              </p>
+              <p>{c.incoming}</p>
+            </article>
+          ))}
+          {conflicts.length > 50 && (
+            <button onClick={() => setConflicts(conflicts.slice(50))}>
+              50 câu tiếp
+            </button>
+          )}
+          <button onClick={() => setTools("")}>Giữ bản PC</button>
+        </div>
       )}
       {tools === "dictionary" && (
         <div className="tray">

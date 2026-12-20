@@ -238,7 +238,7 @@ fn import_rows(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::
         .lib
         .lock()
         .map_err(message)?
-        .import_rows(id, &bytes)
+        .exchange_preview(id, &bytes)
         .map(Some)
         .map_err(message)
 }

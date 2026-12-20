@@ -86,7 +86,7 @@ Heal 100 HP[p]"##,
                 exchange = app.export_rows(id())?;
                 json!(true)
             }
-            "import_rows" => app.import_rows(id(), &exchange)?,
+            "import_rows" => app.exchange_preview(id(), &exchange)?,
             "choose_font" => {
                 let path = if cfg!(windows) {
                     std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap())

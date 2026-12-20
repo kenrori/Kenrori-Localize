@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'apps/desktop/**'
+      - 'apps/web/**'
       - 'crates/**'
       - 'tools/**'
       - 'Cargo.*'
@@ -59,6 +60,8 @@ jobs:
           python -m playwright install chromium --only-shell
           cargo build --example fixture --locked
           python apps/desktop/test_browser.py
+          cargo build --locked --example exchange_fixture
+          python apps/web/tests/browser.py
       - name: Lấy CoreScript MV chính thức theo giấy phép MIT
         uses: actions/checkout@v4
         with:

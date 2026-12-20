@@ -1,0 +1,35 @@
+name: Kenrori Localize • Android
+on:
+  pull_request:
+    paths:
+      - 'apps/web/**'
+      - 'apps/desktop/src-tauri/**'
+      - 'crates/**'
+      - 'Cargo.*'
+      - '.github/workflows/android-exchange.yml'
+permissions:
+  contents: read
+jobs:
+  android-exchange:
+    runs-on: ubuntu-latest
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare Android 11 x86_64
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo setfacl -m u:$(id -un):rw /dev/kvm
+          image="system-images;android-30;google_apis;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "platforms;android-35" "build-tools;35.0.0" "$image"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name exchange --package "$image"
+          adb start-server
+          "$ANDROID_HOME/emulator/emulator" @exchange -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics >"$RUNNER_TEMP/boot.log" 2>&1 &
+          echo $! >"$RUNNER_TEMP/boot.pid"
+      - run: cargo build --locked --example exchange_fixture
+      - name: PC SQLite → Android WebView → PC SQLite
+        run: |
+          if ! kill -0 "$(cat "$RUNNER_TEMP/boot.pid")"; then tail -40 "$RUNNER_TEMP/boot.log"; exit 1; fi
+          bash apps/web/tests/android/run.sh

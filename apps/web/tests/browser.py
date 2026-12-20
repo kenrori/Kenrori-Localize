@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.evaluate("navigator.serviceWorker.ready.then(()=>true)")
     page.reload()
     pc=json.loads((directory/"pc.json").read_bytes())
-    page.evaluate((root/"tests/flow.js").read_text(encoding="utf8"),pc)
+    page.evaluate((root/"tests/flow.js").read_text(encoding="utf8").strip().rstrip(";"),pc)
     page.context.set_offline(True)
     page.reload()
     page.get_by_text("Heal 100 HP",exact=True).wait_for()
