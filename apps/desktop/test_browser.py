@@ -206,6 +206,7 @@ def main():
             page.locator(".row.selected").filter(has_text=translated).wait_for()
             page.get_by_role("button", name="Thư viện").click()
         for engine, game, original, tr in (
+            ('Unity', 'Game 3D mẫu', 'Start game', 'Chơi ngay'),
             ('TyranoScript', 'Lựa chọn mẫu', 'Heal 100 HP[p]', 'Hồi 100 HP[p]'),
             ('Ren’Py', 'Truyện mẫu', 'Welcome [name]', 'Chào [name]'),
         ):

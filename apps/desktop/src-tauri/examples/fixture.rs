@@ -58,6 +58,18 @@ fn main() -> Result<()> {
 Heal 100 HP[p]"##,
         )?;
     }
+    {
+        let sample = samples
+            .join("Game 3D mẫu")
+            .join("BepInEx/Translation/vi/Text/_capture.txt");
+        fs::create_dir_all(sample.parent().unwrap())?;
+        fs::write(sample, r##"Start game="##)?;
+    }
+    fs::create_dir_all(samples.join("Game 3D mẫu/Demo_Data"))?;
+    fs::write(
+        samples.join("Game 3D mẫu/Demo_Data/globalgamemanagers"),
+        "fixture",
+    )?;
     let mut next_font = 0;
     let mut exchange = Vec::new();
     for line in io::stdin().lock().lines() {

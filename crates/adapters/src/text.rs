@@ -31,6 +31,12 @@ pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
     if scenario.is_dir() && !scenario.is_symlink() && scenario.canonicalize()? == scenario {
         hits.push(("tyrano", "data/scenario".into(), true));
     }
+    let unity = unity_data(root)?;
+    if !unity.is_empty() {
+        let files = unity.iter().any(|d| d.join("StreamingAssets").is_dir())
+            || UNITY_DIRS.iter().any(|d| root.join(d).is_dir());
+        hits.push(("unity", "*_Data · Unity".into(), files));
+    }
     Ok(hits)
 }
 fn gather(root: &Path, dir: &Path, ext: &str, files: &mut Vec<PathBuf>) -> Result<()> {
@@ -163,6 +169,7 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
     let (folder, ext) = match engine {
         "renpy" => ("game", "rpy"),
         "tyrano" => ("data/scenario", "ks"),
+        "unity" => ("", "txt"),
         _ => return Err("Chưa có bộ đọc.".into()),
     };
     if src.trim().is_empty() || tgt.trim().is_empty() || src.trim().eq_ignore_ascii_case(tgt.trim())
@@ -171,7 +178,30 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
     }
     let root = root.canonicalize()?;
     let mut files = vec![];
-    gather(&root, &root.join(folder), ext, &mut files)?;
+    if engine == "unity" {
+        if !tgt
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+        {
+            return Err("Mã ngôn ngữ không hợp lệ.".into());
+        }
+        let dirs = unity_data(&root)?;
+        if dirs.len() != 1 {
+            return Err("Hãy chọn đúng một game Unity.".into());
+        }
+        let streaming = dirs[0].join("StreamingAssets");
+        if streaming.is_dir() {
+            gather(&root, &streaming, ext, &mut files)?;
+        }
+        for dir in UNITY_DIRS {
+            let path = root.join(dir).join(tgt).join("Text");
+            if path.is_dir() {
+                gather(&root, &path, ext, &mut files)?;
+            }
+        }
+    } else {
+        gather(&root, &root.join(folder), ext, &mut files)?;
+    }
     files.sort();
     let mut entries = vec![];
     let hashes = fingerprint(&root, &files)?;
@@ -179,7 +209,9 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
         let file = rel.to_string_lossy().replace('\\', "/");
         let data = fs::read_to_string(root.join(rel))?;
         let data = data.trim_start_matches('\u{feff}');
-        if engine == "tyrano" {
+        if engine == "unity" {
+            unity(&file, data, &mut entries);
+        } else if engine == "tyrano" {
             tyrano(&file, data, &mut entries)
         } else {
             renpy(&file, data, &mut entries);
@@ -258,6 +290,79 @@ fn tyrano(file: &str, data: &str, out: &mut Vec<Entry>) {
         if !choice {
             let mut e = row(file, i + 1, s, "dialogue", speaker, scene);
             e.loc = json!([i, "line"]);
+            out.push(e);
+        }
+    }
+}
+
+const UNITY_DIRS: [&str; 2] = ["BepInEx/Translation", "AutoTranslator/Translation"];
+fn unity_data(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut result = Vec::new();
+    for item in fs::read_dir(root)? {
+        let item = item?;
+        let path = item.path();
+        if item.file_type()?.is_dir()
+            && item.file_name().to_string_lossy().ends_with("_Data")
+            && path.canonicalize()? == path
+            && [
+                "globalgamemanagers",
+                "data.unity3d",
+                "Managed",
+                "il2cpp_data",
+            ]
+            .iter()
+            .any(|s| {
+                let p = path.join(s);
+                p.canonicalize().is_ok_and(|c| c == p)
+            })
+        {
+            result.push(path);
+        }
+    }
+    Ok(result)
+}
+fn pair(line: &str) -> Option<(String, String)> {
+    if line.starts_with("//") || line.starts_with("r:") || line.starts_with("sr:") {
+        return None;
+    }
+    let mut text = String::new();
+    let mut tr = String::new();
+    let mut right = false;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        if c == '=' && !right {
+            right = true;
+            continue;
+        }
+        let buf = if right { &mut tr } else { &mut text };
+        if c == '\\' {
+            let next = chars.next().unwrap_or('\\');
+            let decoded = match next {
+                'r' => '\r',
+                'n' => '\n',
+                't' => '\t',
+                '=' | '\\' => next,
+                _ => {
+                    buf.push('\\');
+                    next
+                }
+            };
+            buf.push(decoded);
+        } else {
+            buf.push(c);
+        }
+    }
+    (right && !text.trim().is_empty()).then_some((text, tr))
+}
+fn unity(file: &str, data: &str, out: &mut Vec<Entry>) {
+    for (i, line) in data.lines().enumerate() {
+        if file.contains("/StreamingAssets/") {
+            if !line.trim().is_empty() {
+                out.push(row(file, i + 1, line, "dialogue", "", file));
+            }
+        } else if let Some((text, tr)) = pair(line) {
+            let mut e = row(file, i + 1, &text, "dialogue", "", file);
+            e.translation = tr;
             out.push(e);
         }
     }
