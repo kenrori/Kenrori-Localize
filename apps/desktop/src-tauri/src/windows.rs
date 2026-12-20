@@ -12,6 +12,7 @@ struct Pending {
 }
 struct Session {
     lib: Mutex<Library>,
+    scanned: Mutex<Vec<Detection>>,
     pending: Mutex<Option<Pending>>,
     smoke: bool,
 }
@@ -77,11 +78,63 @@ fn import_project(state: State<'_, Session>, token: Uuid, copy: bool) -> Reply<U
 }
 
 #[tauri::command]
-fn scan_folder() -> Reply<Option<Vec<Detection>>> {
-    rfd::FileDialog::new()
+fn scan_folder(state: State<'_, Session>) -> Reply<Option<Vec<Detection>>> {
+    state.scanned.lock().map_err(message)?.clear();
+    let Some(path) = rfd::FileDialog::new().pick_folder() else {
+        return Ok(None);
+    };
+    let hits = scan(&path).map_err(message)?;
+    *state.scanned.lock().map_err(message)? = hits.clone();
+    Ok(Some(hits))
+}
+
+#[tauri::command]
+fn extract_game(
+    state: State<'_, Session>,
+    index: usize,
+    source: String,
+    target: String,
+) -> Reply<Uuid> {
+    let hit = state
+        .scanned
+        .lock()
+        .map_err(message)?
+        .get(index)
+        .cloned()
+        .ok_or("Hãy quét lại game.")?;
+    let id = state
+        .lib
+        .lock()
+        .map_err(message)?
+        .extract_game(&hit, &source, &target)
+        .map_err(message)?;
+    state.scanned.lock().map_err(message)?.clear();
+    Ok(id)
+}
+
+#[tauri::command]
+fn build_trial(state: State<'_, Session>, id: Uuid) -> Reply<Option<std::path::PathBuf>> {
+    let Some(root) = rfd::FileDialog::new()
+        .set_title("Chọn thư mục gốc chứa data và js")
         .pick_folder()
-        .map(|p| scan(&p).map_err(message))
-        .transpose()
+    else {
+        return Ok(None);
+    };
+    let root = local_path(&root, true).map_err(message)?;
+    let Some(parent) = rfd::FileDialog::new()
+        .set_title("Lưu bản thử trong thư mục bên ngoài game")
+        .pick_folder()
+    else {
+        return Ok(None);
+    };
+    let parent = local_path(&parent, true).map_err(message)?;
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .build_trial(id, &root, &parent)
+        .map(Some)
+        .map_err(message)
 }
 
 #[tauri::command]
@@ -221,6 +274,7 @@ pub fn start() {
             }
             app.manage(Session {
                 lib: Mutex::new(lib),
+                scanned: Mutex::new(Vec::new()),
                 pending: Mutex::new(None),
                 smoke,
             });
@@ -233,6 +287,8 @@ pub fn start() {
             choose_project,
             import_project,
             scan_folder,
+            extract_game,
+            build_trial,
             list_projects,
             open_project,
             set_flags,

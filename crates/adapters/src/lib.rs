@@ -1,1 +1,214 @@
+//! Read-only RPG Maker MV/MZ identification, extraction, and isolated trial builds.
+mod script;
+mod splice;
 
+use localize_core::{qa, Entry, Project};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    path::{Path, PathBuf},
+};
+use uuid::Uuid;
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+fn paths(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut todo = vec![root.to_path_buf()];
+    let mut files = Vec::new();
+    while let Some(dir) = todo.pop() {
+        for item in fs::read_dir(&dir)? {
+            let path = item?.path();
+            let name = path
+                .file_name()
+                .and_then(|v| v.to_str())
+                .ok_or("Tên tệp không hợp lệ")?;
+            if name.starts_with('.')
+                || ["save", "saves"]
+                    .iter()
+                    .any(|s| name.eq_ignore_ascii_case(s))
+            {
+                continue;
+            }
+            if dir == root
+                && !matches!(
+                    name,
+                    "data"
+                        | "js"
+                        | "img"
+                        | "audio"
+                        | "movies"
+                        | "fonts"
+                        | "css"
+                        | "effects"
+                        | "icon"
+                        | "index.html"
+                        | "package.json"
+                )
+            {
+                continue;
+            }
+            if path.is_symlink() || path.canonicalize()? != path || !path.starts_with(root) {
+                return Err("Không sao chép liên kết trong bản game.".into());
+            }
+            if path.is_dir() {
+                todo.push(path);
+            } else if path.is_file() {
+                files.push(path.strip_prefix(root)?.to_path_buf());
+            } else {
+                return Err("Tệp đặc biệt không được hỗ trợ.".into());
+            }
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn fingerprint(root: &Path, files: &[PathBuf]) -> Result<Value> {
+    let mut hashes = BTreeMap::new();
+    for rel in files
+        .iter()
+        .filter(|r| r.starts_with("data") || r.starts_with("js") || r.components().count() == 1)
+    {
+        let mut h = Sha256::new();
+        io::copy(&mut fs::File::open(root.join(rel))?, &mut h)?;
+        hashes.insert(
+            rel.to_string_lossy().replace('\\', "/"),
+            format!("{:x}", h.finalize()),
+        );
+    }
+    Ok(json!(hashes))
+}
+
+pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {
+    let root = root.canonicalize()?;
+    let files = paths(&root)?;
+    let core = match engine {
+        "rpgmaker_mv" => "js/rpg_core.js",
+        "rpgmaker_mz" => "js/rmmz_core.js",
+        _ => return Err("Chỉ hỗ trợ MV và MZ".into()),
+    };
+    if !root.join(core).is_file()
+        || !root.join("data/System.json").is_file()
+        || src.trim().is_empty()
+        || tgt.trim().is_empty()
+        || src == tgt
+    {
+        return Err("Kiểm tra thư mục chứa data và js, engine và cặp ngôn ngữ.".into());
+    }
+    let mut entries = Vec::new();
+    for rel in &files {
+        let Some(name) = rel.file_name().and_then(|v| v.to_str()) else {
+            continue;
+        };
+        if rel.parent() != Some(Path::new("data")) || !script::supported(name) {
+            continue;
+        }
+        let data = fs::read_to_string(root.join(rel))?;
+        let parsed: Value = serde_json::from_str(data.trim_start_matches('\u{feff}'))?;
+        script::collect(name, &parsed, &mut entries)?;
+    }
+    Ok(Project {
+        project_id: Some(Uuid::new_v4()),
+        engine: engine.to_owned(),
+        root: root.to_string_lossy().into_owned(),
+        source_lang: src.to_owned(),
+        target_lang: tgt.to_owned(),
+        entries,
+        extra: BTreeMap::from([
+            ("adapter".into(), json!("rpg-v1")),
+            ("source_hashes".into(), fingerprint(&root, &files)?),
+        ]),
+    })
+}
+
+/// Source and output parent must be chosen locally. A JSON root never authorizes access.
+pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
+    let root = root.canonicalize()?;
+    let parent = parent.canonicalize()?;
+    if parent.starts_with(&root) {
+        return Err("Hãy chọn nơi dựng thử bên ngoài game gốc.".into());
+    }
+    let clean = extract(
+        &root,
+        &project.engine,
+        &project.source_lang,
+        &project.target_lang,
+    )?;
+    if clean.extra.get("source_hashes") != project.extra.get("source_hashes")
+        || clean.entries.len() != project.entries.len()
+    {
+        return Err("Bản game đã đổi hoặc thiếu bằng chứng nguồn. Hãy trích xuất lại.".into());
+    }
+    let mut edits: BTreeMap<&str, Vec<&Entry>> = BTreeMap::new();
+    for (e, source) in project.entries.iter().zip(&clean.entries) {
+        if e.id != source.id
+            || e.text != source.text
+            || e.file != source.file
+            || e.loc != source.loc
+            || e.speaker != source.speaker
+            || e.kind != source.kind
+            || e.extra.get("context") != source.extra.get("context")
+        {
+            return Err(format!("Vị trí hoặc ngữ cảnh không khớp: {}", source.id).into());
+        }
+        if e.skip || e.translation.is_empty() {
+            continue;
+        }
+        if e.needs_review
+            || !qa(&project.engine, &e.text, &e.translation)
+                .errors
+                .is_empty()
+        {
+            return Err(format!("Câu chưa đạt QA: {}", source.id).into());
+        }
+        if e.translation != e.text {
+            edits.entry(&e.file).or_default().push(e);
+        }
+    }
+    let files = paths(&root)?;
+    let staging = tempfile::Builder::new()
+        .prefix("kenrori-localize-")
+        .tempdir_in(parent)?;
+    for rel in &files {
+        let from = root.join(rel);
+        let out = staging.path().join(rel);
+        if from.canonicalize()? != from {
+            return Err("Đường dẫn nguồn thay đổi.".into());
+        }
+        fs::create_dir_all(out.parent().ok_or("Thiếu thư mục đích")?)?;
+        let key = rel.to_string_lossy().replace('\\', "/");
+        if let Some(rows) = edits.remove(key.as_str()) {
+            fs::write(&out, splice::patch(&fs::read_to_string(from)?, &rows)?)?;
+        } else {
+            fs::copy(from, out)?;
+        }
+    }
+    if !edits.is_empty() || fingerprint(&root, &files)? != project.extra["source_hashes"] {
+        return Err("Nguồn thay đổi trong lúc dựng thử.".into());
+    }
+    let reopened = extract(
+        staging.path(),
+        &project.engine,
+        &project.source_lang,
+        &project.target_lang,
+    )?;
+    if reopened.entries.len() != project.entries.len()
+        || reopened
+            .entries
+            .iter()
+            .zip(&project.entries)
+            .any(|(row, e)| {
+                let expected = if e.skip || e.translation.is_empty() {
+                    &e.text
+                } else {
+                    &e.translation
+                };
+                row.id != e.id || row.text != *expected
+            })
+    {
+        return Err("Đối chiếu sau dựng thử thất bại.".into());
+    }
+    Ok(staging.keep())
+}

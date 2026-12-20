@@ -13,6 +13,7 @@ use uuid::Uuid;
 pub struct Library(Store);
 #[derive(Serialize)]
 pub struct View {
+    pub trial_available: bool,
     pub dictionary: localize_store::Dictionary,
     pub notices: BTreeMap<String, localize_core::Qa>,
     pub entries: Vec<Entry>,
@@ -30,6 +31,33 @@ impl Library {
     pub fn import(&mut self, bytes: &[u8], name: &str, copy: bool) -> Result<Uuid> {
         self.0.import_bytes(bytes, name, copy)
     }
+    pub fn extract_game(&mut self, hit: &Detection, source: &str, target: &str) -> Result<Uuid> {
+        if !hit.capabilities.extract || hit.root.canonicalize()? != hit.root {
+            return Err("Thư mục đã thay đổi, hãy quét lại.".into());
+        }
+        let project =
+            localize_adapters::extract(&hit.root, &hit.engine, source.trim(), target.trim())?;
+        if project.entries.is_empty() {
+            return Err("Không có câu nào trong các tệp được hỗ trợ.".into());
+        }
+        let base = if hit.root.ends_with("www") {
+            hit.root.parent().unwrap_or(&hit.root)
+        } else {
+            &hit.root
+        };
+        let name = base
+            .file_name()
+            .and_then(|v| v.to_str())
+            .unwrap_or(&hit.engine);
+        self.import(&serde_json::to_vec(&project)?, name, false)
+    }
+    pub fn build_trial(&self, id: Uuid, root: &Path, parent: &Path) -> Result<PathBuf> {
+        let project = self.0.project(id)?;
+        if !trial_available(&project) {
+            return Err("Hãy trích xuất từ game gốc trước khi dựng thử.".into());
+        }
+        localize_adapters::trial(&project, root, parent)
+    }
     pub fn set_flags(&self, id: Uuid, pinned: bool, archived: bool) -> Result<()> {
         self.0.set_flags(id, pinned, archived)
     }
@@ -37,7 +65,9 @@ impl Library {
         self.0.resume(id, file, segment)
     }
     pub fn open_project(&self, id: Uuid) -> Result<View> {
-        let mut entries = self.0.project(id)?.entries;
+        let project = self.0.project(id)?;
+        let trial_available = trial_available(&project);
+        let mut entries = project.entries;
         let tree = progress(&entries);
         let mut issues: BTreeMap<String, usize> = BTreeMap::new();
         let notices = editor::redact(&self.0.engine(id)?, &mut entries);
@@ -55,6 +85,7 @@ impl Library {
             }
         }
         Ok(View {
+            trial_available,
             notices,
             dictionary: self.0.dictionary(id)?,
             entries,
@@ -64,7 +95,16 @@ impl Library {
     }
 }
 
-#[derive(Serialize)]
+fn trial_available(project: &localize_core::Project) -> bool {
+    matches!(project.engine.as_str(), "rpgmaker_mv" | "rpgmaker_mz")
+        && project.extra.get("adapter").and_then(|v| v.as_str()) == Some("rpg-v1")
+        && project
+            .extra
+            .get("source_hashes")
+            .is_some_and(|v| v.is_object())
+}
+
+#[derive(Clone, Serialize)]
 pub struct Detection {
     pub root: PathBuf,
     pub engine: String,
@@ -72,10 +112,11 @@ pub struct Detection {
     pub capabilities: Capabilities,
 }
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Capabilities {
     pub detect: bool,
     pub extract: bool,
+    pub trial: bool,
     pub write: bool,
     pub font: bool,
     pub patch: bool,
@@ -129,7 +170,8 @@ pub fn scan(selected: &Path) -> Result<Vec<Detection>> {
                         evidence: vec!["data/System.json".into(), core.into()],
                         capabilities: Capabilities {
                             detect: true,
-                            extract: false,
+                            extract: true,
+                            trial: true,
                             write: false,
                             font: false,
                             patch: false,

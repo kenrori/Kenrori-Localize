@@ -75,5 +75,5 @@ it("switches theme, shows scan evidence and marks unsupported writes", async () 
   expect(localStorage.getItem("theme")).toBe("light");
   fireEvent.click(screen.getByText("Quét game"));
   await screen.findByText("js/rpg_core.js");
-  expect(screen.getByText("Ghi · Chưa hỗ trợ")).toBeTruthy();
+  expect(screen.getByText("Ghi vào game gốc · Chưa hỗ trợ")).toBeTruthy();
 });

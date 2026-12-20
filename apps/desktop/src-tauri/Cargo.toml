@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+localize-adapters = { path = "../../../crates/adapters" }
 localize-store = { path = "../../../crates/localize-store" }
 localize-core.workspace = true
 serde.workspace = true

@@ -1,0 +1,177 @@
+use super::Result;
+use localize_core::Entry;
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+fn map(name: &str) -> bool {
+    name.strip_prefix("Map")
+        .and_then(|v| v.strip_suffix(".json"))
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+fn fields(name: &str) -> &'static [&'static str] {
+    match name {
+        "Actors.json" => &["name", "nickname", "profile"],
+        "Classes.json" | "Enemies.json" | "Troops.json" => &["name"],
+        "Items.json" | "Weapons.json" | "Armors.json" => &["name", "description"],
+        "Skills.json" => &["name", "description", "message1", "message2"],
+        "States.json" => &["name", "message1", "message2", "message3", "message4"],
+        _ => &[],
+    }
+}
+pub fn supported(name: &str) -> bool {
+    map(name) || matches!(name, "System.json" | "CommonEvents.json") || !fields(name).is_empty()
+}
+fn array(v: &Value) -> &[Value] {
+    v.as_array().map_or(&[], Vec::as_slice)
+}
+struct Reader<'a> {
+    file: String,
+    data: &'a Value,
+    entries: &'a mut Vec<Entry>,
+}
+impl Reader<'_> {
+    fn add(&mut self, path: String, kind: &str, speaker: &str, context: &str) -> Option<usize> {
+        let text = self.data.pointer(&path)?.as_str()?;
+        if text.trim().is_empty() {
+            return None;
+        }
+        let index = self.entries.len();
+        self.entries.push(Entry {
+            id: format!("{}:{path}", self.file),
+            file: self.file.clone(),
+            text: text.into(),
+            translation: String::new(),
+            speaker: speaker.into(),
+            kind: kind.into(),
+            loc: json!([path]),
+            skip: false,
+            reviewed: false,
+            needs_review: false,
+            revision: 0,
+            extra: BTreeMap::from([("context".into(), json!(context))]),
+        });
+        Some(index)
+    }
+
+    fn commands(&mut self, base: String, commands: &Value) -> Result<()> {
+        let mut speaker = "";
+        let mut choices = BTreeMap::new();
+        let mut branches = BTreeMap::new();
+        for (i, c) in array(commands).iter().enumerate() {
+            let params = &c["parameters"];
+            let prefix = format!("{base}/{i}/parameters");
+            let indent = c["indent"].as_u64().unwrap_or(0);
+            let context = format!("{base}/{branches:?}");
+            match c["code"].as_u64() {
+                Some(101) => {
+                    speaker = params[4].as_str().unwrap_or("");
+                    self.add(format!("{prefix}/4"), "name", "", &context);
+                }
+                Some(401) => {
+                    self.add(format!("{prefix}/0"), "dialogue", speaker, &context);
+                }
+                Some(405) => {
+                    self.add(format!("{prefix}/0"), "dialogue", "", &context);
+                }
+                Some(320 | 324 | 325) => {
+                    self.add(format!("{prefix}/1"), "name", "", &context);
+                }
+                Some(102) => {
+                    let indices: Vec<_> = array(&params[0])
+                        .iter()
+                        .enumerate()
+                        .map(|(j, _)| self.add(format!("{prefix}/0/{j}"), "choice", "", &context))
+                        .collect();
+                    choices.insert(indent, indices);
+                }
+                Some(402) => {
+                    let j = params[0].as_u64().ok_or("Sai chỉ số nhánh lựa chọn")? as usize;
+                    let index = choices
+                        .get(&indent)
+                        .and_then(|v| v.get(j))
+                        .ok_or("Không thấy lựa chọn tương ứng")?;
+                    if let Some(index) = index {
+                        let entry = &mut self.entries[*index];
+                        if params[1] != entry.text {
+                            return Err("Tên nhánh 402 khác lựa chọn 102.".into());
+                        }
+                        entry
+                            .loc
+                            .as_array_mut()
+                            .unwrap()
+                            .push(json!(format!("{prefix}/1")));
+                    }
+                    branches.insert(indent, j);
+                }
+                Some(403) => {
+                    branches.insert(indent, usize::MAX);
+                }
+                Some(404) => {
+                    choices.remove(&indent);
+                    branches.remove(&indent);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+}
+
+pub fn collect(name: &str, data: &Value, entries: &mut Vec<Entry>) -> Result<()> {
+    let mut reader = Reader {
+        file: format!("data/{name}"),
+        data,
+        entries,
+    };
+    if map(name) {
+        reader.add("/displayName".into(), "name", "", name);
+        for (i, event) in array(&data["events"]).iter().enumerate() {
+            for (j, page) in array(&event["pages"]).iter().enumerate() {
+                reader.commands(format!("/events/{i}/pages/{j}/list"), &page["list"])?;
+            }
+        }
+    } else if name == "System.json" {
+        reader.add("/gameTitle".into(), "ui", "", name);
+        for field in [
+            "elements",
+            "skillTypes",
+            "weaponTypes",
+            "armorTypes",
+            "equipTypes",
+            "terms/basic",
+            "terms/commands",
+            "terms/params",
+        ] {
+            if let Some(items) = data.pointer(&format!("/{field}")).and_then(Value::as_array) {
+                for i in 0..items.len() {
+                    reader.add(format!("/{field}/{i}"), "ui", "", field);
+                }
+            }
+        }
+        if let Some(messages) = data["terms"]["messages"].as_object() {
+            for key in messages.keys() {
+                let escaped = key.replace('~', "~0").replace('/', "~1");
+                reader.add(
+                    format!("/terms/messages/{escaped}"),
+                    "ui",
+                    "",
+                    "terms/messages",
+                );
+            }
+        }
+    } else {
+        for (i, item) in array(data).iter().enumerate() {
+            for field in fields(name) {
+                reader.add(format!("/{i}/{field}"), "db", "", &format!("{name}/{i}"));
+            }
+            if name == "CommonEvents.json" {
+                reader.commands(format!("/{i}/list"), &item["list"])?;
+            } else if name == "Troops.json" {
+                for (j, page) in array(&item["pages"]).iter().enumerate() {
+                    reader.commands(format!("/{i}/pages/{j}/list"), &page["list"])?;
+                }
+            }
+        }
+    }
+    Ok(())
+}

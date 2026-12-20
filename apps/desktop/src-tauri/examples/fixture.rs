@@ -10,11 +10,14 @@ use std::{
 fn main() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let db = temp.path().join("fixture.db");
-    let game = temp.path().join("Game");
+    let game = temp.path().join("Trò chơi mẫu");
     for folder in ["www/js", "www/data"] {
         fs::create_dir_all(game.join(folder))?;
     }
-    fs::write(game.join("www/data/System.json"), "{}")?;
+    fs::write(
+        game.join("www/data/System.json"),
+        r#"{"gameTitle":"Adventure"}"#,
+    )?;
     fs::write(game.join("www/js/rpg_core.js"), "")?;
     let raw = serde_json::to_vec(
         &json!({"engine":"rpgmaker_mv","root":"Game","source_lang":"ja","target_lang":"vi",
@@ -53,6 +56,12 @@ fn main() -> Result<()> {
                 json!({"name":"Game","token":"fixture","report":localize_store::inspect(&raw)?})
             }
             "import_project" => json!(app.import(&raw, "Game", args["copy"].as_bool().unwrap())?),
+            "extract_game" => json!(app.extract_game(
+                &scan(&game)?[args["index"].as_u64().unwrap() as usize],
+                args["source"].as_str().unwrap(),
+                args["target"].as_str().unwrap(),
+            )?),
+            "build_trial" => json!(app.build_trial(id(), &game.join("www"), temp.path())?),
             "scan_folder" => json!(scan(&game)?),
             "open_project" => json!(app.open_project(id())?),
             "set_flags" => {

@@ -52,6 +52,7 @@ export type Entry = {
   needs_review: boolean;
 };
 export type View = {
+  trial_available: boolean;
   dictionary: Dictionary;
   notices: Record<string, Issue>;
   entries: Entry[];
@@ -84,7 +85,8 @@ const engines: Record<string, string> = {
 const abilities: Record<string, string> = {
   detect: "Nhận diện",
   extract: "Trích xuất",
-  write: "Ghi",
+  trial: "Dựng bản thử",
+  write: "Ghi vào game gốc",
   font: "Font",
   patch: "Tạo bản vá",
   remove: "Gỡ",
@@ -109,6 +111,9 @@ function Meters({ count }: { count: Counts }) {
 }
 export default function App() {
   const [theme, setTheme] = useState(localStorage.getItem("theme") || "dark");
+  const [source, setSource] = useState("ja");
+  const [target, setTarget] = useState("vi");
+  const [trial, setTrial] = useState("");
   const [items, setItems] = useState<Project[]>([]);
   const [archived, setArchive] = useState(false);
   const [query, setQuery] = useState("");
@@ -169,6 +174,7 @@ export default function App() {
     });
   }
   function open(p: Project) {
+    setTrial("");
     void run(async () => {
       const v = await invoke<View>("open_project", { id: p.id });
       const e =
@@ -258,7 +264,29 @@ export default function App() {
             </button>
             <b>{p.name}</b>
             <small>{engines[p.engine] || p.engine}</small>
+            {v.trial_available && (
+              <button
+                className="primary"
+                disabled={blocked || busy}
+                onClick={() =>
+                  run(async () => {
+                    setTrial("");
+                    const path = await invoke<string | null>("build_trial", {
+                      id: p.id,
+                    });
+                    if (path) setTrial(path);
+                  })
+                }
+              >
+                Dựng bản thử
+              </button>
+            )}
           </div>
+          {trial && (
+            <p role="status">
+              Đã dựng và đọc lại bản thử tại <code>{trial}</code>
+            </p>
+          )}
           <div className="reader">
             <aside>
               <h3>Tệp dự án</h3>
@@ -542,7 +570,7 @@ export default function App() {
                   ? "Thử đổi từ khóa tìm kiếm."
                   : archived
                     ? "Dự án lưu trữ sẽ xuất hiện ở đây."
-                    : "Nhập tệp JSON từ bản Python để xem nguyên văn và bản dịch."}
+                    : "Quét game MV/MZ hoặc nhập tệp JSON từ bản Python."}
               </p>
             </div>
           )}
@@ -570,21 +598,72 @@ export default function App() {
             {alert}
             {Array.isArray(dialog) ? (
               dialog.length ? (
-                dialog.map((d) => (
-                  <article key={d.root + d.engine}>
-                    <b>{engines[d.engine]}</b>
-                    <p>{d.root}</p>
-                    <small>{d.evidence.join(" · ")}</small>
-                    <div className="chips">
-                      {Object.entries(d.capabilities).map(([key, yes]) => (
-                        <span key={key}>
-                          {yes && <Check />}
-                          {abilities[key]} · {yes ? "Có" : "Chưa hỗ trợ"}
-                        </span>
-                      ))}
-                    </div>
-                  </article>
-                ))
+                <>
+                  <p>
+                    Chọn mã ngôn ngữ nguồn và đích. Mỗi lần trích xuất sẽ tạo
+                    một dự án mới.
+                  </p>
+                  <div className="line">
+                    <label>
+                      Nguồn
+                      <input
+                        maxLength={24}
+                        value={source}
+                        onChange={(e) => setSource(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      Đích
+                      <input
+                        maxLength={24}
+                        value={target}
+                        onChange={(e) => setTarget(e.target.value)}
+                      />
+                    </label>
+                  </div>
+                  {dialog.map((d, index) => (
+                    <article key={d.root + d.engine}>
+                      <b>{engines[d.engine]}</b>
+                      <p>{d.root}</p>
+                      <small>{d.evidence.join(" · ")}</small>
+                      <div className="chips">
+                        {Object.entries(d.capabilities).map(([key, yes]) => (
+                          <span key={key}>
+                            {yes && <Check />}
+                            {abilities[key]} · {yes ? "Có" : "Chưa hỗ trợ"}
+                          </span>
+                        ))}
+                      </div>
+                      {d.capabilities.extract && (
+                        <button
+                          className="primary"
+                          disabled={
+                            busy ||
+                            !source.trim() ||
+                            !target.trim() ||
+                            source.trim().toLowerCase() ===
+                              target.trim().toLowerCase()
+                          }
+                          onClick={() =>
+                            run(async () => {
+                              await invoke("extract_game", {
+                                index,
+                                source,
+                                target,
+                              });
+                              setDialog(null);
+                              setQuery("");
+                              setArchive(false);
+                              await refresh();
+                            })
+                          }
+                        >
+                          Trích xuất
+                        </button>
+                      )}
+                    </article>
+                  ))}
+                </>
               ) : (
                 <p>Không thấy đủ dấu hiệu RPG Maker MV hoặc MZ.</p>
               )

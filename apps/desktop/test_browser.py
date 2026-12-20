@@ -133,10 +133,26 @@ def main():
         page.get_by_role("button", name="Thư viện").click()
         text("Mở tiếp").wait_for()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        text("Quét game").click()
+        page.get_by_label("Nguồn").fill("en")
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        text("Trích xuất").click()
+        text("Trò chơi mẫu").click()
+        page.locator(".row.selected").filter(has_text="Adventure").wait_for()
+        editor.fill("Chuyến phiêu lưu")
+        page.locator(".row.selected").filter(has_text="Chuyến phiêu lưu").wait_for()
+        text("Dựng bản thử").click()
+        result = Path(page.locator('[role="status"] code').inner_text())
+        assert result.name.startswith("kenrori-localize-")
+        data = json.loads((result / "data/System.json").read_text(encoding="utf8"))
+        assert data["gameTitle"] == "Chuyến phiêu lưu"
+        page.get_by_role("button", name="Thư viện").click()
+        text("Trò chơi mẫu").click()
+        page.locator(".row.selected").filter(has_text="Chuyến phiêu lưu").wait_for()
         assert not errors, errors
         browser.close()
         process.stdin.close()
-        print("Chromium + SQLite OK")
+        print("Chromium + SQLite + RPG trial OK")
 
 
 if __name__ == "__main__":

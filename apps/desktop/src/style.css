@@ -517,3 +517,14 @@ aside small {
 .tray p {
   white-space: pre-wrap;
 }
+
+.modal input {
+  min-width: 0;
+}
+.modal article .primary {
+  margin-top: 16px;
+}
+.workspace > [role="status"] {
+  margin: 0 0 16px;
+  overflow-wrap: anywhere;
+}

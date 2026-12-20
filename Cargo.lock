@@ -1837,6 +1837,7 @@ dependencies = [
 name = "kenrori-localize"
 version = "0.1.0"
 dependencies = [
+ "localize-adapters",
  "localize-core",
  "localize-store",
  "rfd",
@@ -1950,6 +1951,18 @@ name = "litemap"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "47d9d19d1d6efa0109d2f65ff4c85cddd50bd572e5a00127ab10987290bcefae"
+
+[[package]]
+name = "localize-adapters"
+version = "0.1.0"
+dependencies = [
+ "localize-core",
+ "localize-store",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "uuid",
+]
 
 [[package]]
 name = "localize-core"

@@ -47,6 +47,7 @@ fn detect_web_root_and_evidence() {
         let hit = hits.iter().find(|h| h.engine == engine).unwrap();
         assert!(hit.root.ends_with(folder));
         assert!(hit.evidence.iter().any(|s| s.contains(core)));
+        assert!(hit.capabilities.extract && hit.capabilities.trial);
         assert!(hit.capabilities.detect && !hit.capabilities.write && !hit.capabilities.patch);
         assert_eq!(fs::read(root.join("data/System.json")).unwrap(), b"{}");
     }
