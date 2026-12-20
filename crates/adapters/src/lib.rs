@@ -72,10 +72,7 @@ fn paths(root: &Path) -> Result<Vec<PathBuf>> {
 
 fn fingerprint(root: &Path, files: &[PathBuf]) -> Result<Value> {
     let mut hashes = BTreeMap::new();
-    for rel in files
-        .iter()
-        .filter(|r| r.starts_with("data") || r.starts_with("js") || r.components().count() == 1)
-    {
+    for rel in files {
         let mut h = Sha256::new();
         io::copy(&mut fs::File::open(root.join(rel))?, &mut h)?;
         hashes.insert(
@@ -84,6 +81,25 @@ fn fingerprint(root: &Path, files: &[PathBuf]) -> Result<Value> {
         );
     }
     Ok(json!(hashes))
+}
+
+pub fn clean_extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {
+    let project = extract(root, engine, src, tgt)?;
+    if [
+        ".kenrori-localize-trial.json",
+        ".kenrori-localize",
+        "data_vi",
+    ]
+    .iter()
+    .any(|name| root.join(name).symlink_metadata().is_ok())
+        || root.join("js/plugins.js").is_file()
+            && fs::read_to_string(root.join("js/plugins.js"))?
+                .to_lowercase()
+                .contains("kenrorigt")
+    {
+        return Err("Có dấu vết bản thử hoặc bản vá. Hãy chọn bản gốc sạch.".into());
+    }
+    Ok(project)
 }
 
 pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {
@@ -104,6 +120,21 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
     {
         return Err("Kiểm tra thư mục chứa data và js, engine và cặp ngôn ngữ.".into());
     }
+    let hashes = fingerprint(&root, &files)?;
+    let mut manifest = BTreeMap::new();
+    for file in &files {
+        let key = file.to_string_lossy().replace('\\', "/");
+        manifest.insert(
+            key.clone(),
+            json!({"bytes":root.join(file).metadata()?.len(),"sha256":hashes[&key]}),
+        );
+    }
+    let build = format!("{:x}", Sha256::digest(serde_json::to_vec(&manifest)?));
+    let package: Value = fs::read(root.join("package.json"))
+        .ok()
+        .and_then(|data| serde_json::from_slice(&data).ok())
+        .unwrap_or_default();
+    let mut identity = Value::Null;
     let mut entries = Vec::new();
     for rel in &files {
         let Some(name) = rel.file_name().and_then(|v| v.to_str()) else {
@@ -114,7 +145,18 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
         }
         let data = fs::read_to_string(root.join(rel))?;
         let parsed: Value = serde_json::from_str(data.trim_start_matches('\u{feff}'))?;
+        if name == "System.json" {
+            identity = json!([
+                parsed["gameTitle"],
+                parsed["advanced"]["gameId"],
+                package["name"],
+                hashes[core]
+            ]);
+        }
         script::collect(name, &parsed, &mut entries)?;
+    }
+    if hashes != fingerprint(&root, &paths(&root)?)? {
+        return Err("Nguồn thay đổi khi đọc.".into());
     }
     Ok(Project {
         project_id: Some(Uuid::new_v4()),
@@ -125,7 +167,14 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
         entries,
         extra: BTreeMap::from([
             ("adapter".into(), json!("rpg-v1")),
-            ("source_hashes".into(), fingerprint(&root, &files)?),
+            ("source_hashes".into(), hashes),
+            ("manifest".into(), json!(manifest)),
+            ("build_id".into(), json!(build)),
+            ("game_identity".into(), identity),
+            ("installation_id".into(), json!(Uuid::new_v4())),
+            ("platform".into(), json!(std::env::consts::OS)),
+            ("game_version".into(), json!(package["version"])),
+            ("patch_version".into(), Value::Null),
         ]),
     })
 }
@@ -224,5 +273,9 @@ pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
     {
         return Err("Đối chiếu sau dựng thử thất bại.".into());
     }
+    fs::write(
+        staging.path().join(".kenrori-localize-trial.json"),
+        b"{\"trial\":true}",
+    )?;
     Ok(staging.keep())
 }

@@ -50,6 +50,9 @@ impl Library {
         Ok(serde_json::to_vec_pretty(&self.0.export(id)?)?)
     }
     pub fn import_rows(&mut self, id: Uuid, bytes: &[u8]) -> Result<Value> {
+        if bytes.iter().find(|b| !b.is_ascii_whitespace()) != Some(&b'{') {
+            return Err("Tệp cũ hoặc CSV thiếu bằng chứng UUID, nguyên văn và revision. Hãy dùng JSON đã xuất từ dự án.".into());
+        }
         let bundle: Bundle = serde_json::from_slice(bytes)?;
         let rows = self.0.exchange(id, &bundle)?;
         self.changes(id, rows)

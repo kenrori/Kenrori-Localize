@@ -14,6 +14,7 @@ struct Session {
     lib: Mutex<Library>,
     scanned: Mutex<Vec<Detection>>,
     pending: Mutex<Option<Pending>>,
+    update: Mutex<Option<(Uuid, std::path::PathBuf)>>,
     smoke: bool,
 }
 type Reply<T> = Result<T, String>;
@@ -285,6 +286,7 @@ pub fn start() {
                 lib: Mutex::new(lib),
                 scanned: Mutex::new(Vec::new()),
                 pending: Mutex::new(None),
+                update: Mutex::new(None),
                 smoke,
             });
             Ok(())
@@ -299,6 +301,10 @@ pub fn start() {
             choose_font,
             extract_game,
             build_trial,
+            preview_update,
+            apply_update,
+            history,
+            restore,
             list_projects,
             open_project,
             set_flags,
@@ -307,4 +313,57 @@ pub fn start() {
         ])
         .run(tauri::generate_context!())
         .expect("Không mở được Kenrori Localize");
+}
+
+#[tauri::command]
+fn preview_update(state: State<'_, Session>, id: Uuid) -> Reply<Option<localize_store::Plan>> {
+    let Some(root) = rfd::FileDialog::new()
+        .set_title("Chọn lại bản game sạch chứa data và js")
+        .pick_folder()
+    else {
+        return Ok(None);
+    };
+    let root = local_path(&root, true).map_err(message)?;
+    let plan = state
+        .lib
+        .lock()
+        .map_err(message)?
+        .preview_update(id, &root)
+        .map_err(message)?;
+    *state.update.lock().map_err(message)? = Some((id, root));
+    Ok(Some(plan))
+}
+#[tauri::command]
+fn apply_update(state: State<'_, Session>, id: Uuid, token: String) -> Reply<()> {
+    let (_, root) = state
+        .update
+        .lock()
+        .map_err(message)?
+        .take()
+        .filter(|(k, _)| *k == id)
+        .ok_or("Hãy xem lại cập nhật.")?;
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .apply_update(id, &root, &token)
+        .map_err(message)
+}
+#[tauri::command]
+fn history(state: State<'_, Session>, id: Uuid) -> Reply<Vec<localize_store::Snapshot>> {
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .history(id)
+        .map_err(message)
+}
+#[tauri::command]
+fn restore(state: State<'_, Session>, id: Uuid, snapshot: Uuid) -> Reply<()> {
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .restore(id, snapshot)
+        .map_err(message)
 }

@@ -55,15 +55,31 @@ impl Reader<'_> {
 
     fn commands(&mut self, base: String, commands: &Value) -> Result<()> {
         let mut speaker = "";
+        let page = self
+            .data
+            .pointer(base.trim_end_matches("/list"))
+            .ok_or("Thiếu sự kiện")?;
+        let mut scene = Value::Null;
+        let mut logic = BTreeMap::new();
         let mut choices = BTreeMap::new();
         let mut branches = BTreeMap::new();
         for (i, c) in array(commands).iter().enumerate() {
             let params = &c["parameters"];
             let prefix = format!("{base}/{i}/parameters");
             let indent = c["indent"].as_u64().unwrap_or(0);
-            let context = format!("{base}/{branches:?}");
+            let context = format!(
+                "{base}/{branches:?}/{logic:?}/{}/{scene}/{}",
+                page["conditions"], c["code"]
+            );
             match c["code"].as_u64() {
+                Some(111 | 411) => {
+                    logic.insert(indent, c.clone());
+                }
+                Some(412) => {
+                    logic.remove(&indent);
+                }
                 Some(101) => {
+                    scene = params.clone();
                     speaker = params[4].as_str().unwrap_or("");
                     self.add(format!("{prefix}/4"), "name", "", &context);
                 }
@@ -101,10 +117,10 @@ impl Reader<'_> {
                             .unwrap()
                             .push(json!(format!("{prefix}/1")));
                     }
-                    branches.insert(indent, j);
+                    branches.insert(indent, (j, params[1].clone()));
                 }
                 Some(403) => {
-                    branches.insert(indent, usize::MAX);
+                    branches.insert(indent, (usize::MAX, Value::Null));
                 }
                 Some(404) => {
                     choices.remove(&indent);

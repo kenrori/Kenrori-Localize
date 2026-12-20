@@ -87,9 +87,12 @@ def check(root, edits, report_path, *fonts):
         assert trial.parent.samefile(tmp)
         translated = json.loads((trial / "data/Map002.json").read_bytes())
         assert translated == expected and translated != original
+        marker = Path(".kenrori-localize-trial.json")
+        assert (trial / marker).read_bytes() == b'{"trial":true}'
+        assert not (root / marker).exists()
         for path in trial.rglob("*"):
             rel = path.relative_to(trial)
-            if path.is_file() and rel.as_posix() != "data/Map002.json":
+            if path.is_file() and rel != marker and rel.as_posix() != "data/Map002.json":
                 assert path.read_bytes() == (root / rel).read_bytes()
         assert trusted(root) == source
         print("MZ: SQLite round-trip, edited fields, original and untouched files OK")

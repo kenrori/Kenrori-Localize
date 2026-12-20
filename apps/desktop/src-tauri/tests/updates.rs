@@ -62,7 +62,7 @@ fn m03_review_restore_and_stale_writes() {
     let other = db
         .import_bytes(&serde_json::to_vec(&b).unwrap(), "Game", false)
         .unwrap();
-    assert!(db.preview_update(id, b).is_err());
+    assert!(db.preview_update(id, b.clone()).is_err());
     let stale = db.export(id).unwrap();
     let new = game(&root, "A", true);
     let plan = db.preview_update(id, new.clone()).unwrap();
@@ -130,4 +130,44 @@ fn unsafe_base_and_stale_preview() {
     assert!(db.history(id).unwrap().is_empty());
     fs::create_dir(root.join("data_vi")).unwrap();
     assert!(localize_adapters::clean_extract(&root, "rpgmaker_mz", "en", "vi").is_err());
+}
+
+#[test]
+fn p0_legacy_same_slug_and_stale_csv() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.db");
+    let mut app = kenrori_localize::Library::open(&path).unwrap();
+    let mut ids = vec![];
+    for (folder, name, text, tr) in [
+        ("A/Game", "Game", "Heal 100 HP", "Hồi 100 HP"),
+        ("B/Game", "Game", "Exit", ""),
+        ("C/Game!", "Game!", "Exit", ""),
+        ("D/Game?", "Game?", "Exit", ""),
+    ] {
+        let root = dir.path().join(folder);
+        fs::create_dir_all(root.join("data/scenario")).unwrap();
+        fs::write(root.join("data/scenario/start.ks"), text).unwrap();
+        let raw=serde_json::to_vec(&json!({"engine":"tyrano","source_lang":"en","target_lang":"vi","root":root,"entries":[{"file":"data/scenario/start.ks","id":"start.ks:1","text":text,"translation":tr}]})).unwrap();
+        let id = app.import(&raw, name, false).unwrap();
+        assert!(app.import(&raw, name, false).is_err());
+        ids.push(id);
+    }
+    drop(app);
+    let mut app = kenrori_localize::Library::open(&path).unwrap();
+    let bytes = app.export_rows(ids[0]).unwrap();
+    assert_eq!(app.list().unwrap().len(), 4);
+    for &id in &ids[1..] {
+        assert!(app.import_rows(id, &bytes).is_err());
+        let err = app
+            .import_rows(id, "id,translation\nstart.ks:1,Hồi 100 HP".as_bytes())
+            .unwrap_err();
+        assert!(err.to_string().contains("CSV"));
+        assert!(app.open_project(id).unwrap().entries[0]
+            .translation
+            .is_empty());
+    }
+    assert_eq!(
+        app.open_project(ids[0]).unwrap().entries[0].translation,
+        "Hồi 100 HP"
+    );
 }

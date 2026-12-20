@@ -38,7 +38,7 @@ impl Library {
             return Err("Thư mục đã thay đổi, hãy quét lại.".into());
         }
         let project =
-            localize_adapters::extract(&hit.root, &hit.engine, source.trim(), target.trim())?;
+            localize_adapters::clean_extract(&hit.root, &hit.engine, source.trim(), target.trim())?;
         if project.entries.is_empty() {
             return Err("Không có câu nào trong các tệp được hỗ trợ.".into());
         }
@@ -203,4 +203,27 @@ pub fn scan(selected: &Path) -> Result<Vec<Detection>> {
     }
     hits.sort_by(|a, b| a.root.cmp(&b.root));
     Ok(hits)
+}
+
+impl Library {
+    fn candidate(&self, id: Uuid, root: &Path) -> Result<localize_core::Project> {
+        let p = self.0.project(id)?;
+        if root.canonicalize()? != root || root.to_string_lossy() != p.root {
+            return Err("Hãy chọn lại đúng bản cài ban đầu.".into());
+        }
+        localize_adapters::clean_extract(root, &p.engine, &p.source_lang, &p.target_lang)
+    }
+    pub fn preview_update(&self, id: Uuid, root: &Path) -> Result<localize_store::Plan> {
+        self.0.preview_update(id, self.candidate(id, root)?)
+    }
+    pub fn apply_update(&mut self, id: Uuid, root: &Path, token: &str) -> Result<()> {
+        let candidate = self.candidate(id, root)?;
+        self.0.apply_update(id, candidate, token)
+    }
+    pub fn history(&self, id: Uuid) -> Result<Vec<localize_store::Snapshot>> {
+        self.0.history(id)
+    }
+    pub fn restore(&mut self, id: Uuid, snapshot: Uuid) -> Result<()> {
+        self.0.restore(id, snapshot)
+    }
 }

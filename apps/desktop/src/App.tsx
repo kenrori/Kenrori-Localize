@@ -1,3 +1,4 @@
+import { Updates } from "./Updates";
 import { FontPreview } from "./FontPreview";
 import { Editor, type Dictionary, type Issue } from "./Editor";
 import { useState, useEffect } from "react";
@@ -273,6 +274,13 @@ export default function App() {
               <FontPreview
                 initial={selection?.translation || selection?.text || ""}
                 close={() => showFonts(false)}
+              />
+            )}
+            {v.trial_available && (
+              <Updates
+                id={p.id}
+                disabled={blocked || busy}
+                reload={() => open(p)}
               />
             )}
             {v.trial_available && (

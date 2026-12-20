@@ -83,6 +83,29 @@ fn main() -> Result<()> {
                 args["source"].as_str().unwrap(),
                 args["target"].as_str().unwrap(),
             )?),
+            "history" => json!(app.history(id())?),
+            "restore" => {
+                app.restore(id(), args["snapshot"].as_str().unwrap().parse()?)?;
+                Value::Null
+            }
+            "preview_update" | "apply_update" => {
+                let is_mz = app
+                    .list()?
+                    .iter()
+                    .any(|p| p.id == id() && p.engine == "rpgmaker_mz");
+                let root = if is_mz { mz.clone() } else { game.join("www") }.canonicalize()?;
+                if cmd == "preview_update" {
+                    let title = if is_mz { "Journey" } else { "Adventure" };
+                    fs::write(
+                        root.join("data/System.json"),
+                        json!({"gameTitle":title,"terms":{"basic":["Level"]}}).to_string(),
+                    )?;
+                    json!(app.preview_update(id(), &root)?)
+                } else {
+                    app.apply_update(id(), &root, args["token"].as_str().unwrap())?;
+                    Value::Null
+                }
+            }
             "build_trial" => {
                 let is_mz = app
                     .list()?

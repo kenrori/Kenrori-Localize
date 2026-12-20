@@ -607,3 +607,14 @@ aside small {
     font-size: 19px;
   }
 }
+.updates {
+  overflow-wrap: anywhere;
+  min-width: 0;
+  max-width: calc(100vw - 32px);
+}
+.updates .line {
+  flex-wrap: wrap;
+}
+.updates article {
+  display: block;
+}
