@@ -2,9 +2,27 @@
 
 Bản thử của thư viện dự án chạy cục bộ với WebView2. Mở ứng dụng, chọn **Nhập JSON**, chọn một tệp dự án Python từ thư mục projects. Kiểm tra số câu, trường chưa biết và cảnh báo mất thư mục game. Chọn **Nhập dự án** hoặc **Nhập bản sao** nếu cần một UUID độc lập. Chỉ chọn dữ liệu dự án tin cậy, không chọn settings.json. Tệp JSON gốc được giữ nguyên. Giới hạn tệp nhập hiện là 256 MiB.
 
-Tìm theo tên, engine hoặc đường dẫn. Khi hai tên giống nhau, đối chiếu đường dẫn và tám ký tự đầu của UUID. Ghim để ưu tiên hay lưu trữ để ẩn dự án khỏi danh sách chính. Chọn tệp, chọn câu rồi quay lại thư viện. **Mở tiếp** khôi phục lần chọn cuối. Tím là tỷ lệ dịch, xanh là tỷ lệ duyệt. QA hiển thị câu cần xem lại, lỗi mã điều khiển và cảnh báo độ dài. Biểu tượng mặt trời đổi sang giao diện sáng.
+Tìm theo tên, engine, ngôn ngữ, UUID hoặc đường dẫn. Khi hai tên giống nhau, đối chiếu đường dẫn và tám ký tự đầu của UUID. Ghim để ưu tiên hay lưu trữ để ẩn dự án khỏi danh sách chính. Chọn tệp, chọn câu rồi quay lại thư viện. **Mở tiếp** khôi phục lần chọn cuối. Tím là tỷ lệ dịch, xanh là tỷ lệ duyệt. QA hiển thị câu cần xem lại, lỗi mã điều khiển và cảnh báo độ dài. Biểu tượng mặt trời đổi sang giao diện sáng.
+
+![Thư viện với dữ liệu minh họa](library.png)
+
+## Quét và chọn ngôn ngữ
 
 **Quét game** mở hộp thoại chọn thư mục. Quét tối đa bốn cấp, 50.000 mục, nhận diện MV/MZ dựa trên System.json và tệp lõi tương ứng, cùng các mẫu văn bản ở bảng dưới. Không chạy JavaScript trong game. Với MV/MZ, đường dẫn kết quả trỏ tới thư mục chứa data/ và js/, có thể là www/ bên trong thư mục game. Các khả năng ghi và gỡ ở đây chỉ phản ánh phần Rust.
+
+Chọn một game trong danh sách để phân tích văn bản gốc trên máy. Có thể chuyển qua lại giữa các game mà vẫn giữ lựa chọn của từng game trong lần quét đó. Kiểm tra các câu mẫu, ngôn ngữ nguồn và đích trước khi bấm **Trích xuất**. Mỗi lần trích xuất tạo một dự án mới.
+
+![Kết quả quét trên dữ liệu minh họa](scan.png)
+
+- **Tiếng Trung (Giản thể)** dùng `zh-CN`, **Tiếng Trung (Phồn thể)** dùng `zh-TW`. Khi nhận ra tiếng Trung nhưng chưa rõ hệ chữ, ứng dụng có thể gợi ý `zh`. Bạn có thể thay đổi gợi ý hoặc nhập mã khác, ví dụ `pt-BR`.
+- Các con số là số chuỗi có dấu hiệu ngôn ngữ, có thể bao gồm nhãn giao diện. Chữ Hán dùng chung chưa đủ để kết luận tiếng Nhật. Khi bằng chứng yếu hoặc có nhiều ngôn ngữ, hãy tự chọn nguồn. Gợi ý tự động hiện xét tiếng Trung, Nhật, Hàn và Anh. Hãy kiểm tra cả những tệp bị bỏ qua.
+- Unity dùng cùng bộ đọc asset, gói hỗ trợ và văn bản StreamingAssets như khi trích xuất. Từ điển của plugin không tham gia suy đoán. Đọc văn bản UTF-8 và UTF-16 có BOM. Nội dung chỉ xuất hiện lúc chơi, hình ảnh, dữ liệu được bảo vệ hoặc định dạng chưa hỗ trợ có thể không có trong mẫu.
+
+### Sửa dự án cũ
+
+1. Đợi lưu xong, đóng game và sao lưu. Nếu đã cài bản dịch, dừng thu câu và gỡ bản dịch trước khi đổi nguồn.
+2. Bấm cặp ngôn ngữ trên thẻ dự án hoặc mã cạnh **Nguyên văn**. Chọn ngôn ngữ đúng trong **Sửa ngôn ngữ nguồn** rồi bấm **Lưu thay đổi**.
+3. Bản dịch, vị trí đang làm và trạng thái duyệt vẫn còn. Việc đổi nhãn không quét lại hoặc lọc lại câu. Muốn tìm thêm câu, hãy quét thành dự án mới và giữ dự án cũ để đối chiếu. Xuất lại gói dịch và bản vá vì gói cũ vẫn mang mã nguồn trước đó.
 
 ## Màn hình biên tập
 
