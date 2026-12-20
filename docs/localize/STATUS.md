@@ -12,8 +12,8 @@ Chủ repo đã đổi tên tại chỗ thành [kenrori/Kenrori-Localize](https:
 |R4|PASSED|c3ee913|
 |R5|PASSED|252f4a0|
 |R6|PASSED|cc073a5|
-|R7|IN_PROGRESS|—|
-|R8|TODO|—|
+|R7|PASSED|c8a0114|
+|R8|IN_PROGRESS|—|
 
 Mốc TODO chưa chạy, chưa có dữ liệu hay thay đổi cần hoàn tác. Debian 13 x64, Python 3.12.14 trong venv, KENRORIGT_HOME tạm trước import, chỉ dùng mẫu tổng hợp. Cài bằng `python -m pip install -e '.[claude]' pytest mss`. Mốc cơ sở `python -m pytest -q` đạt 71, trượt 0, bỏ qua 0.
 
@@ -153,3 +153,13 @@ Khôi phục từng dự án từ lịch sử. Nếu hạ cả ứng dụng về
 Lượt Windows đầu ở 34d82d8 báo InvalidFilename 123. cc073a5 thay ký tự ? bị cấm trong thư mục thử bằng #. Hai tên Game! và Game# vẫn cùng cho slug Game. Giữ các điều kiện kiểm thử. Chạy lại toàn bộ hồi quy Linux đạt cùng số lượng.
 
 [Desktop Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50604203446) đạt 22/0/0 Rust, WebView2, Chromium và MV. [Python Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50604203412) đạt kiểm thử và đóng gói EXE. R6 PASSED.
+
+## R7 • Kenrori Localize Patcher
+
+190bae0 thêm test tích hợp. c8a0114 thêm Patcher độc lập và thử nghiệm ZIP bằng Windows CI trong workflow desktop không phát hành. Dùng zip 6.0.0 theo MIT chỉ ghi gói không nén, fs2 0.4.3 theo MIT hoặc Apache-2.0 để kiểm tra dung lượng, tauri-winres 0.3.7 theo MIT cho metadata. Hướng dẫn cài đặt và [hoàn tác](../../apps/desktop/README.md#đóng-gói-cho-windows-x64). Gỡ bằng EXE đúng lần cài trước khi trở về mã dae01b1. Không dùng snapshot dự án thay cho backup tệp.
+
+Trên Debian 13 x64, `cargo test -p localize-patcher --locked` đạt 4/0/0 gồm M06 và trường hợp liên quan P0-04. Bản sao MV/MZ độc lập giữ BOM, CRLF, .bak ngoại lai, plugin, mod, save. P1 → P2 → sửa tệp trở về gốc → gỡ hai lần. Thay file mod, engine, sửa tệp, hỏng hoặc mất backup đều chặn ghi. Mô phỏng thiếu dung lượng và ngắt sau tệp thứ nhất khi cài, nâng cấp, gỡ. Đối chiếu giao dịch và SHA-256. Đây là lỗi chèn có kiểm soát, chưa đo cắt nguồn phần cứng hay bảo đảm khi ổ đĩa hỏng. Gói không ký số. R7 giới hạn ở MV/MZ, TyranoScript và Unity giữ kiểm thử Python P0-03/05.
+
+Hồi quy R6 gồm fmt, clippy, cargo test và build, npm ci, typecheck, test, build, cả hai luồng Chromium và pytest đạt 28/0/0 Rust, 6/0/0 UI và 98/0/0 Python. Mẫu MV đạt 4/4 và MZ đạt 4/4 cùng 6/6. Không chuyển dữ liệu thật lên CI.
+
+[Windows x64](https://github.com/kenrori/Kenrori-Localize/actions/runs/50604892359) đạt 26/0/0 Rust, desktop, Chromium, MV, kiểm tra tên Patcher và chạy tools/check_patcher.py. Đã tạo ZIP từ SQLite, giải nén và chạy đúng EXE trong gói, cài, sửa, gỡ hai lần thành công. [Patcher và ZIP giả lập](https://github.com/kenrori/Kenrori-Localize/actions/runs/50604892359/artifacts/17357229231) có SHA-256 của artifact ce7227f03d3339b17d31262761f3e6bde9e3f4661589919a5e70257c06b763ea. [Windows Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50604892316) đạt cả hai tác vụ. R7 PASSED.

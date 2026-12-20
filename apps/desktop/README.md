@@ -110,3 +110,22 @@ Trong một dự án đang mở, chọn câu rồi bấm **So sánh font**. Ch�
 3. Kiểm tra từng nhóm. Chỉ **Giữ nguyên** nhận bản dịch tự động. **Đổi** và **Chưa rõ** cần đọc lại, kể cả khi chỉ khác con số hoặc người nói. Đối chiếu bản dịch tham khảo trong bảng trước khi xác nhận. **Loại bỏ** nằm ngoài tổng mới và còn trong lịch sử.
 4. Chọn **Xác nhận cập nhật**. Nguồn và trạng thái biên tập được kiểm tra lần nữa. Sau đó dịch, kiểm tra QA và duyệt các câu còn thiếu. Cần xuất gói dịch ngoài mới vì revision đã đổi.
 5. Để trở lại, chọn **Cập nhật game → Chọn bản này → Khôi phục dự án**. Lịch sử ghi giờ UTC. Dữ liệu câu và bản dịch trở lại trạng thái đã lưu. Từ điển dùng chung trong dự án. Lịch sử hoàn tác từng lần gõ bắt đầu lại khi chuyển phiên bản. Snapshot không chứa bộ cài game, bạn vẫn cần game sạch đúng build để dựng thử.
+
+## Đóng gói cho Windows x64
+
+Kenrori Localize Patcher là công cụ dòng lệnh độc lập kèm menu tiếng Việt. Bản thử chỉ hỗ trợ các trường JSON chuẩn đã trích từ MV/MZ. Giữ bản sạch và thử trước trên một bản sao. Không đóng gói game, bản dựng thử, save, plugin, font, khóa API hoặc bản dịch bạn không có quyền phân phối.
+
+**Người dịch** duyệt các câu, kiểm tra QA, dựng bản thử, rồi chọn **Xuất dịch** trong trình biên tập để xem UUID đầy đủ tại trường `project_id` của gói JSON. Đóng ứng dụng. Dùng PowerShell 7 ở nơi đã giải nén Patcher. Thay UUID, phiên bản, ghi chú và tên ZIP của mình. Chỉ dùng `--rights` khi có quyền phân phối tất cả câu đã dịch, kể cả bản nháp đã qua QA. Đánh dấu bỏ qua hoặc xóa phần chưa được phép trước khi tạo gói.
+
+```powershell
+$db = Join-Path $env:LOCALAPPDATA "com.kenrori.localize\library.sqlite"
+.\kenrori-localize-patcher.exe pack $db "UUID-của-dự-án" P1 "Bản thử đầu tiên" ".\kenrori-localize-P1.zip" --rights
+```
+
+Gói chứa EXE, patch.json có engine, nền tảng, UUID, mã build SHA-256, ID và câu dịch, hướng dẫn theo engine và CHANGELOG.txt. Gói không ký số. Kiểm tra nguồn và mã băm qua kênh đáng tin cậy trước khi chạy. Phiên bản P1/P2 do người dịch đặt, độc lập với phiên bản game. Dữ liệu thử trong CI chỉ dùng cho game giả lập tự viết.
+
+**Người chơi** đóng game, sao lưu, giải nén gói tin cậy ở thư mục khác. Chạy EXE, gõ 1 rồi nhập đường dẫn tới thư mục có data và js. Với MV, thường là www. Với MZ, thường là thư mục game. Để cập nhật cùng build, dùng mục 1 của gói tiếp theo. Không chạy đồng thời game hay công cụ cập nhật trong lúc cài.
+
+- Chọn 2 khi lần trước bị ngắt. Patcher đối chiếu hash và quay lại trạng thái trước thao tác bị ngắt. Nếu giao dịch trước đã xong, mục này chỉ sửa tệp đã trở lại đúng gốc có chứng cứ.
+- Chọn 3 để gỡ trước khi nâng phiên bản game. Sau khi khôi phục, thư mục riêng .kenrori-localize được đổi thành .kenrori-localize-archive-<UUID> trong game để giữ bằng chứng và backup cục bộ. Không gửi thư mục này cho người khác.
+- Nếu báo xung đột, không chép đè tệp game hoặc dùng .bak lạ. Giữ nhật ký, kiểm tra bản cài bằng nguồn chính thức và dùng bản sạch riêng đúng build. Mod thay đổi trong phạm vi kiểm tra cũng có thể làm mã build khác đi. Không xóa BepInEx hoặc thư mục mod dùng chung.

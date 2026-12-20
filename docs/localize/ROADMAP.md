@@ -31,3 +31,4 @@ Thêm một dòng sau mỗi nhiệm vụ với mốc, PR, commit được kiểm
 - R4 PASSED · PR #1 · c3ee913 · MZ 1.8.1 trên mẫu SRPG Gear được phép dịch, 6/6 lượt với dữ liệu thực, thêm 4/4 MZ và 4/4 MV trên mẫu tự viết. Cả 3 tác vụ CI đạt. Tiếp theo R5.
 - R5 PASSED · PR #1 · 252f4a0 · 21/21 Rust, 6/6 UI, 98/98 Python. Cả hai phép đo A/B khớp với MZ 1.8.1 và cả ba tác vụ CI đạt. Tiếp theo R6.
 - R6 PASSED · PR #1 · cc073a5 · M03 và P0-01/02, 24 Rust Linux, 22 Rust Windows, 98 Python, 6 UI, Chromium và hai EXE. Tiếp theo R7.
+- R7 PASSED · PR #1 · c8a0114 · 28 Rust Linux, 26 Rust Windows, 98 Python, 6 UI. ZIP và Patcher Windows M06 đạt trên bản sao. Tiếp theo R8.
