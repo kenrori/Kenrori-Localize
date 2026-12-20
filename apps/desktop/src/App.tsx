@@ -626,7 +626,7 @@ export default function App() {
                       <b>{engines[d.engine]}</b>
                       {d.engine === "rpgmaker_mz" && (
                         <p className="warning">
-                          Bản thử MZ chưa được xác minh trong engine.
+                          Đã thử hội thoại trên MZ 1.8.1. Hãy kiểm tra plugin riêng.
                         </p>
                       )}
                       <p>{d.root}</p>

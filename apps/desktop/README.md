@@ -49,7 +49,7 @@ Dùng ô tìm và bộ lọc trong tệp, rồi chọn **Thay thế**. Đối ch
 
 ## Dựng bản thử RPG Maker MV và MZ
 
-Chỉ dùng trên bản sao mà bạn được phép chỉnh sửa. MV đã được kiểm tra bằng trình thông dịch sự kiện CoreScript với dữ liệu tự viết. MZ đã được thử trên JSON tự viết, còn thiếu xác minh trong engine. Luồng này tạo thư mục nội dung web riêng để kiểm tra cục bộ. Chưa có bộ cài hoặc EXE chạy game trong bản thử.
+Chỉ dùng trên bản sao mà bạn được phép chỉnh sửa. MV đã được kiểm tra bằng trình thông dịch sự kiện CoreScript với dữ liệu tự viết. MZ 1.8.1 đã được kiểm tra bằng trình thông dịch của mẫu SRPG Gear MZ với bản dịch thử riêng. Hãy kiểm tra plugin, hình ảnh và bố cục trong dự án của bạn. Luồng này tạo thư mục nội dung web riêng để kiểm tra cục bộ. Chưa có bộ cài hoặc EXE chạy game trong bản thử.
 
 1. Chọn **Quét game** và đối chiếu tên engine, đường dẫn cùng hai tệp nhận diện. Đặt mã ngôn ngữ nguồn, chẳng hạn `en` hoặc `ja`, và đích `vi`. Chọn **Trích xuất** ở đúng thư mục. Mỗi lần tạo một dự án độc lập.
 2. Mở dự án, chọn tệp và câu, sửa bản dịch, chờ lưu. Kiểm tra mã màu, biến, số, thẻ và xuống dòng. Câu chưa dịch hoặc được bỏ qua giữ nguyên văn. Bản dịch có lỗi chặn hoặc cần xem lại sẽ dừng quá trình dựng.

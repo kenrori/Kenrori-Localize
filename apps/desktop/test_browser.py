@@ -142,7 +142,7 @@ def main():
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             hit = page.locator('[role="dialog"] article').filter(has_text=f"RPG Maker {engine}")
             if engine == "MZ":
-                assert "chưa được xác minh" in hit.inner_text()
+                assert "Đã thử hội thoại trên MZ 1.8.1" in hit.inner_text()
             hit.get_by_role("button", name="Trích xuất").click()
             page.get_by_role("dialog").wait_for(state="hidden")
             card = page.locator("article").filter(has_text=name)
