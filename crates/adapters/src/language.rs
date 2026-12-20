@@ -149,8 +149,10 @@ impl Probe {
         choices.sort_by_key(|(_, e)| std::cmp::Reverse(e.lines));
         let (first, main) = choices[0];
         let mixed = choices[1].1.lines > 0 && choices[1].1.lines * 3 >= main.lines;
-        let informative = main.lines >= 2
-            || (first == "ja"
+        let informative = (main.lines >= 2
+            && (main.lines >= 10 || main.lines * 50 >= self.checked))
+            || (self.checked <= 4
+                && first == "ja"
                 && self
                     .ja
                     .examples

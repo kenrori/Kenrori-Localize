@@ -109,7 +109,7 @@ fn engine_labels_are_not_a_script_and_captures_are_not_source_evidence() -> Resu
     fs::write(
         &file,
         format!(
-            "{}\nStart\nOptions",
+            "{}\nStart\nOptions\nゲームテスト",
             (0..100)
                 .map(|i| format!("Prefab{i}"))
                 .collect::<Vec<_>>()
@@ -118,7 +118,7 @@ fn engine_labels_are_not_a_script_and_captures_are_not_source_evidence() -> Resu
     )?;
     let result = hit.inspect_language()?;
     assert_eq!(result["code"], serde_json::Value::Null);
-    assert_eq!(result["counts"]["ja"], 0);
+    assert_eq!(result["counts"]["ja"], 1);
     fs::write(&file, "Where are you?\nWelcome to the port!")?;
     assert_eq!(hit.inspect_language()?["code"], "en");
     Ok(())
