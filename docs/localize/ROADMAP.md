@@ -34,3 +34,4 @@ Thêm một dòng sau mỗi nhiệm vụ với mốc, PR, commit được kiểm
 - R7 PASSED · PR #1 · c8a0114 · 28 Rust Linux, 26 Rust Windows, 98 Python, 6 UI. ZIP và Patcher Windows M06 đạt trên bản sao. Tiếp theo R8.
 - R8 PASSED · PR #1 · 0e7632c · Ren’Py, TyranoScript, Unity, AI tắt mặc định, PC → Android 11 WebView → PC. 33 Rust Linux, 31 Rust Windows, 6 UI, 98 Python và 4/4 tác vụ CI đạt. Xem [giới hạn và bản thử](STATUS.md) trước khi đánh giá phát hành.
 - Sau R8 · Ren’Py PASSED · PR #1 · 60a572a · 36 Rust, 6 UI, 98 Python và 4/4 CI. The Question chạy qua menu và lời thoại. Tiếp theo TyranoScript.
+- Sau R8 · TyranoScript PASSED · PR #1 · 6e2bba4 · 40 Rust, 6 UI, 98 Python, 4/4 CI, mẫu STRIKEWORKS đạt cả ba nhánh trước, sau dịch và sau gỡ. Tiếp theo Unity.

@@ -228,3 +228,5 @@ Các đường dẫn có thời hạn theo chính sách Actions. Đây là mã b
 ## Tiếp tục sau R8
 
 Ren’Py PASSED ở 60a572a. [Hồ sơ chuyển các engine sang Rust](NATIVE.md) ghi mẫu, phạm vi, kiểm thử và cách hoàn tác.
+
+TyranoScript PASSED ở 6e2bba4. [Bằng chứng trên mẫu STRIKEWORKS](NATIVE.md#tyranoscript).
