@@ -240,7 +240,7 @@ def main():
             editor.fill(tr)
             page.locator(".row.selected").filter(has_text=tr).wait_for()
             assert text("Dựng bản thử").count() == 0
-            if engine in ("Ren’Py",):
+            if engine in ("Ren’Py","TyranoScript"):
                 text("Quản lý bản dịch").click()
                 for label in ["Cài hoặc cập nhật", "Sửa chữa", "Gỡ bản dịch"]:
                     text(label).click()

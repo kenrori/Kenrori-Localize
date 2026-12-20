@@ -1,5 +1,19 @@
 //! Conservative text-only readers. Never run scripts, execute plugins or open archives.
 use super::*;
+pub const TYRANO_ROOTS: [&str; 3] = ["", "www/", "resources/app/"];
+fn scenario_dirs(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut dirs = vec![];
+    for prefix in TYRANO_ROOTS {
+        let scenario = root.join(prefix).join("data/scenario");
+        if scenario.is_dir() {
+            if scenario.is_symlink() || scenario.canonicalize()? != scenario {
+                return Err("Liên kết thư mục không được hỗ trợ.".into());
+            }
+            dirs.push(scenario);
+        }
+    }
+    Ok(dirs)
+}
 pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
     let mut hits = Vec::new();
     let game = root.join("game");
@@ -27,9 +41,12 @@ pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
             hits.push(("renpy", "game/*.rpa hoặc *.rpyc".into(), false));
         }
     }
-    let scenario = root.join("data/scenario");
-    if scenario.is_dir() && !scenario.is_symlink() && scenario.canonicalize()? == scenario {
-        hits.push(("tyrano", "data/scenario".into(), true));
+    for dir in scenario_dirs(root)? {
+        hits.push((
+            "tyrano",
+            dir.strip_prefix(root)?.to_string_lossy().into(),
+            true,
+        ));
     }
     let unity = unity_data(root)?;
     if !unity.is_empty() {
@@ -193,6 +210,19 @@ fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
 }
 
 pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {
+    if engine == "tyrano" && root.join(".kenrori-localize").try_exists()? {
+        return Err("Gỡ bản dịch trước khi trích xuất kịch bản.".into());
+    }
+    extract_originals(root, engine, src, tgt, &BTreeMap::new())
+}
+
+pub fn extract_originals(
+    root: &Path,
+    engine: &str,
+    src: &str,
+    tgt: &str,
+    originals: &BTreeMap<String, Vec<u8>>,
+) -> Result<Project> {
     let (folder, ext) = match engine {
         "renpy" => ("game", "rpy"),
         "tyrano" => ("data/scenario", "ks"),
@@ -226,15 +256,55 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
                 gather(&root, &path, ext, &mut files)?;
             }
         }
+    } else if engine == "tyrano" {
+        let dirs = scenario_dirs(&root)?;
+        if dirs.len() != 1 {
+            return Err("Chọn đúng một thư mục kịch bản TyranoScript.".into());
+        }
+        gather(&root, &dirs[0], ext, &mut files)?;
     } else {
         gather(&root, &root.join(folder), ext, &mut files)?;
     }
     files.sort();
     let mut entries = vec![];
-    let hashes = fingerprint(&root, &files)?;
+    if engine == "tyrano" {
+        let base = scenario_dirs(&root)?.remove(0);
+        let base = base.ancestors().nth(2).ok_or("Thiếu thư mục gốc")?;
+        for name in [
+            "data/system/Config.tjs",
+            "tyrano/tyrano.js",
+            "tyrano/tyrano.base.js",
+        ] {
+            let p = base.join(name);
+            if p.is_file() {
+                if p.canonicalize()? != p {
+                    return Err("Đường dẫn không hợp lệ.".into());
+                }
+                files.push(p.strip_prefix(&root)?.to_owned());
+            }
+        }
+    }
+    let current = fingerprint(&root, &files)?;
+    let mut hashes = current.clone();
     for rel in &files {
         let file = rel.to_string_lossy().replace('\\', "/");
-        let data = fs::read_to_string(root.join(rel))?;
+        if engine == "tyrano" && !file.ends_with(".ks") {
+            continue;
+        }
+        let data = if engine == "tyrano" {
+            let bak = root.join(format!("{file}.bak"));
+            if bak.symlink_metadata().is_ok() {
+                return Err("Phát hiện .bak không rõ nguồn. Không tự ghi đè hoặc phục hồi.".into());
+            }
+            if let Some(bytes) = originals.get(&file) {
+                hashes[&file] = json!(format!("{:x}", Sha256::digest(bytes)));
+                decode_ks(bytes)?
+            } else {
+                decode_ks(&fs::read(root.join(rel))?)?
+            }
+        } else {
+            fs::read_to_string(root.join(rel))?
+        };
         let data = data.trim_start_matches('\u{feff}');
         if engine == "unity" {
             unity(&file, data, &mut entries);
@@ -244,7 +314,7 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
             renpy(&file, data, &mut entries);
         }
     }
-    if hashes != fingerprint(&root, &files)? {
+    if current != fingerprint(&root, &files)? {
         return Err("Dữ liệu thay đổi khi đọc".into());
     }
     Ok(Project {
@@ -268,10 +338,29 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
     })
 }
 
+fn decode_ks(raw: &[u8]) -> Result<String> {
+    if let Ok(text) = std::str::from_utf8(raw) {
+        return Ok(text.into());
+    }
+    let text = encoding_rs::SHIFT_JIS
+        .decode_without_bom_handling_and_without_replacement(raw)
+        .ok_or("Kịch bản không phải UTF-8 hoặc CP932 hợp lệ.")?;
+    Ok(text.into_owned())
+}
+
 fn tyrano(file: &str, data: &str, out: &mut Vec<Entry>) {
-    let (mut speaker, mut scene, mut script, mut comment) = ("", "", false, false);
-    for (i, line) in data.lines().enumerate() {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static BUTTON: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"^(?:glink|button|ptext|mtext)\s+(?:[^\]"']|"[^"]*"|'[^']*')*?\btext\s*=\s*(?:"([^"]+)"|'([^']+)')"#).unwrap()
+    });
+    let (mut speaker, mut scene, mut comment) = ("", "", false);
+    let mut skip = None;
+    let mut offset = 0;
+    for (i, line) in data.split_inclusive('\n').enumerate() {
         let s = line.trim();
+        let start = offset + line.len() - line.trim_start().len();
+        offset += line.len();
         if s.starts_with("/*") {
             comment = true;
         }
@@ -279,17 +368,31 @@ fn tyrano(file: &str, data: &str, out: &mut Vec<Entry>) {
             comment = !s.contains("*/");
             continue;
         }
-        if s.starts_with("[iscript") || s.starts_with("@iscript") {
-            script = true;
-        }
-        if script {
-            script = !(s.contains("[endscript") || s.starts_with("@endscript"));
+        if let Some(end) = skip {
+            if s.starts_with(end) || s.trim_start_matches(['@', '[']).starts_with(end) {
+                skip = None;
+            }
             continue;
+        }
+        let command = s.trim_start_matches(['@', '[']);
+        if s.starts_with(['@', '[']) {
+            if command.starts_with("iscript") {
+                if !s.contains("[endscript]") {
+                    skip = Some("endscript");
+                }
+                continue;
+            }
+            if command.starts_with("html") {
+                if !s.contains("[endhtml]") {
+                    skip = Some("endhtml");
+                }
+                continue;
+            }
         }
         if s.is_empty() || s.starts_with(';') {
             continue;
         }
-        if s.starts_with(['*', '@']) {
+        if s.starts_with('*') {
             scene = s;
             continue;
         }
@@ -298,21 +401,24 @@ fn tyrano(file: &str, data: &str, out: &mut Vec<Entry>) {
             continue;
         }
         let mut tail = s;
-        let mut choice = false;
-        while let Some(tag) = tail.strip_prefix('[').and_then(|v| v.split_once(']')) {
-            let (cmd, rest) = tag;
-            if matches!(
-                cmd.split_whitespace().next(),
-                Some("glink" | "button" | "ptext" | "mtext")
-            ) {
-                if let Some((_, value)) = cmd.split_once(" text=\"") {
-                    if let Some((text, _)) = value.split_once('"') {
-                        let mut e = row(file, i + 1, text, "choice", speaker, scene);
-                        e.id.push_str(&format!(":{}", s.len() - tail.len()));
-                        e.loc = json!([i, "attr", text]);
-                        out.push(e);
-                        choice = true;
-                    }
+        let mut button = false;
+        while tail.starts_with(['@', '[']) {
+            let (cmd, rest) = if let Some(rest) = tail.strip_prefix('@') {
+                (rest, "")
+            } else if let Some(pair) = tail[1..].split_once(']') {
+                pair
+            } else {
+                break;
+            };
+            if let Some(m) = BUTTON.captures(cmd) {
+                let text = m.get(1).or_else(|| m.get(2)).unwrap();
+                if !text.as_str().starts_with(['&', '%']) {
+                    let relative = s.len() - tail.len() + 1 + text.start();
+                    let mut e = row(file, i + 1, text.as_str(), "choice", speaker, scene);
+                    e.id.push_str(&format!(":{}", s.len() - tail.len()));
+                    e.loc = json!([i, "attr", start + relative]);
+                    out.push(e);
+                    button = true;
                 }
             }
             tail = rest.trim_start();
@@ -321,14 +427,70 @@ fn tyrano(file: &str, data: &str, out: &mut Vec<Entry>) {
             scene = s;
             continue;
         }
-        if !choice {
+        if !button {
             let mut e = row(file, i + 1, s, "dialogue", speaker, scene);
-            e.loc = json!([i, "line"]);
+            e.loc = json!([i, "line", start]);
             out.push(e);
         }
     }
 }
 
+/// Splice only verified ranges, keeping the original BOM, whitespace and line endings.
+pub fn render_ks(file: &str, raw: &[u8], edits: &BTreeMap<String, String>) -> Result<Vec<u8>> {
+    let decoded = decode_ks(raw)?;
+    let bom = decoded.starts_with('\u{feff}');
+    let mut output = decoded
+        .strip_prefix('\u{feff}')
+        .unwrap_or(&decoded)
+        .to_string();
+    let mut rows = Vec::new();
+    tyrano(file, &output, &mut rows);
+    let rendered: BTreeMap<_, _> = edits
+        .iter()
+        .map(|(id, val)| (id.clone(), val.replace('\n', "[r]")))
+        .collect();
+    let mut found = 0;
+    for row in rows.iter().rev() {
+        let Some(value) = edits.get(&row.id) else {
+            continue;
+        };
+        let t = value.trim();
+        let blocks = t.starts_with(['#', '@', '*', ';', '&', '%'])
+            || t.starts_with("/*")
+            || t.contains('\r')
+            || t.is_empty()
+            || row.kind == "choice" && t.contains(['\n', '"', '\'', '[', ']', '\\', '<', '>'])
+            || ['[', ']', '<', '>']
+                .iter()
+                .any(|c| t.matches(*c).count() != row.text.matches(*c).count());
+        if blocks || !qa("tyrano", &row.text, value).errors.is_empty() {
+            return Err(format!("Từ chối thay đổi lệnh hoặc thuộc tính tại {}", row.id).into());
+        }
+        let start = row.loc[2].as_u64().ok_or("Thiếu vị trí câu")? as usize;
+        let range = start..start + row.text.len();
+        if output.get(range.clone()) != Some(&row.text) {
+            return Err("Câu gốc đã đổi.".into());
+        }
+        output.replace_range(range, &rendered[&row.id]);
+        found += 1;
+    }
+    let mut after = vec![];
+    tyrano(file, &output, &mut after);
+    if found != edits.len()
+        || after.len() != rows.len()
+        || rows.iter().zip(after).any(|(a, b)| {
+            a.kind != b.kind
+                || a.speaker != b.speaker
+                || *rendered.get(&a.id).unwrap_or(&a.text) != b.text
+        })
+    {
+        return Err("Đối chiếu kịch bản thất bại.".into());
+    }
+    if bom {
+        output.insert(0, '\u{feff}');
+    }
+    Ok(output.into_bytes())
+}
 const UNITY_DIRS: [&str; 2] = ["BepInEx/Translation", "AutoTranslator/Translation"];
 fn unity_data(root: &Path) -> Result<Vec<PathBuf>> {
     let mut result = Vec::new();

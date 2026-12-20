@@ -44,12 +44,22 @@ impl Receipt {
     fn allowed(&self, relative: &str) -> bool {
         match self.engine.as_str() {
             "renpy" => renpy::allowed(relative),
+            "tyrano" => {
+                localize_adapters::text::TYRANO_ROOTS.iter().any(|prefix| {
+                    relative
+                        .strip_prefix(prefix)
+                        .is_some_and(|path| path.starts_with("data/scenario/"))
+                }) && relative.ends_with(".ks")
+                    && !relative
+                        .split('/')
+                        .any(|v| v.eq_ignore_ascii_case("save") || v.eq_ignore_ascii_case("saves"))
+            }
             _ => false,
         }
     }
 }
 pub(super) fn handles(dir: &Path, op: &Op) -> bool {
-    matches!(op,Op::Install(p) if p.engine=="renpy")
+    matches!(op,Op::Install(p) if matches!(p.engine.as_str(),"renpy"|"tyrano"))
         || dir.join("native.json").symlink_metadata().is_ok()
 }
 fn path(root: &Path, rel: &str) -> Result<PathBuf> {
@@ -98,8 +108,10 @@ fn keep(dir: &Path, bytes: &[u8]) -> Result<String> {
     object(dir, &key)?;
     Ok(key)
 }
-fn source(root: &Path, r: &Receipt) -> Result<Project> {
-    let project = localize_adapters::text::extract(root, &r.engine, &r.source, &r.target)?;
+fn source(root: &Path, r: &Receipt, originals: &Files) -> Result<Project> {
+    let project = localize_adapters::text::extract_originals(
+        root, &r.engine, &r.source, &r.target, originals,
+    )?;
     if project.extra.get("build_id").and_then(Value::as_str) != Some(&r.build) {
         return Err(CONFLICT.into());
     }
@@ -160,7 +172,13 @@ pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Resul
             current.insert(name.clone(), bytes);
         }
     }
-    let clean = source(root, &receipt)?;
+    let mut pristine = Files::new();
+    for (name, r) in &receipt.files {
+        if let Some(key) = &r.original {
+            pristine.insert(name.clone(), object(&objects, key)?);
+        }
+    }
+    let clean = source(root, &receipt, &pristine)?;
     let mut desired = Files::new();
     let version = if let Op::Install(p) = op {
         p.validate()?;
@@ -174,6 +192,7 @@ pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Resul
         }
         desired = match p.engine.as_str() {
             "renpy" => renpy::prepare(&clean, p)?,
+            "tyrano" => prepare_ks(root, &clean, &pristine, p)?,
             _ => return Err(CONFLICT.into()),
         };
         Some(p.version.clone())
@@ -328,6 +347,36 @@ pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Resul
     Ok(())
 }
 
+fn prepare_ks(root: &Path, clean: &Project, originals: &Files, p: &Patch) -> Result<Files> {
+    let mut groups = BTreeMap::<String, BTreeMap<String, String>>::new();
+    let mut count = 0;
+    for row in &clean.entries {
+        if let Some(text) = p.edits.get(&row.id) {
+            groups
+                .entry(row.file.clone())
+                .or_default()
+                .insert(row.id.clone(), text.clone());
+            count += 1;
+        }
+    }
+    if count != p.edits.len() {
+        return Err(CONFLICT.into());
+    }
+    let mut result = Files::new();
+    for (file, edits) in groups {
+        let raw = if let Some(bytes) = originals.get(&file) {
+            bytes.clone()
+        } else {
+            read(&path(root, &file)?)?
+        };
+        if clean.extra["source_hashes"][&file] != hash(&raw) {
+            return Err(CONFLICT.into());
+        }
+        let bytes = localize_adapters::text::render_ks(&file, &raw, &edits)?;
+        result.insert(file, bytes);
+    }
+    Ok(result)
+}
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -122,7 +122,12 @@ pub fn qa(engine: &str, source: &str, translation: &str) -> Qa {
             .map(|m| m.as_str().to_owned())
             .collect::<Vec<_>>()
     };
-    if tokens(source) != tokens(translation) {
+    let comparable = if engine == "tyrano" {
+        translation.replace('\n', " ")
+    } else {
+        translation.to_owned()
+    };
+    if tokens(source) != tokens(&comparable) {
         result
             .errors
             .push("Mã điều khiển, biến, thẻ, số hoặc xuống dòng không khớp.".into());

@@ -5,6 +5,7 @@ edition = "2021"
 publish = false
 
 [dependencies]
+encoding_rs="=0.8.35"
 regex="1"
 localize-core.workspace = true
 serde_json = {workspace=true,features=["raw_value"]}

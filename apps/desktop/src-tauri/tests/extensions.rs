@@ -9,7 +9,7 @@ fn lifecycle(root: &Path, engine: &str, text: &str, tr: &str, count: usize) {
         .find(|h| h.engine == engine)
         .unwrap();
     assert!(hit.capabilities.detect && hit.capabilities.extract);
-    let supported = matches!(engine, "renpy");
+    let supported = matches!(engine, "renpy" | "tyrano");
     assert_eq!(hit.capabilities.write, supported);
     assert_eq!(hit.capabilities.patch, supported);
     assert_eq!(hit.capabilities.remove, supported);

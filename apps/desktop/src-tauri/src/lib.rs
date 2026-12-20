@@ -253,7 +253,7 @@ impl Library {
 }
 
 fn supports_patch(engine: &str) -> bool {
-    matches!(engine, "renpy")
+    matches!(engine, "renpy" | "tyrano")
 }
 fn can_patch(p: &localize_core::Project) -> bool {
     supports_patch(&p.engine) && p.extra.get("build_id").is_some_and(|v| v.is_string())

@@ -40,7 +40,7 @@ impl Patch {
             || self.edits.is_empty()
             || !matches!(
                 self.engine.as_str(),
-                "rpgmaker_mv" | "rpgmaker_mz" | "renpy"
+                "rpgmaker_mv" | "rpgmaker_mz" | "renpy" | "tyrano"
             )
             || self.font.is_some() && self.engine != "renpy"
             || self.version.is_empty()
@@ -91,7 +91,7 @@ pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<P
         version: version.into(),
         notes: notes.into(),
         edits,
-        source: if p.engine == "renpy" {
+        source: if matches!(p.engine.as_str(), "renpy" | "tyrano") {
             p.source_lang.clone()
         } else {
             String::new()
@@ -113,7 +113,9 @@ pub fn archive(out: &Path, p: &Patch, exe: &[u8]) -> Result<()> {
     let mut file = tempfile::NamedTempFile::new_in(parent)?;
     let mut z = ZipWriter::new(&mut file);
     let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    let dir = if p.engine == "renpy" {
+    let dir = if p.engine == "tyrano" {
+        "thư mục TyranoScript đã quét chứa data/scenario trực tiếp hoặc trong www, resources/app"
+    } else if p.engine == "renpy" {
         "thư mục Ren’Py chứa game/ và mã nguồn .rpy"
     } else if p.engine == "rpgmaker_mv" {
         "thư mục www chứa data và js của RPG Maker MV"
