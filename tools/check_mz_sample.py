@@ -3,6 +3,7 @@
 See docs/localize/STATUS.md for provenance, required inputs and terms. Never upload
 game files, private edits or a runtime to CI.
 """
+import base64
 import hashlib
 import json
 import subprocess
@@ -43,7 +44,28 @@ def event(data):
     return data["events"][7]["pages"][0]["list"]
 
 
-def check(root, edits, report_path):
+def measure_fonts(page, fonts):
+    for slot, path in enumerate(fonts):
+        if path.suffix.lower() not in (".ttf", ".otf") or path.stat().st_size > 16 * 1024 * 1024:
+            raise ValueError("Expected a local TTF or OTF file")
+        value = page.evaluate("""async ([blob,name])=>{
+            const font = await new FontFace(name, Uint8Array.from(atob(blob), c=>c.charCodeAt(0))).load();
+            document.fonts.add(font);
+            const bmp = new Bitmap(360,160);
+            bmp.fontSize=26;
+            bmp.fontFace=name;
+            const text = $dataMap.events[1].pages[0].list[0].parameters[4];
+            const width = Window_Base.prototype.textWidth.call({contents:bmp},text);
+            bmp.drawText(text,0,0,360,40,"left");
+            const rendered = bmp.context.getImageData(0,0,360,40).data.some(x=>x!==0);
+            document.fonts.delete(font);
+            return [text, width, rendered];
+        }""", [base64.b64encode(path.read_bytes()).decode(), "kl" + str(slot)])
+        assert value[0] == "Hướng dẫn viên" and value[1] > 0 and value[2]
+        print("MZ, 26 px, 360 px, 4 lines, font", slot + 1, "width", value[1])
+
+
+def check(root, edits, report_path, *fonts):
     source = trusted(root)
     original = json.loads(source["data/Map002.json"])
     expected = json.loads(source["data/Map002.json"])
@@ -100,6 +122,7 @@ def check(root, edits, report_path):
         report = json.loads(d.value.path().read_text(encoding="utf8"))
         assert report["version"] == "1.8.1" and check_report(report, "MZ")
         print("MZ 1.8.1: 4/4 synthetic branches, speaker, variable and color OK")
+        measure_fonts(page, fonts)
         for data in (original, translated):
             commands = event(data)
             assert all(c["code"] in (0, 101, 102, 121, 231, 232, 235, 250, 401, 402, 404)
@@ -135,4 +158,6 @@ def check(root, edits, report_path):
 if __name__ == "__main__":
     if not __debug__:
         sys.exit("Run without -O")
+    if len(sys.argv) not in (4, 6):
+        sys.exit("Usage: check_mz_sample.py ROOT EDITS REPORT [FONT_A FONT_B]")
     check(*(Path(name).resolve() for name in sys.argv[1:]))

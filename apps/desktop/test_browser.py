@@ -145,6 +145,9 @@ def main():
         assert "178/178" in first.inner_text()
         text("Chọn font B").click()
         second.locator(".scene").wait_for()
+        assert text("Chọn font B").evaluate(
+            "b=>getComputedStyle(b).color!==getComputedStyle(b).backgroundColor"
+        )
         b = float(second.locator(".scene").get_attribute("data-width"))
         assert a != b and a > 0 and b > 0
         assert not first.is_visible()

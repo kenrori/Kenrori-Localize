@@ -152,7 +152,8 @@ h1 {
   background: var(--panel);
   border: 1px solid var(--border);
 }
-button.primary {
+button.primary,
+.app .line button.primary {
   background: #7552df;
   color: #fff;
   border-color: #8863ee;
@@ -584,5 +585,25 @@ aside small {
   }
   .font-grid article:not(.current) {
     display: none;
+  }
+}
+@media (max-width: 510px) {
+  .font-settings label {
+    flex: 1 1 28%;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 2px;
+    padding: 4px;
+    font-size: 13px;
+  }
+  .font-settings input {
+    text-align: center;
+  }
+  .font-panel .line button {
+    padding: 8px;
+    font-size: 13px;
+  }
+  .font-panel h2 {
+    font-size: 19px;
   }
 }
