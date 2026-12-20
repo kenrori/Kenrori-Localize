@@ -1,6 +1,7 @@
 //! Read-only RPG Maker MV/MZ identification, extraction, and isolated trial builds.
 mod script;
 mod splice;
+pub mod text;
 
 use localize_core::{qa, Entry, Project};
 use serde_json::{json, Value};

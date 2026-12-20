@@ -40,6 +40,15 @@ fn main() -> Result<()> {
         )?;
         app.import(&bytes, "Benchmark", false)?;
     }
+    {
+        let sample = samples.join("Truyện mẫu").join("game/script.rpy");
+        fs::create_dir_all(sample.parent().unwrap())?;
+        fs::write(
+            sample,
+            r##"label intro:
+    e "Welcome [name]""##,
+        )?;
+    }
     let mut next_font = 0;
     let mut exchange = Vec::new();
     for line in io::stdin().lock().lines() {

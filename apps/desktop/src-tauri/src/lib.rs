@@ -37,8 +37,11 @@ impl Library {
         if !hit.capabilities.extract || hit.root.canonicalize()? != hit.root {
             return Err("Thư mục đã thay đổi, hãy quét lại.".into());
         }
-        let project =
-            localize_adapters::clean_extract(&hit.root, &hit.engine, source.trim(), target.trim())?;
+        let project = if hit.capabilities.trial {
+            localize_adapters::clean_extract(&hit.root, &hit.engine, source.trim(), target.trim())?
+        } else {
+            localize_adapters::text::extract(&hit.root, &hit.engine, source, target)?
+        };
         if project.entries.is_empty() {
             return Err("Không có câu nào trong các tệp được hỗ trợ.".into());
         }
@@ -182,6 +185,22 @@ pub fn scan(selected: &Path) -> Result<Vec<Detection>> {
                     });
                 }
             }
+        }
+        for (engine, evidence, extract) in localize_adapters::text::detect(&dir)? {
+            hits.push(Detection {
+                root: dir.clone(),
+                engine: engine.into(),
+                evidence: vec![evidence],
+                capabilities: Capabilities {
+                    detect: true,
+                    extract,
+                    trial: false,
+                    write: false,
+                    font: false,
+                    patch: false,
+                    remove: false,
+                },
+            });
         }
         if depth < 4 {
             for item in fs::read_dir(&dir)? {

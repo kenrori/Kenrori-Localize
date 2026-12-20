@@ -1,0 +1,194 @@
+//! Conservative text-only readers. Never run scripts, execute plugins or open archives.
+use super::*;
+pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
+    let mut hits = Vec::new();
+    let game = root.join("game");
+    if game.is_dir() && !game.is_symlink() && game.canonicalize()? == game {
+        let mut archive = false;
+        for file in fs::read_dir(&game)? {
+            let item = file?;
+            if !item.file_type()?.is_file() {
+                continue;
+            }
+            let path = item.path();
+            if path.extension().is_some_and(|v| v == "rpy")
+                && !item
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("zz_kenrorigt_")
+            {
+                hits.push(("renpy", "game/*.rpy".into(), true));
+                archive = false;
+                break;
+            }
+            archive |= path.extension().is_some_and(|v| v == "rpa" || v == "rpyc");
+        }
+        if archive {
+            hits.push(("renpy", "game/*.rpa hoặc *.rpyc".into(), false));
+        }
+    }
+    Ok(hits)
+}
+fn gather(root: &Path, dir: &Path, ext: &str, files: &mut Vec<PathBuf>) -> Result<()> {
+    if dir.canonicalize()? != dir || dir.is_symlink() {
+        return Err("Liên kết thư mục không được hỗ trợ.".into());
+    }
+    for file in fs::read_dir(dir)? {
+        let item = file?;
+        let kind = item.file_type()?;
+        let path = item.path();
+        let name = item.file_name();
+        let s = name.to_str().ok_or("Tên tệp không hợp lệ")?;
+        if s.starts_with('.')
+            || s.starts_with("zz_kenrorigt_")
+            || matches!(s.to_lowercase().as_str(), "save" | "saves" | "tl" | "renpy")
+        {
+            continue;
+        }
+        if kind.is_symlink() || path.canonicalize()? != path {
+            return Err("Liên kết không được hỗ trợ.".into());
+        }
+        if kind.is_dir() {
+            gather(root, &path, ext, files)?;
+        } else if kind.is_file() && path.extension().is_some_and(|v| v == ext) {
+            files.push(path.strip_prefix(root)?.to_owned());
+        }
+    }
+    Ok(())
+}
+fn row(file: &str, line: usize, text: &str, kind: &str, speaker: &str, context: &str) -> Entry {
+    Entry {
+        id: format!("{file}:{line}"),
+        file: file.into(),
+        loc: json!([line]),
+        text: text.into(),
+        translation: String::new(),
+        speaker: speaker.into(),
+        kind: kind.into(),
+        skip: false,
+        reviewed: false,
+        needs_review: false,
+        revision: 0,
+        extra: BTreeMap::from([("context".into(), json!(context))]),
+    }
+}
+fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
+    let mut label = "";
+    let mut skip = None;
+    for (n, line) in data.lines().enumerate() {
+        let s = line.trim();
+        if s.is_empty() || s.starts_with('#') {
+            continue;
+        }
+        let indent = line.len() - line.trim_start().len();
+        if skip.is_some_and(|level| indent > level) {
+            continue;
+        }
+        skip = None;
+        if s.starts_with("label ") {
+            label = s;
+            continue;
+        }
+        if s.ends_with(':')
+            && (s
+                .split_whitespace()
+                .any(|v| v.trim_end_matches(':') == "python")
+                || s.starts_with("translate "))
+        {
+            skip = Some(indent);
+            continue;
+        }
+        let Some(start) = s.find('"') else { continue };
+        let who = s[..start].trim();
+        if !who
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '.')
+            || matches!(
+                who,
+                "show"
+                    | "scene"
+                    | "hide"
+                    | "play"
+                    | "queue"
+                    | "voice"
+                    | "sound"
+                    | "music"
+                    | "image"
+                    | "jump"
+                    | "call"
+                    | "return"
+                    | "old"
+                    | "new"
+                    | "add"
+                    | "font"
+                    | "background"
+                    | "define"
+                    | "default"
+                    | "pause"
+            )
+        {
+            continue;
+        }
+        let lit = &s[start..];
+        let choice = lit.ends_with(':');
+        let Ok(text) = serde_json::from_str::<String>(lit.trim_end_matches(':').trim()) else {
+            continue;
+        };
+        if text.trim().is_empty() {
+            continue;
+        }
+        let kind = if choice {
+            "choice"
+        } else if matches!(who, "text" | "textbutton" | "tooltip") {
+            "ui"
+        } else {
+            "dialogue"
+        };
+        out.push(row(
+            file,
+            n + 1,
+            &text,
+            kind,
+            if kind == "dialogue" { who } else { "" },
+            label,
+        ));
+    }
+}
+
+pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {
+    let (folder, ext) = match engine {
+        "renpy" => ("game", "rpy"),
+        _ => return Err("Chưa có bộ đọc.".into()),
+    };
+    if src.trim().is_empty() || tgt.trim().is_empty() || src.trim().eq_ignore_ascii_case(tgt.trim())
+    {
+        return Err("Cặp ngôn ngữ không hợp lệ.".into());
+    }
+    let root = root.canonicalize()?;
+    let mut files = vec![];
+    gather(&root, &root.join(folder), ext, &mut files)?;
+    files.sort();
+    let mut entries = vec![];
+    let hashes = fingerprint(&root, &files)?;
+    for rel in &files {
+        let file = rel.to_string_lossy().replace('\\', "/");
+        let data = fs::read_to_string(root.join(rel))?;
+        let data = data.trim_start_matches('\u{feff}');
+        renpy(&file, data, &mut entries);
+    }
+    if hashes != fingerprint(&root, &files)? {
+        return Err("Dữ liệu thay đổi khi đọc".into());
+    }
+    Ok(Project {
+        project_id: Some(Uuid::new_v4()),
+        root: root.to_string_lossy().into(),
+        engine: engine.into(),
+        source_lang: src.trim().into(),
+        target_lang: tgt.trim().into(),
+        entries,
+        extra: BTreeMap::from([
+            ("source_hashes".into(), hashes),
+            ("adapter".into(), json!("text-v1")),
+        ]),
+    })
+}
