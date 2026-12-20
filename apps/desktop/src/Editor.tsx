@@ -1,7 +1,21 @@
 import { Ai } from "./Ai";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { BookText, CheckCheck, Undo2, Upload, Download } from "lucide-react";
+import {
+  BookText,
+  CheckCheck,
+  Undo2,
+  Upload,
+  Download,
+  Replace,
+  Sparkles,
+  Database,
+  Copy,
+  Check,
+  CornerDownLeft,
+  X,
+  TriangleAlert,
+} from "lucide-react";
 import type { Entry, View } from "./App";
 
 export type Dictionary = {
@@ -22,6 +36,9 @@ type Changes = { rows: Entry[]; notices: Record<string, Issue> };
 type Props = {
   id: string;
   entry: Entry;
+  source: string;
+  target: string;
+  next?: () => void;
   view: View;
   rows: Entry[];
   update: (view: View, e: Entry) => void;
@@ -88,7 +105,19 @@ function encode(terms: Record<string, string>) {
     .map(([k, v]) => k + " = " + v)
     .join("\n");
 }
-export function Editor({ id, entry, view, rows, update, block }: Props) {
+export function Editor({
+  id,
+  entry,
+  view,
+  rows,
+  update,
+  block,
+  source,
+  target,
+  next,
+}: Props) {
+  const toolPanel = useRef<HTMLDivElement>(null);
+  const field = useRef<HTMLTextAreaElement>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [draft, setDraft] = useState(entry.translation);
   const [status, setStatus] = useState("");
@@ -100,6 +129,9 @@ export function Editor({ id, entry, view, rows, update, block }: Props) {
   const [terms, setTerms] = useState(encode(view.dictionary?.terms ?? {}));
   const [names, setNames] = useState(encode(view.dictionary?.pronouns ?? {}));
   const [memory, setMemory] = useState<string[]>([]);
+  useEffect(() => {
+    if (tools) toolPanel.current?.scrollIntoView?.({ block: "nearest" });
+  }, [tools]);
   const dirty = draft !== entry.translation;
   const change = (s: string) => {
     setError("");
@@ -108,16 +140,17 @@ export function Editor({ id, entry, view, rows, update, block }: Props) {
     block(s !== entry.translation);
   };
   const notice = view.notices?.[entry.id];
-  const preview = needle
-    ? rows
-        .filter((e) => !e.skip && e.translation.includes(needle))
-        .map((e) =>
-          edit(
-            e,
-            e.translation.replaceAll(needle, () => replacement),
-          ),
-        )
-    : [];
+  const preview =
+    tools === "replace" && needle
+      ? rows
+          .filter((e) => !e.skip && e.translation.includes(needle))
+          .map((e) =>
+            edit(
+              e,
+              e.translation.replaceAll(needle, () => replacement),
+            ),
+          )
+      : [];
   async function execute(fn: () => Promise<string>) {
     setError("");
     setStatus("");
@@ -170,40 +203,113 @@ export function Editor({ id, entry, view, rows, update, block }: Props) {
   const who = view.dictionary?.pronouns[entry.speaker];
   return (
     <section className="editor">
-      <div className="line">
+      <div className="source-title between">
         <b>
-          {entry.speaker || "Bản dịch"} · {entry.id}
+          Nguyên văn <span className="locale">{source}</span>
         </b>
-        <small role="status">
+        <button
+          className="square"
+          title="Chép nguyên văn vào ô dịch"
+          disabled={entry.skip || busy || !!draft}
+          onClick={() => {
+            change(entry.text);
+            field.current?.focus();
+          }}
+        >
+          <Copy />
+        </button>
+      </div>
+      <div className="source" lang={source}>
+        {entry.speaker && <small>{entry.speaker}</small>}
+        {entry.text}
+      </div>
+      {(who || hints.length > 0) && (
+        <p className="hints">
+          {who} {hints.map(([key, val]) => key + " → " + val).join(" · ")}
+        </p>
+      )}
+      <div className="target-title between">
+        <b>
+          Bản dịch <span className="locale">{target}</span>
+        </b>
+        <small className={dirty ? "" : "saved"} role="status">
           {busy
             ? "Đang xử lý…"
             : dirty
               ? "Chưa lưu"
-              : status || "Phiên bản " + entry.revision}
+              : status ||
+                (entry.revision > 0 ? (
+                  <>
+                    <Check /> Đã lưu
+                  </>
+                ) : (
+                  "Tự động lưu"
+                ))}
         </small>
       </div>
-      <div className="source">{entry.text}</div>
-      {(who || hints.length > 0) && (
-        <p>
-          {who} {hints.map(([key, val]) => key + " → " + val).join(" · ")}
+      <div className="writing">
+        <textarea
+          ref={field}
+          value={draft}
+          rows={4}
+          className="draft"
+          lang={target}
+          aria-label="Sửa bản dịch"
+          disabled={entry.skip}
+          readOnly={busy}
+          placeholder="Nhập bản dịch…"
+          onChange={(e) => change(e.target.value)}
+          onKeyDown={(e) => {
+            if (
+              e.key !== "Enter" ||
+              !e.ctrlKey ||
+              e.nativeEvent.isComposing ||
+              busy ||
+              entry.skip
+            )
+              return;
+            e.preventDefault();
+            if (!dirty) return next?.();
+            void execute(async () => {
+              const result = commit(
+                await command<Changes>({
+                  action: "save",
+                  edits: [edit(entry, draft)],
+                }),
+              );
+              next?.();
+              return result;
+            });
+          }}
+        />
+        <div className="between">
+          <small>{Array.from(draft).length} ký tự</small>
+          {dirty && (
+            <button disabled={busy} onClick={() => change(entry.translation)}>
+              Bỏ sửa
+            </button>
+          )}
+          {!dirty && next && (
+            <button
+              title="Lưu và chuyển đến câu tiếp theo"
+              disabled={busy}
+              onClick={next}
+            >
+              Câu tiếp{" "}
+              <kbd>
+                Ctrl <CornerDownLeft />
+              </kbd>
+            </button>
+          )}
+        </div>
+      </div>
+      {error && <div role="alert">{error}</div>}
+      {notice && (
+        <p className="qa-note">
+          <TriangleAlert /> {[...notice.errors, ...notice.warnings].join(" ")}
         </p>
       )}
-      <textarea
-        value={draft}
-        rows={3}
-        aria-label="Sửa bản dịch"
-        disabled={busy || entry.skip}
-        placeholder="Nhập bản dịch…"
-        onChange={(e) => change(e.target.value)}
-      />
-      {error && <div role="alert">{error}</div>}
-      {notice && <p>{[...notice.errors, ...notice.warnings].join(" ")}</p>}
-      {dirty && (
-        <button disabled={busy} onClick={() => change(entry.translation)}>
-          Bỏ sửa
-        </button>
-      )}
-      <fieldset disabled={busy || dirty}>
+      <fieldset disabled={busy || dirty} className="edit-actions">
         <button
           className="primary"
           disabled={!entry.translation || entry.skip}
@@ -224,30 +330,51 @@ export function Editor({ id, entry, view, rows, update, block }: Props) {
           <Undo2 />
           Hoàn tác
         </button>
-        <button onClick={() => setTools(tools === "replace" ? "" : "replace")}>
-          Thay thế
+      </fieldset>
+      <div className="tools-heading between">
+        <b>Công cụ dịch</b>
+        {tools && (
+          <button
+            title="Đóng công cụ"
+            className="square"
+            onClick={() => setTools("")}
+          >
+            <X />
+          </button>
+        )}
+      </div>
+      <fieldset disabled={busy || dirty} className="editor-tools">
+        <button
+          aria-pressed={tools === "replace"}
+          onClick={() => setTools(tools === "replace" ? "" : "replace")}
+        >
+          <Replace /> Thay thế
         </button>
         <button
+          aria-pressed={tools === "dictionary"}
           onClick={() => setTools(tools === "dictionary" ? "" : "dictionary")}
         >
           <BookText />
           Từ điển
         </button>
         <button
+          aria-pressed={tools === "memory"}
           onClick={() =>
-            execute(async () => {
-              setMemory(
-                await command<string[]>({
-                  action: "memory",
-                  segment: entry.id,
-                }),
-              );
-              setTools("memory");
-              return "";
-            })
+            tools === "memory"
+              ? setTools("")
+              : execute(async () => {
+                  setMemory(
+                    await command<string[]>({
+                      action: "memory",
+                      segment: entry.id,
+                    }),
+                  );
+                  setTools("memory");
+                  return "";
+                })
           }
         >
-          Bộ nhớ
+          <Database /> Bộ nhớ
         </button>
         <button
           onClick={() =>
@@ -283,134 +410,140 @@ export function Editor({ id, entry, view, rows, update, block }: Props) {
         </button>
         <button
           disabled={entry.skip}
+          aria-pressed={tools === "ai"}
           onClick={() => setTools(tools === "ai" ? "" : "ai")}
         >
-          Gợi ý AI
+          <Sparkles /> Gợi ý AI
         </button>
       </fieldset>
-      {tools === "ai" && (
-        <Ai
-          id={id}
-          entry={entry}
-          disabled={busy || dirty || entry.skip}
-          choose={change}
-        />
-      )}
-      {tools === "conflicts" && (
-        <div className="tray">
-          <b>{conflicts.length} câu xung đột · Chưa ghi câu nào</b>
-          <p>
-            Đối chiếu từng câu, giữ lại phần cần dùng rồi xuất gói mới từ PC.
-          </p>
-          {conflicts.slice(0, 50).map((c, i) => (
-            <article key={i}>
-              <small>{c.id}</small>
-              <p>
-                PC · {c.revision} · {c.original}
-              </p>
-              <p>{c.pc}</p>
-              <p>
-                Gói nhập · {c.old} · {c.external}
-              </p>
-              <p>{c.incoming}</p>
-            </article>
-          ))}
-          {conflicts.length > 50 && (
-            <button onClick={() => setConflicts(conflicts.slice(50))}>
-              50 câu tiếp
-            </button>
-          )}
-          <button onClick={() => setTools("")}>Giữ bản PC</button>
-        </div>
-      )}
-      {tools === "dictionary" && (
-        <div className="tray">
-          <p>Mỗi dòng một cặp, ví dụ Save = Lưu hoặc Ken = tớ/cậu.</p>
-          <label>
-            Thuật ngữ
-            <textarea
-              aria-label="Thuật ngữ"
-              value={terms}
-              onChange={(e) => setTerms(e.target.value)}
-            />
-          </label>
-          <label>
-            Xưng hô
-            <textarea
-              aria-label="Xưng hô"
-              value={names}
-              onChange={(e) => setNames(e.target.value)}
-            />
-          </label>
-          <button
-            disabled={busy || dirty}
-            onClick={() =>
-              execute(async () => {
-                const dictionary = await command<Dictionary>({
-                  action: "dictionary",
-                  dictionary: { terms: decode(terms), pronouns: decode(names) },
-                });
-                update({ ...view, dictionary }, entry);
-                setTools("");
-                return "Đã lưu từ điển";
-              })
-            }
-          >
-            Lưu từ điển
-          </button>
-        </div>
-      )}
-      {tools === "memory" && (
-        <div className="tray">
-          {memory.length
-            ? memory.map((t) => (
-                <button key={t} onClick={() => change(t)}>
-                  {t}
-                </button>
-              ))
-            : "Chưa có câu đã duyệt trùng ngữ cảnh."}
-        </div>
-      )}
-      {tools === "replace" && (
-        <div className="tray">
-          <label>
-            Tìm trong bản dịch
-            <input
-              aria-label="Từ cần thay"
-              value={needle}
-              onChange={(e) => find(e.target.value)}
-            />
-          </label>
-          <label>
-            Thay bằng
-            <input
-              aria-label="Thay bằng"
-              value={replacement}
-              onChange={(e) => replace(e.target.value)}
-            />
-          </label>
-          <p>
-            Xem trước trong tệp đã lọc · {preview.length} câu. Các câu thay đổi
-            cần duyệt lại.
-          </p>
-          {preview.slice(0, 20).map((row) => (
-            <p key={row.id}>
-              {row.id} · {rows.find((e) => e.id === row.id)?.translation} →{" "}
-              {row.translation}
+      <div ref={toolPanel}>
+        {tools === "ai" && (
+          <Ai
+            id={id}
+            entry={entry}
+            disabled={busy || dirty || entry.skip}
+            choose={change}
+          />
+        )}
+        {tools === "conflicts" && (
+          <div className="tray">
+            <b>{conflicts.length} câu xung đột · Chưa ghi câu nào</b>
+            <p>
+              Đối chiếu từng câu, giữ lại phần cần dùng rồi xuất gói mới từ PC.
             </p>
-          ))}
-          {preview.length > 20 && <small>Đang hiện 20 kết quả đầu.</small>}
-          <button
-            className="primary"
-            disabled={
-              dirty || busy || !preview.length || needle === replacement
-            }
-            onClick={() => save(preview)}
-          >
-            Áp dụng {preview.length} câu
-          </button>
-        </div>
-      )}
+            {conflicts.slice(0, 50).map((c, i) => (
+              <article key={i}>
+                <small>{c.id}</small>
+                <p>
+                  PC · {c.revision} · {c.original}
+                </p>
+                <p>{c.pc}</p>
+                <p>
+                  Gói nhập · {c.old} · {c.external}
+                </p>
+                <p>{c.incoming}</p>
+              </article>
+            ))}
+            {conflicts.length > 50 && (
+              <button onClick={() => setConflicts(conflicts.slice(50))}>
+                50 câu tiếp
+              </button>
+            )}
+            <button onClick={() => setTools("")}>Giữ bản PC</button>
+          </div>
+        )}
+        {tools === "dictionary" && (
+          <div className="tray">
+            <p>Mỗi dòng một cặp, ví dụ Save = Lưu hoặc Ken = tớ/cậu.</p>
+            <label>
+              Thuật ngữ
+              <textarea
+                aria-label="Thuật ngữ"
+                value={terms}
+                onChange={(e) => setTerms(e.target.value)}
+              />
+            </label>
+            <label>
+              Xưng hô
+              <textarea
+                aria-label="Xưng hô"
+                value={names}
+                onChange={(e) => setNames(e.target.value)}
+              />
+            </label>
+            <button
+              disabled={busy || dirty}
+              onClick={() =>
+                execute(async () => {
+                  const dictionary = await command<Dictionary>({
+                    action: "dictionary",
+                    dictionary: {
+                      terms: decode(terms),
+                      pronouns: decode(names),
+                    },
+                  });
+                  update({ ...view, dictionary }, entry);
+                  setTools("");
+                  return "Đã lưu từ điển";
+                })
+              }
+            >
+              Lưu từ điển
+            </button>
+          </div>
+        )}
+        {tools === "memory" && (
+          <div className="tray">
+            {memory.length
+              ? memory.map((t) => (
+                  <button key={t} onClick={() => change(t)}>
+                    {t}
+                  </button>
+                ))
+              : "Chưa có câu đã duyệt trùng ngữ cảnh."}
+          </div>
+        )}
+        {tools === "replace" && (
+          <div className="tray">
+            <label>
+              Tìm trong bản dịch
+              <input
+                aria-label="Từ cần thay"
+                value={needle}
+                onChange={(e) => find(e.target.value)}
+              />
+            </label>
+            <label>
+              Thay bằng
+              <input
+                aria-label="Thay bằng"
+                value={replacement}
+                onChange={(e) => replace(e.target.value)}
+              />
+            </label>
+            <p>
+              Xem trước trong tệp đã lọc · {preview.length} câu. Các câu thay
+              đổi cần duyệt lại.
+            </p>
+            {preview.slice(0, 20).map((row) => (
+              <p key={row.id}>
+                {rows.find((e) => e.id === row.id)?.translation} →{" "}
+                {row.translation}
+              </p>
+            ))}
+            {preview.length > 20 && <small>Đang hiện 20 kết quả đầu.</small>}
+            <button
+              className="primary"
+              disabled={
+                dirty || busy || !preview.length || needle === replacement
+              }
+              onClick={() => save(preview)}
+            >
+              Áp dụng {preview.length} câu
+            </button>
+          </div>
+        )}
+      </div>
     </section>
   );
 }
