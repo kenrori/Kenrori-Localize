@@ -102,3 +102,11 @@ Trong một dự án đang mở, chọn câu rồi bấm **So sánh font**. Ch�
 - Mở dòng **chữ tiếng Việt** để xem những ký tự dựng sẵn còn thiếu trong bộ 178 chữ. Dòng **Thiếu trong câu** dùng đúng các ký tự hiện có. NFC và NFD so sánh hai cách biểu diễn Unicode mà không sửa câu đã lưu. Dấu tổ hợp được hiển thị với vòng tròn chấm và mã Unicode.
 - Kiểm tra **Tràn ngang** và **Tràn dòng** độc lập. Độ rộng dùng phép đo của trình duyệt. Một ký tự nhìn thấy vẫn có thể thiếu trong font nếu trình duyệt chọn font khác để hiển thị.
 - Đây là mô phỏng. Plugin, mã điều khiển, kích thước khung, nét viền và cách ngắt dòng trong game có thể khác. Đối chiếu trong game trước khi chọn font chính thức. Đóng bảng để bỏ bản xem thử. Không cài, đóng gói hoặc chép font vào game.
+
+## Khi game MV hoặc MZ cập nhật
+
+1. Trước khi cập nhật, gỡ bản vá của bạn và giữ một bản sao game sạch. Nếu dự án được trích bằng bản cũ thiếu manifest, giữ riêng dự án đó để đối chiếu. Trích lại bản gốc có manifest trước khi đổi build.
+2. Cập nhật game ở đúng bản cài. Mở dự án, chọn **Cập nhật game → So sánh bản cài**. Chọn thư mục gốc chứa data và js. Ứng dụng so mã SHA-256, tên game, mã game nếu có, gói và lõi engine. Nếu game đã chuyển chỗ hoặc đổi nhận dạng, dừng để đối chiếu thủ công.
+3. Kiểm tra từng nhóm. Chỉ **Giữ nguyên** nhận bản dịch tự động. **Đổi** và **Chưa rõ** cần đọc lại, kể cả khi chỉ khác con số hoặc người nói. Đối chiếu bản dịch tham khảo trong bảng trước khi xác nhận. **Loại bỏ** nằm ngoài tổng mới và còn trong lịch sử.
+4. Chọn **Xác nhận cập nhật**. Nguồn và trạng thái biên tập được kiểm tra lần nữa. Sau đó dịch, kiểm tra QA và duyệt các câu còn thiếu. Cần xuất gói dịch ngoài mới vì revision đã đổi.
+5. Để trở lại, chọn **Cập nhật game → Chọn bản này → Khôi phục dự án**. Lịch sử ghi giờ UTC. Dữ liệu câu và bản dịch trở lại trạng thái đã lưu. Từ điển dùng chung trong dự án. Lịch sử hoàn tác từng lần gõ bắt đầu lại khi chuyển phiên bản. Snapshot không chứa bộ cài game, bạn vẫn cần game sạch đúng build để dựng thử.

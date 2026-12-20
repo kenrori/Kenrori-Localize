@@ -11,8 +11,8 @@ Chủ repo đã đổi tên tại chỗ thành [kenrori/Kenrori-Localize](https:
 |R3|PASSED|3b9c355|
 |R4|PASSED|c3ee913|
 |R5|PASSED|252f4a0|
-|R6|IN_PROGRESS|—|
-|R7|TODO|—|
+|R6|PASSED|cc073a5|
+|R7|IN_PROGRESS|—|
 |R8|TODO|—|
 
 Mốc TODO chưa chạy, chưa có dữ liệu hay thay đổi cần hoàn tác. Debian 13 x64, Python 3.12.14 trong venv, KENRORIGT_HOME tạm trước import, chỉ dùng mẫu tổng hợp. Cài bằng `python -m pip install -e '.[claude]' pytest mss`. Mốc cơ sở `python -m pytest -q` đạt 71, trượt 0, bỏ qua 0.
@@ -141,3 +141,15 @@ Trên Debian 13 x64, chạy các lệnh R4 cho Rust, UI, Chromium và Python. D�
 Số đo có thể bao gồm chữ thay thế. Việc kiểm tra ký tự dùng trực tiếp cmap. Không suy ra tương thích mọi cảnh, hệ điều hành hoặc plugin. Đóng bảng để bỏ font đã nạp. Không đổi dữ liệu dự án. Có thể quay về e6f933c trên nhánh riêng.
 
 f1c0c48 và 9df0b07 lỗi in kết quả Unicode ra CP1252 của Windows. 252f4a0 đặt UTF-8 cho CI và chỉ in số đo cùng số ký tự hỗ trợ. Chạy lại Chromium với PYTHONIOENCODING=cp1252 thành công. Hồi quy Debian đạt 21/0/0 Rust, 6/0/0 Vitest, 98/0/0 Python, cả hai luồng Chromium. [Desktop Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50574035115) và [Python Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50574035107) đều đạt trên 252f4a0. R5 PASSED.
+
+## R6 • Cập nhật dự án
+
+Bộ test f53614b ban đầu thiếu API cập nhật. 34d82d8 thêm SQLite v4, snapshot bất biến có SHA-256, bản cài, manifest tương đối gồm kích thước và hash tài nguyên adapter đọc, mã build, phiên bản game từ package nếu có và trường phiên bản patch riêng. Xem [hướng dẫn](../../apps/desktop/README.md#khi-game-mv-hoặc-mz-cập-nhật). Từ chối đường dẫn khác, thư mục bản thử, dấu vết cài đặt và nguồn chứa bản dịch đã biết. Không thể xác thực một bản sửa ngoài hoàn toàn không có dấu vết. Yêu cầu tự giữ game sạch từ nhà phát hành. Các dự án cũ thiếu manifest vẫn đọc được, cần tạo nguồn sạch mới để so build.
+
+Debian 13 x64 chạy `cargo test --test updates` đạt 3/0/0. M03 có 5 giữ nguyên, 1 đổi, 1 mới, 2 chưa rõ, 1 loại bỏ. Thử mất hiệu lực sau sửa tay, quay lại sau mở lại SQLite, so revision, file gốc và nội dung game. P0-01/02 kiểm hai Game, hai tên trùng slug, CSV cũ bị chặn, JSON sai UUID, thay số, chèn dòng, trùng nhánh, đổi người nói và đích. Chạy lại các lệnh R4 và R5 gồm fmt, clippy, test và build đã khóa phiên bản, npm ci, typecheck, test, build, Chromium, pytest. Đạt 24/0/0 Rust, 6/0/0 UI, 98/0/0 Python. Hai luồng Chromium đạt, gồm chuyển bản và khôi phục MV/MZ ở 360 px. Lần đầu bộ so byte MZ báo thiếu tệp đánh dấu ở nguồn. Sửa phép thử để xác nhận tệp chỉ có ở đầu ra và giữ nguyên kiểm tra các tệp game. MV 4/4, MZ 4/4 tự viết và 6/6 mẫu thật, font cùng số đo như R5.
+
+Khôi phục từng dự án từ lịch sử. Nếu hạ cả ứng dụng về 0899a30, đóng app, giữ bản sao SQLite hiện tại rồi dùng bản sao lưu .bak đúng lần trước migration v4 trong thư mục riêng, không chép đè dữ liệu khác.
+
+Lượt Windows đầu ở 34d82d8 báo InvalidFilename 123. cc073a5 thay ký tự ? bị cấm trong thư mục thử bằng #. Hai tên Game! và Game# vẫn cùng cho slug Game. Giữ các điều kiện kiểm thử. Chạy lại toàn bộ hồi quy Linux đạt cùng số lượng.
+
+[Desktop Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50604203446) đạt 22/0/0 Rust, WebView2, Chromium và MV. [Python Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50604203412) đạt kiểm thử và đóng gói EXE. R6 PASSED.
