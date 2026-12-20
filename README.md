@@ -2,15 +2,19 @@
 
 Ứng dụng biên tập chính cho Windows x64 dùng Rust, SQLite và Tauri 2. Bạn có thể dịch thủ công ngoại tuyến, dùng font cục bộ, quản lý nhiều dự án và trao đổi gói dịch với điện thoại. AI tắt mặc định trên desktop. Bản Beta hỗ trợ Windows 10/11 x64 với Microsoft Edge WebView2.
 
-**[Tải Kenrori Localize v0.4.0-beta.2 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.2)**
+**[Tải Kenrori Localize v0.4.0-beta.3 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.3)**
 
-Chọn `Kenrori-Localize-v0.4.0-beta.2-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
+Chọn `Kenrori-Localize-v0.4.0-beta.3-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
 
 ```powershell
-Get-FileHash .\Kenrori-Localize-v0.4.0-beta.2-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Kenrori-Localize-v0.4.0-beta.3-windows-x64.zip -Algorithm SHA256
 ```
 
-**Mới trong Beta 2** · Trích xuất Unity tiếp tục khi gặp gói không đọc được. Mở dự án và bấm **Đã bỏ qua … tệp** để xem chi tiết. Nếu chưa thấy câu cần dịch, xem [cách thu câu qua XUnity](docs/localize/NATIVE.md#unity).
+**Mới trong Beta 3** · [Màn hình biên tập](apps/desktop/README.md#màn-hình-biên-tập) có ba cột điều chỉnh được. Chọn **Mở tiếp** để trở lại câu đang dịch. Dùng **Ctrl + Enter** để lưu và chuyển câu, **Alt + ↑ / ↓** để di chuyển giữa các câu.
+
+![Giao diện Kenrori Localize Beta 3 với dữ liệu minh họa](apps/desktop/workspace.png)
+
+Trích xuất Unity tiếp tục khi gặp gói không đọc được. Mở dự án và bấm **Đã bỏ qua … tệp** để xem chi tiết. Nếu chưa thấy câu cần dịch, xem [cách thu câu qua XUnity](docs/localize/NATIVE.md#unity).
 
 - [Mở thư viện, nhập dự án cũ và kiểm tra build](apps/desktop/README.md)
 - [Dịch, cài và gỡ cho Ren’Py, TyranoScript và Unity](docs/localize/NATIVE.md)
