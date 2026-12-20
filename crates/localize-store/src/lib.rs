@@ -3,6 +3,8 @@ mod updates;
 pub use updates::{Plan, Snapshot};
 mod editor;
 pub use editor::{Bundle, Dictionary, Edit, Row};
+mod trash;
+pub use trash::{TrashAction, TrashItem};
 mod library;
 pub use library::Summary;
 use localize_core::{Entry, Project};
@@ -112,7 +114,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
         match version {
-            0..=3 => {
+            0..=4 => {
                 if backup {
                     db.backup(
                         DatabaseName::Main,
@@ -130,10 +132,13 @@ impl Store {
                 if version < 3 {
                     tx.execute_batch(editor::MIGRATION)?;
                 }
-                tx.execute_batch(updates::MIGRATION)?;
+                if version < 4 {
+                    tx.execute_batch(updates::MIGRATION)?;
+                }
+                tx.execute_batch(trash::MIGRATION)?;
                 tx.commit()?;
             }
-            4 => {}
+            5 => {}
             _ => return Err("Phiên bản dữ liệu không được hỗ trợ".into()),
         }
         Ok(Self { db })
@@ -161,14 +166,19 @@ impl Store {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        if !copy
-            && tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM projects WHERE fingerprint=?1)",
-                [&report.fingerprint],
-                |r| r.get::<_, bool>(0),
-            )?
-        {
-            return Err("Dự án đã được nhập. Có thể chọn tạo bản sao.".into());
+        if !copy {
+            let (present, live): (bool, bool) = tx.query_row(
+                "SELECT COUNT(*)>0,COUNT(*) FILTER (WHERE trash_token IS NULL)>0 FROM projects
+                    WHERE fingerprint=?1 OR id=?2",
+                params![report.fingerprint, p.project_id.map(|id| id.to_string())],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )?;
+            if live {
+                return Err("Dự án đã được nhập. Có thể chọn tạo bản sao.".into());
+            }
+            if present {
+                return Err("Dự án nằm trong Thùng rác. Hãy khôi phục hoặc nhập bản sao.".into());
+            }
         }
         let uuid = if copy {
             Uuid::new_v4()
@@ -206,7 +216,7 @@ impl Store {
 
     pub fn source(&self, id: Uuid) -> Result<Vec<u8>> {
         Ok(self.db.query_row(
-            "SELECT original FROM projects WHERE id=?",
+            "SELECT original FROM live_projects WHERE id=?",
             [id.to_string()],
             |r| r.get(0),
         )?)
@@ -219,9 +229,11 @@ impl Store {
 
 fn read_project(db: &Connection, uuid: Uuid) -> Result<Project> {
     let id = uuid.to_string();
-    let data: String = db.query_row("SELECT metadata FROM projects WHERE id=?", [&id], |r| {
-        r.get(0)
-    })?;
+    let data: String = db.query_row(
+        "SELECT metadata FROM live_projects WHERE id=?",
+        [&id],
+        |r| r.get(0),
+    )?;
     let mut p: Project = serde_json::from_str(&data)?;
     let mut stmt = db.prepare("SELECT data FROM segments WHERE project_id=? ORDER BY ordinal")?;
     let mut rows = stmt.query([id])?;

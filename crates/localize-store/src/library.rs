@@ -23,6 +23,9 @@ pub struct Summary {
     pub target: String,
     pub pinned: bool,
     pub archived: bool,
+    pub trash_token: Option<Uuid>,
+    pub trashed_at: Option<i64>,
+    pub storage_bytes: u64,
     pub last_file: String,
     pub last_id: String,
     pub opened: i64,
@@ -37,13 +40,31 @@ pub struct Summary {
 
 impl Store {
     pub fn list(&self) -> Result<Vec<Summary>> {
-        let mut stmt=self.db.prepare("SELECT p.id,name,metadata,pinned,archived,last_file,last_id,opened,
-            COUNT(s.ordinal),COUNT(CASE WHEN translated THEN 1 END),
-            COUNT(CASE WHEN translated AND json_extract(data,'$.reviewed') THEN 1 END)
-            FROM projects p LEFT JOIN (
-                SELECT *,trim(json_extract(data,'$.translation'))<>'' AND NOT json_extract(data,'$.needs_review') AS translated
-                FROM segments WHERE NOT json_extract(data,'$.skip') AND trim(json_extract(data,'$.text'))<>''
-            ) s ON s.project_id=p.id GROUP BY p.id ORDER BY pinned DESC, opened DESC, p.rowid DESC")?;
+        // Logical bytes of project content, excluding SQLite page/index overhead.
+        // Include skipped rows in storage, never in translation progress. Aggregate
+        // each collection independently so snapshots cannot multiply row counts.
+        let mut stmt=self.db.prepare("
+            WITH per_project AS (
+                SELECT project_id, SUM(octet_length(data)+octet_length(legacy_id)) AS bytes,
+                    COUNT(*) FILTER (WHERE visible) AS total,
+                    COUNT(*) FILTER (WHERE visible AND translated) AS translated,
+                    COUNT(*) FILTER (WHERE visible AND translated AND json_extract(data,'$.reviewed')) AS reviewed
+                FROM (
+                    SELECT project_id,legacy_id,data,
+                        NOT json_extract(data,'$.skip') AND trim(json_extract(data,'$.text'))<>'' AS visible,
+                        trim(json_extract(data,'$.translation'))<>'' AND NOT json_extract(data,'$.needs_review') AS translated
+                    FROM segments
+                ) GROUP BY project_id
+            )
+            SELECT p.id,name,metadata,pinned,archived,last_file,last_id,opened,
+                COALESCE(s.total,0),COALESCE(s.translated,0),COALESCE(s.reviewed,0),
+                trashed_at,trash_token,
+                octet_length(name)+octet_length(metadata)+octet_length(original)+octet_length(dictionary)
+                +COALESCE(s.bytes,0)
+                +COALESCE((SELECT SUM(octet_length(prior)) FROM changes WHERE project_id=p.id),0)
+                +COALESCE((SELECT SUM(octet_length(data)) FROM snapshots WHERE project=p.id),0)
+            FROM projects p LEFT JOIN per_project s ON s.project_id=p.id
+            ORDER BY trashed_at DESC, pinned DESC, opened DESC, p.rowid DESC")?;
         let mut rows = stmt.query([])?;
         let mut result = Vec::new();
         while let Some(r) = rows.next()? {
@@ -67,6 +88,12 @@ impl Store {
                 total: r.get(8)?,
                 translated: r.get(9)?,
                 reviewed: r.get(10)?,
+                trashed_at: r.get(11)?,
+                trash_token: r
+                    .get::<_, Option<String>>(12)?
+                    .map(|s| s.parse())
+                    .transpose()?,
+                storage_bytes: r.get(13)?,
                 unity_scan: meta
                     .get("unity_scan")
                     .filter(|scan| {
@@ -86,7 +113,7 @@ impl Store {
     pub fn correct_source(&self, id: Uuid, expected: &str, source: &str) -> Result<()> {
         if self.db.execute(
             "UPDATE projects SET metadata=json_set(metadata,'$.source_lang',?1)
-            WHERE id=?2 AND json_extract(metadata,'$.source_lang')=?3
+            WHERE id=?2 AND trash_token IS NULL AND json_extract(metadata,'$.source_lang')=?3
             AND lower(json_extract(metadata,'$.target_lang'))<>lower(?1)",
             params![source, id.to_string(), expected],
         )? != 1
@@ -98,7 +125,7 @@ impl Store {
 
     pub fn set_flags(&self, id: Uuid, pinned: bool, archived: bool) -> Result<()> {
         if self.db.execute(
-            "UPDATE projects SET pinned=?,archived=? WHERE id=?",
+            "UPDATE projects SET pinned=?,archived=? WHERE id=? AND trash_token IS NULL",
             params![pinned, archived, id.to_string()],
         )? != 1
         {
@@ -108,7 +135,7 @@ impl Store {
     }
 
     pub fn resume(&self, id: Uuid, file: &str, segment: &str) -> Result<()> {
-        if self.db.execute("UPDATE projects SET last_file=?2,last_id=?3,opened=unixepoch() WHERE id=?1
+        if self.db.execute("UPDATE projects SET last_file=?2,last_id=?3,opened=unixepoch() WHERE id=?1 AND trash_token IS NULL
             AND EXISTS(SELECT 1 FROM segments WHERE project_id=?1 AND legacy_id=?3 AND json_extract(data,'$.file')=?2)",
             params![id.to_string(),file,segment])?!=1{
             return Err("Không tìm thấy câu trong dự án".into())

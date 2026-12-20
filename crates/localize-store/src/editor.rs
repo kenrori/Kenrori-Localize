@@ -50,7 +50,7 @@ pub struct Bundle {
 
 fn segment(db: &Connection, id: Uuid, key: &str) -> Result<Entry> {
     let data: String = db.query_row(
-        "SELECT data FROM segments WHERE project_id=? AND legacy_id=?",
+        "SELECT data FROM segments WHERE project_id=? AND legacy_id=? AND project_id IN (SELECT id FROM live_projects WHERE id=?1)",
         params![id.to_string(), key],
         |r| r.get(0),
     )?;
@@ -70,7 +70,7 @@ impl Store {
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let engine: String = tx.query_row(
-            "SELECT json_extract(metadata,'$.engine') FROM projects WHERE id=?",
+            "SELECT json_extract(metadata,'$.engine') FROM live_projects WHERE id=?",
             [id.to_string()],
             |r| r.get(0),
         )?;
@@ -117,7 +117,7 @@ impl Store {
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         let (seq, prior): (i64, String) = tx
             .query_row(
-                "SELECT seq,prior FROM changes WHERE project_id=? ORDER BY seq DESC LIMIT 1",
+                "SELECT seq,prior FROM changes WHERE project_id=?1 AND EXISTS (SELECT 1 FROM live_projects WHERE id=?1) ORDER BY seq DESC LIMIT 1",
                 [id.to_string()],
                 |r| Ok((r.get(0)?, r.get(1)?)),
             )
@@ -137,7 +137,7 @@ impl Store {
 
     pub fn dictionary(&self, id: Uuid) -> Result<Dictionary> {
         let data: String = self.db.query_row(
-            "SELECT dictionary FROM projects WHERE id=?",
+            "SELECT dictionary FROM live_projects WHERE id=?",
             [id.to_string()],
             |r| r.get(0),
         )?;
@@ -146,7 +146,7 @@ impl Store {
 
     pub fn set_dictionary(&self, id: Uuid, d: &Dictionary) -> Result<()> {
         if self.db.execute(
-            "UPDATE projects SET dictionary=? WHERE id=?",
+            "UPDATE projects SET dictionary=? WHERE id=? AND trash_token IS NULL",
             params![serde_json::to_string(d)?, id.to_string()],
         )? != 1
         {
@@ -238,7 +238,7 @@ impl Store {
 impl Store {
     pub fn engine(&self, id: Uuid) -> Result<String> {
         Ok(self.db.query_row(
-            "SELECT json_extract(metadata,'$.engine') FROM projects WHERE id=?",
+            "SELECT json_extract(metadata,'$.engine') FROM live_projects WHERE id=?",
             [id.to_string()],
             |r| r.get(0),
         )?)
@@ -251,7 +251,7 @@ impl Store {
         let tx = self
             .db
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
-        let owner:bool=tx.query_row("SELECT json_extract(metadata,'$.engine')='unity' AND json_extract(metadata,'$.build_id')=? FROM projects WHERE id=?",params![build,id.to_string()],|r|r.get(0))?;
+        let owner:bool=tx.query_row("SELECT json_extract(metadata,'$.engine')='unity' AND json_extract(metadata,'$.build_id')=? FROM live_projects WHERE id=?",params![build,id.to_string()],|r|r.get(0))?;
         if !owner
             || e.file != "(khi chơi)"
             || !e.translation.is_empty()
