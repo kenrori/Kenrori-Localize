@@ -81,3 +81,18 @@ jobs:
           name: kenrori-localize-windows-x64-test
           path: target/debug/kenrori-localize.exe
           retention-days: 7
+      - name: Kiểm tra ZIP và EXE của Kenrori Localize Patcher
+        shell: pwsh
+        run: |
+          cargo build --locked -p localize-patcher --bin kenrori-localize-patcher --example package_fixture
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          if ((Get-Item target/debug/kenrori-localize-patcher.exe).VersionInfo.ProductName -ne "Kenrori Localize Patcher") { throw "Sai tên Patcher" }
+          python tools/check_patcher.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kenrori-localize-patcher-windows-x64-test
+          path: |
+            target/debug/kenrori-localize-patcher.exe
+            target/kenrori-localize-patcher-synthetic.zip
+          if-no-files-found: error
+          retention-days: 7

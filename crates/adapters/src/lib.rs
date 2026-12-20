@@ -279,3 +279,81 @@ pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
     )?;
     Ok(staging.keep())
 }
+
+/// Enumerate only local regular files inside the adapter's read scope.
+pub fn inventory(root: &Path) -> Result<BTreeMap<String, (u64, String)>> {
+    let files = paths(root)?;
+    let hashes = fingerprint(root, &files)?;
+    let mut result = BTreeMap::new();
+    let mut names = std::collections::BTreeSet::new();
+    for rel in files {
+        let key = rel
+            .to_str()
+            .ok_or("Tên tệp không hợp lệ")?
+            .replace(std::path::MAIN_SEPARATOR, "/");
+        if key.contains(['\\', ':'])
+            || key.split('/').any(|p| p.ends_with([' ', '.']))
+            || !names.insert(key.to_lowercase())
+        {
+            return Err("Đường dẫn trùng hoặc không an toàn.".into());
+        }
+        result.insert(
+            key.clone(),
+            (
+                root.join(rel).metadata()?.len(),
+                hashes[&key].as_str().ok_or("Thiếu hash")?.into(),
+            ),
+        );
+    }
+    Ok(result)
+}
+
+/// Resolve translation keys against freshly parsed, allowlisted local RPG data.
+/// No path or JSON pointer supplied by the package is opened or traversed.
+pub fn render(
+    engine: &str,
+    file: &str,
+    original: &[u8],
+    edits: &BTreeMap<String, String>,
+) -> Result<Vec<u8>> {
+    let name = file.strip_prefix("data/").ok_or("Sai thư mục dữ liệu.")?;
+    if !script::supported(name) || name.contains(['/', '\\']) {
+        return Err("Không hỗ trợ tệp này.".into());
+    }
+    let input = std::str::from_utf8(original)?;
+    let mut entries = Vec::new();
+    script::collect(
+        name,
+        &serde_json::from_str(input.trim_start_matches('\u{feff}'))?,
+        &mut entries,
+    )?;
+    let mut rows = Vec::new();
+    for e in &mut entries {
+        if let Some(text) = edits.get(&e.id) {
+            if text.trim().is_empty() || !qa(engine, &e.text, text).errors.is_empty() {
+                return Err("Câu dịch không đạt QA.".into());
+            }
+            e.translation.clone_from(text);
+            rows.push(&*e);
+        }
+    }
+    if rows.len() != edits.len() {
+        return Err("Không tìm thấy câu trên bản gốc.".into());
+    }
+    let output = splice::patch(input, &rows)?;
+    let mut after = vec![];
+    script::collect(
+        name,
+        &serde_json::from_str(output.trim_start_matches('\u{feff}'))?,
+        &mut after,
+    )?;
+    if entries.len() != after.len()
+        || entries
+            .iter()
+            .zip(&after)
+            .any(|(a, b)| a.id != b.id || edits.get(&a.id).unwrap_or(&a.text) != &b.text)
+    {
+        return Err("Dữ liệu sau dịch không đúng.".into());
+    }
+    Ok(output.into_bytes())
+}

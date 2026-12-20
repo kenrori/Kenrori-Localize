@@ -549,7 +549,7 @@ export default function App() {
                   <button className="project" onClick={() => open(p)}>
                     <strong>{p.name}</strong>
                     <small>
-                      {p.root || "Thiếu đường dẫn game"} · {p.id.slice(0, 8)}
+                      {p.root || "Thiếu đường dẫn game"} · <span title={p.id}>{p.id.slice(0, 8)}</span>
                     </small>
                   </button>
                   {p.missing_root && (

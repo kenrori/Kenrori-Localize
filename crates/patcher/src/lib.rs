@@ -1,0 +1,123 @@
+//! Offline delta packages. The archive is created here and never extracted by this program.
+mod journal;
+pub use journal::{install, remove, repair};
+use localize_core::{qa, Project};
+pub use localize_store::Result;
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{collections::BTreeMap, io::Write, path::Path};
+use uuid::Uuid;
+
+fn hash(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Patch {
+    schema: u32,
+    pub engine: String,
+    pub build: String,
+    pub version: String,
+    pub notes: String,
+    project: Uuid,
+    target: String,
+    platform: String,
+    pub edits: BTreeMap<String, String>,
+    checksum: String,
+}
+impl Patch {
+    fn digest(&self) -> Result<String> {
+        let mut copy = self.clone();
+        copy.checksum.clear();
+        Ok(hash(&serde_json::to_vec(&copy)?))
+    }
+    pub fn validate(&self) -> Result<()> {
+        if self.schema != 1
+            || self.edits.is_empty()
+            || !matches!(self.engine.as_str(), "rpgmaker_mv" | "rpgmaker_mz")
+            || self.version.is_empty()
+            || self.version.len() > 48
+            || !self
+                .version
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "-._".contains(c))
+            || self.build.len() != 64
+            || !self.build.bytes().all(|b| b.is_ascii_hexdigit())
+            || self.notes.trim().is_empty()
+            || self.platform != "windows-x64"
+            || self.checksum != self.digest()?
+        {
+            return Err("Sai bản vá, phiên bản, nền tảng hoặc SHA-256.".into());
+        }
+        Ok(())
+    }
+}
+pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<Patch> {
+    if !rights {
+        return Err("Cần xác nhận quyền phân phối bản dịch.".into());
+    }
+    let mut edits = BTreeMap::new();
+    for e in &p.entries {
+        if e.skip || e.translation.is_empty() || e.translation == e.text {
+            continue;
+        }
+        if e.needs_review
+            || !qa(&p.engine, &e.text, &e.translation).errors.is_empty()
+            || edits.insert(e.id.clone(), e.translation.clone()).is_some()
+        {
+            return Err("Cần kiểm tra câu dịch trước khi đóng gói.".into());
+        }
+    }
+    let mut patch = Patch {
+        schema: 1,
+        project: p.project_id.ok_or("Thiếu UUID")?,
+        target: p.target_lang.clone(),
+        engine: p.engine.clone(),
+        build: p
+            .extra
+            .get("build_id")
+            .and_then(|v| v.as_str())
+            .ok_or("Thiếu mã build")?
+            .into(),
+        platform: "windows-x64".into(),
+        version: version.into(),
+        notes: notes.into(),
+        edits,
+        checksum: String::new(),
+    };
+    patch.checksum = patch.digest()?;
+    patch.validate()?;
+    Ok(patch)
+}
+pub fn archive(out: &Path, p: &Patch, exe: &[u8]) -> Result<()> {
+    use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+    p.validate()?;
+    let parent = out
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let mut file = tempfile::NamedTempFile::new_in(parent)?;
+    let mut z = ZipWriter::new(&mut file);
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let dir = if p.engine == "rpgmaker_mv" {
+        "thư mục www chứa data và js của RPG Maker MV"
+    } else {
+        "thư mục chứa data và js của RPG Maker MZ"
+    };
+    let guide=format!("Kenrori Localize Patcher · Windows x64 · {}\r\nBuild SHA-256 {}\r\nChỉ dùng gói từ nguồn tin cậy. Giải nén ngoài game, đóng game và sao lưu riêng. Mở kenrori-localize-patcher.exe rồi nhập đường dẫn tới {}.\r\n1. Cài hoặc cập nhật cùng build với patch.json đi kèm.\r\n2. Sửa sau khi mất điện hoặc khôi phục file đã dịch từ gốc sạch đã biết.\r\n3. Gỡ trước khi cập nhật game. Không xóa thư mục mod, save, BepInEx hoặc dùng .bak lạ. Nếu có xung đột, giữ nhật ký và phục hồi đúng build bằng nguồn chính thức ở thư mục riêng.\r\n",p.version,p.build,dir);
+    let notes = format!("{} · {}\r\n{}\r\n", p.engine, p.version, p.notes);
+    let data = serde_json::to_vec_pretty(p)?;
+    for (name, bytes) in [
+        ("kenrori-localize-patcher.exe", exe),
+        ("patch.json", &data[..]),
+        ("HUONG-DAN.txt", guide.as_bytes()),
+        ("CHANGELOG.txt", notes.as_bytes()),
+    ] {
+        z.start_file(name, opts)?;
+        z.write_all(bytes)?;
+    }
+    z.finish()?;
+    file.as_file().sync_all()?;
+    file.persist_noclobber(out)?;
+    Ok(())
+}

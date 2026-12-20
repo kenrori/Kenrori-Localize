@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/localize-core", "crates/localize-store", "apps/desktop/src-tauri", "crates/adapters"]
+members = ["crates/localize-core", "crates/localize-store", "apps/desktop/src-tauri", "crates/adapters", "crates/patcher"]
 resolver = "2"
 
 [workspace.dependencies]
