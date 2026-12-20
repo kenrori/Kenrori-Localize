@@ -6,7 +6,12 @@ fn main() -> Result<()> {
     let [_, engine, root, pairs, out, rest @ ..] = args.as_slice() else {
         return Err("engine root pairs.json patch.json [font]".into());
     };
-    let p = localize_adapters::text::extract(Path::new(root), engine, "en", "vi")?;
+    let p = localize_adapters::text::extract(
+        Path::new(root),
+        engine,
+        &std::env::var("SAMPLE_SOURCE").unwrap_or_else(|_| "en".into()),
+        "vi",
+    )?;
     let temp = tempfile::tempdir()?;
     let mut db = localize_store::Store::open(&temp.path().join("test.sqlite"))?;
     let id = db.import_bytes(&serde_json::to_vec(&p)?, "sample", false)?;

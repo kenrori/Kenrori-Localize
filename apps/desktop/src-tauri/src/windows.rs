@@ -1,7 +1,10 @@
 use kenrori_localize::{local_path, scan, Detection, Library, View};
 use localize_store::{inspect, Report, Summary};
 use serde::Serialize;
-use std::{fs, sync::Mutex};
+use std::{
+    fs,
+    sync::{Arc, Mutex},
+};
 use tauri::{Manager, State};
 use uuid::Uuid;
 
@@ -11,7 +14,8 @@ struct Pending {
     data: Vec<u8>,
 }
 struct Session {
-    lib: Mutex<Library>,
+    lib: Arc<Mutex<Library>>,
+    unity: kenrori_localize::UnityTools,
     scanned: Mutex<Vec<Detection>>,
     pending: Mutex<Option<Pending>>,
     update: Mutex<Option<(Uuid, std::path::PathBuf)>>,
@@ -283,7 +287,8 @@ pub fn start() {
                 }
             }
             app.manage(Session {
-                lib: Mutex::new(lib),
+                lib: Arc::new(Mutex::new(lib)),
+                unity: Default::default(),
                 scanned: Mutex::new(Vec::new()),
                 pending: Mutex::new(None),
                 update: Mutex::new(None),
@@ -295,6 +300,7 @@ pub fn start() {
             editor,
             suggest,
             native_patch,
+            unity_tools,
             export_rows,
             import_rows,
             choose_project,
@@ -313,8 +319,13 @@ pub fn start() {
             resume,
             ready
         ])
-        .run(tauri::generate_context!())
-        .expect("Không mở được Kenrori Localize");
+        .build(tauri::generate_context!())
+        .expect("Không mở được Kenrori Localize")
+        .run(|app, event| {
+            if matches!(event, tauri::RunEvent::Exit) {
+                app.state::<Session>().unity.shutdown()
+            }
+        });
 }
 
 #[tauri::command]
@@ -429,4 +440,36 @@ fn native_patch(
         .native_patch(id, &root, &action, bytes.as_deref())
         .map_err(message)?;
     Ok(true)
+}
+
+#[tauri::command]
+async fn unity_tools(
+    state: State<'_, Session>,
+    id: Uuid,
+    request: kenrori_localize::UnityAction,
+) -> Reply<Option<serde_json::Value>> {
+    let Some(folder) = rfd::FileDialog::new()
+        .set_title("Chọn lại đúng bản Unity đã sao lưu")
+        .pick_folder()
+    else {
+        return Ok(None);
+    };
+    let root = local_path(&folder, true).map_err(message)?;
+    let files = if request.action == "install" {
+        let Some(files) = rfd::FileDialog::new()
+            .set_title("Chọn hai ZIP chính thức của BepInEx và XUnity")
+            .add_filter("ZIP", &["zip"])
+            .pick_files()
+        else {
+            return Ok(None);
+        };
+        files
+    } else {
+        vec![]
+    };
+    state
+        .unity
+        .control(state.lib.clone(), id, &root, request, &files)
+        .map(Some)
+        .map_err(message)
 }

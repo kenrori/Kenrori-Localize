@@ -70,6 +70,7 @@ Heal 100 HP[p]"##,
         samples.join("Game 3D mẫu/Demo_Data/globalgamemanagers"),
         "fixture",
     )?;
+    let unity = kenrori_localize::UnityTools::default();
     let mut next_font = 0;
     let mut exchange = Vec::new();
     for line in io::stdin().lock().lines() {
@@ -123,6 +124,22 @@ Heal 100 HP[p]"##,
                 args["source"].as_str().unwrap(),
                 args["target"].as_str().unwrap(),
             )?),
+            "unity_tools" => {
+                let root = samples.join("Game 3D mẫu").canonicalize()?;
+                let request: kenrori_localize::UnityAction =
+                    serde_json::from_value(args["request"].clone())?;
+                assert!(matches!(
+                    request.action.as_str(),
+                    "start" | "stop" | "status"
+                ));
+                unity.control(
+                    std::sync::Arc::new(std::sync::Mutex::new(Library::open(&db)?)),
+                    id(),
+                    &root,
+                    request,
+                    &[],
+                )?
+            }
             "native_patch" => {
                 let project = app.list()?.into_iter().find(|p| p.id == id()).unwrap();
                 let root = std::path::PathBuf::from(project.root);

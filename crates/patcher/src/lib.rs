@@ -1,6 +1,6 @@
 //! Offline delta packages. The archive is created here and never extracted by this program.
 mod journal;
-pub use journal::{install, remove, repair};
+pub use journal::{install, remove, repair, unity};
 use localize_core::{qa, Project};
 pub use localize_store::Result;
 use serde::{Deserialize, Serialize};
@@ -40,7 +40,7 @@ impl Patch {
             || self.edits.is_empty()
             || !matches!(
                 self.engine.as_str(),
-                "rpgmaker_mv" | "rpgmaker_mz" | "renpy" | "tyrano"
+                "rpgmaker_mv" | "rpgmaker_mz" | "renpy" | "tyrano" | "unity"
             )
             || self.font.is_some() && self.engine != "renpy"
             || self.version.is_empty()
@@ -71,7 +71,16 @@ pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<P
         }
         if e.needs_review
             || !qa(&p.engine, &e.text, &e.translation).errors.is_empty()
-            || edits.insert(e.id.clone(), e.translation.clone()).is_some()
+            || edits
+                .insert(
+                    if p.engine == "unity" {
+                        e.text.clone()
+                    } else {
+                        e.id.clone()
+                    },
+                    e.translation.clone(),
+                )
+                .is_some()
         {
             return Err("Cần kiểm tra câu dịch trước khi đóng gói.".into());
         }
@@ -91,7 +100,7 @@ pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<P
         version: version.into(),
         notes: notes.into(),
         edits,
-        source: if matches!(p.engine.as_str(), "renpy" | "tyrano") {
+        source: if matches!(p.engine.as_str(), "renpy" | "tyrano" | "unity") {
             p.source_lang.clone()
         } else {
             String::new()
@@ -113,7 +122,9 @@ pub fn archive(out: &Path, p: &Patch, exe: &[u8]) -> Result<()> {
     let mut file = tempfile::NamedTempFile::new_in(parent)?;
     let mut z = ZipWriter::new(&mut file);
     let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
-    let dir = if p.engine == "tyrano" {
+    let dir = if p.engine == "unity" {
+        "thư mục chứa *_Data của Unity. Cần BepInEx và XUnity tương thích. Gói có câu gốc dùng làm khóa. Không kèm plugin, cấu hình riêng hay dịch vụ trực tuyến. Dùng unity-plugins riêng khi có quyền dùng mod"
+    } else if p.engine == "tyrano" {
         "thư mục TyranoScript đã quét chứa data/scenario trực tiếp hoặc trong www, resources/app"
     } else if p.engine == "renpy" {
         "thư mục Ren’Py chứa game/ và mã nguồn .rpy"

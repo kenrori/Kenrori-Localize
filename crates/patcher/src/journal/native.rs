@@ -3,6 +3,7 @@
 use super::*;
 use serde_json::Value;
 mod renpy;
+pub mod unity;
 type Files = BTreeMap<String, Vec<u8>>;
 #[derive(Serialize, Deserialize, Clone, Default)]
 struct FileState {
@@ -41,7 +42,13 @@ impl Receipt {
         }
         Ok(r)
     }
-    fn allowed(&self, relative: &str) -> bool {
+    fn allowed(&self, group: &str, relative: &str) -> bool {
+        if self.engine == "unity" {
+            return unity::allowed(group, &self.target, relative);
+        }
+        if group != DIR {
+            return false;
+        }
         match self.engine.as_str() {
             "renpy" => renpy::allowed(relative),
             "tyrano" => {
@@ -59,14 +66,16 @@ impl Receipt {
     }
 }
 pub(super) fn handles(dir: &Path, op: &Op) -> bool {
-    matches!(op,Op::Install(p) if matches!(p.engine.as_str(),"renpy"|"tyrano"))
+    matches!(op,Op::Install(p) if matches!(p.engine.as_str(),"renpy"|"tyrano"|"unity"))
         || dir.join("native.json").symlink_metadata().is_ok()
 }
 fn path(root: &Path, rel: &str) -> Result<PathBuf> {
     if rel.contains([':', '\\', '\0'])
-        || rel
-            .split('/')
-            .any(|s| s.is_empty() || s.starts_with('.') || s.ends_with(['.', ' ']))
+        || rel.split('/').any(|s| {
+            s.is_empty()
+                || (s.starts_with('.') && !matches!(s, ".doorstop_version" | ".version"))
+                || s.ends_with(['.', ' '])
+        })
     {
         return Err(CONFLICT.into());
     }
@@ -118,7 +127,24 @@ fn source(root: &Path, r: &Receipt, originals: &Files) -> Result<Project> {
     Ok(project)
 }
 pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
-    let dir = root.join(DIR);
+    let action = match op {
+        Op::Install(p) => Action::Install(p),
+        Op::Repair => Action::Repair,
+        Op::Remove => Action::Remove,
+    };
+    run_group(root, DIR, action, space, fail)
+}
+enum Action<'a> {
+    Install(&'a Patch),
+    Setup(&'a Project, Files),
+    Repair,
+    Remove,
+}
+fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usize>) -> Result<()> {
+    let dir = root.join(group);
+    if group != unity::SESSION && root.join(unity::SESSION).symlink_metadata().is_ok() {
+        return Err("Tắt thu câu Unity trước khi thay đổi bản cài.".into());
+    }
     let exists = dir.try_exists()?;
     let mut lock = None;
     let mut receipt = if exists {
@@ -127,7 +153,7 @@ pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Resul
         }
         lock = Some(guard(&dir)?);
         Receipt::load(&dir)?
-    } else if let Op::Install(p) = op {
+    } else if let Action::Install(p) = op {
         p.validate()?;
         Receipt {
             engine: p.engine.clone(),
@@ -139,10 +165,23 @@ pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Resul
             pending: false,
             files: BTreeMap::new(),
         }
+    } else if let Action::Setup(p, _) = &op {
+        Receipt {
+            engine: p.engine.clone(),
+            project: p.project_id.ok_or(CONFLICT)?,
+            source: p.source_lang.clone(),
+            target: p.target_lang.clone(),
+            build: p.extra["build_id"].as_str().ok_or(CONFLICT)?.into(),
+            files: BTreeMap::new(),
+            pending: false,
+            version: None,
+        }
+    } else if matches!(op, Action::Remove) {
+        return Ok(());
     } else {
         return Err(CONFLICT.into());
     };
-    if receipt.pending && !matches!(op, Op::Repair) {
+    if receipt.pending && !matches!(op, Action::Repair) {
         return Err("Hãy sửa lần ghi bị ngắt trước khi tiếp tục.".into());
     }
     let objects = dir.join(&receipt.build);
@@ -151,7 +190,7 @@ pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Resul
     }
     let mut current = Files::new();
     for (name, record) in &receipt.files {
-        if !receipt.allowed(name) {
+        if !receipt.allowed(group, name) {
             return Err(CONFLICT.into());
         }
         for key in [&record.original, &record.installed, &record.planned]
@@ -163,7 +202,7 @@ pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Resul
         let actual = content(&path(root, name)?)?;
         let digest = actual.as_deref().map(hash);
         if digest != record.installed
-            && !(matches!(op, Op::Repair)
+            && !(matches!(op, Action::Repair)
                 && (digest == record.original || receipt.pending && digest == record.planned))
         {
             return Err(CONFLICT.into());
@@ -178,9 +217,14 @@ pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Resul
             pristine.insert(name.clone(), object(&objects, key)?);
         }
     }
-    let clean = source(root, &receipt, &pristine)?;
+    let mut clean = source(root, &receipt, &pristine)?;
+    if receipt.engine == "unity" && !matches!(op, Action::Remove | Action::Repair) {
+        unity::remember(root, &mut clean, &mut pristine)?;
+    }
     let mut desired = Files::new();
-    let version = if let Op::Install(p) = op {
+    let is_setup = matches!(op, Action::Setup(..));
+    let is_repair = matches!(op, Action::Repair);
+    let version = if let Action::Install(p) = op {
         p.validate()?;
         if receipt.engine != p.engine
             || receipt.project != p.project
@@ -193,17 +237,41 @@ pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Resul
         desired = match p.engine.as_str() {
             "renpy" => renpy::prepare(&clean, p)?,
             "tyrano" => prepare_ks(root, &clean, &pristine, p)?,
+            "unity" => unity::prepare(&pristine, p)?,
             _ => return Err(CONFLICT.into()),
         };
         Some(p.version.clone())
-    } else if matches!(op, Op::Repair) {
+    } else if let Action::Setup(p, files) = op {
+        if p.engine != "unity"
+            || receipt.engine != "unity"
+            || p.extra["build_id"] != receipt.build
+            || Some(receipt.project) != p.project_id && group != unity::PLUGINS
+        {
+            return Err(CONFLICT.into());
+        }
+        desired = files;
+        if group == unity::SESSION {
+            if exists {
+                return Err("Đã có phiên thu câu. Dừng phiên trước.".into());
+            }
+            let url = String::from_utf8(desired.remove("url").ok_or(CONFLICT)?)?;
+            desired.insert(
+                unity::CONFIG.into(),
+                unity::config(&pristine, &receipt.source, &receipt.target, Some(&url))?,
+            );
+        }
+        Some(group.into())
+    } else if matches!(op, Action::Repair) {
         receipt.version.clone()
     } else {
         None
     };
     let mut originals = Files::new();
+    if desired.is_empty() && is_setup {
+        return Err("Không có tệp plugin mới.".into());
+    }
     for name in desired.keys() {
-        if !receipt.allowed(name) {
+        if !receipt.allowed(group, name) {
             return Err(CONFLICT.into());
         }
         if !receipt.files.contains_key(name) {
@@ -225,7 +293,7 @@ pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Resul
         if desired.contains_key(name) {
             continue;
         }
-        let key = if matches!(op, Op::Repair) {
+        let key = if is_repair {
             &record.installed
         } else {
             &record.original

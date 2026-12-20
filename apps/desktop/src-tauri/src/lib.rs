@@ -1,3 +1,5 @@
+mod bridge;
+pub use bridge::{Bridge, UnityAction, UnityTools};
 mod ai;
 pub use ai::Request;
 mod font;
@@ -45,7 +47,7 @@ impl Library {
         } else {
             localize_adapters::text::extract(&hit.root, &hit.engine, source, target)?
         };
-        if project.entries.is_empty() {
+        if project.entries.is_empty() && hit.engine != "unity" {
             return Err("Không có câu nào trong các tệp được hỗ trợ.".into());
         }
         let base = if hit.root.ends_with("www") {
@@ -257,10 +259,13 @@ impl Library {
 }
 
 fn supports_patch(engine: &str) -> bool {
-    matches!(engine, "renpy" | "tyrano")
+    matches!(engine, "renpy" | "tyrano" | "unity")
 }
 fn can_patch(p: &localize_core::Project) -> bool {
-    supports_patch(&p.engine) && p.extra.get("build_id").is_some_and(|v| v.is_string())
+    supports_patch(&p.engine)
+        && p.extra.get("build_id").is_some_and(|v| v.is_string())
+        && (p.engine != "unity"
+            || p.extra.get("adapter").and_then(|v| v.as_str()) == Some("unity-v2"))
 }
 impl Library {
     pub fn native_patch(

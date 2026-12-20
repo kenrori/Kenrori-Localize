@@ -25,6 +25,11 @@ fn run(mut args: Vec<String>) -> Result<()> {
         args.push(ask("Nhập thư mục gốc đã quét của bản game đã sao lưu.")?);
     }
     match args.as_slice(){
+ [op,root,action,files @ ..] if op=="unity-plugins"=>{
+    let path=Path::new(root);
+    if action!="status"{localize_patcher::unity::plugins(path,action,&files.iter().map(PathBuf::from).collect::<Vec<_>>())?;}
+    println!("{}",serde_json::to_string(&localize_patcher::unity::status(path)?)?);
+ }
  [op,db,id,version,notes,zip,flag,options @ ..] if op=="pack" && flag=="--rights"=>{
  if !cfg!(all(windows,target_arch="x86_64")){return Err("Hãy đóng gói bằng Patcher Windows x64.".into());}
  let path=Path::new(db);

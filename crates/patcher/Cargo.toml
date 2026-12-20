@@ -21,7 +21,8 @@ serde_json.workspace=true
 sha2.workspace=true
 tempfile.workspace=true
 fs2="=0.4.3"
-zip={version="=6.0.0",default-features=false}
+zip={version="=6.0.0",default-features=false,features=["deflate-flate2-zlib-rs"]}
+ureq={version="=3.6.0",default-features=false,features=["rustls","platform-verifier"]}
 
 [target.'cfg(windows)'.build-dependencies]
 tauri-winres="=0.3.7"

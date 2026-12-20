@@ -1,3 +1,4 @@
+import { UnityTools } from "./UnityTools";
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 const actions = {
@@ -63,6 +64,14 @@ export function NativePatch({
               dụng mọi câu đã dịch đạt QA, kể cả bản nháp. Hãy gỡ trước khi đổi
               build game.
             </p>
+            {engine === "unity" && (
+              <UnityTools
+                id={id}
+                busy={busy}
+                setBusy={setBusy}
+                report={setError}
+              />
+            )}
             {engine === "renpy" && (
               <p>
                 <label>

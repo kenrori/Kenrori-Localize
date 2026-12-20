@@ -1,4 +1,5 @@
-//! Conservative text-only readers. Never run scripts, execute plugins or open archives.
+//! Data-only readers. Never run game scripts or execute plugins.
+pub mod unity;
 use super::*;
 pub const TYRANO_ROOTS: [&str; 3] = ["", "www/", "resources/app/"];
 fn scenario_dirs(root: &Path) -> Result<Vec<PathBuf>> {
@@ -50,9 +51,7 @@ pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
     }
     let unity = unity_data(root)?;
     if !unity.is_empty() {
-        let files = unity.iter().any(|d| d.join("StreamingAssets").is_dir())
-            || UNITY_DIRS.iter().any(|d| root.join(d).is_dir());
-        hits.push(("unity", "*_Data · Unity".into(), files));
+        hits.push(("unity", "*_Data · Unity".into(), unity.len() == 1));
     }
     Ok(hits)
 }
@@ -236,26 +235,7 @@ pub fn extract_originals(
     let root = root.canonicalize()?;
     let mut files = vec![];
     if engine == "unity" {
-        if !tgt
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-        {
-            return Err("Mã ngôn ngữ không hợp lệ.".into());
-        }
-        let dirs = unity_data(&root)?;
-        if dirs.len() != 1 {
-            return Err("Hãy chọn đúng một game Unity.".into());
-        }
-        let streaming = dirs[0].join("StreamingAssets");
-        if streaming.is_dir() {
-            gather(&root, &streaming, ext, &mut files)?;
-        }
-        for dir in UNITY_DIRS {
-            let path = root.join(dir).join(tgt).join("Text");
-            if path.is_dir() {
-                gather(&root, &path, ext, &mut files)?;
-            }
-        }
+        return unity::extract(&root, src.trim(), tgt.trim());
     } else if engine == "tyrano" {
         let dirs = scenario_dirs(&root)?;
         if dirs.len() != 1 {
@@ -306,9 +286,7 @@ pub fn extract_originals(
             fs::read_to_string(root.join(rel))?
         };
         let data = data.trim_start_matches('\u{feff}');
-        if engine == "unity" {
-            unity(&file, data, &mut entries);
-        } else if engine == "tyrano" {
+        if engine == "tyrano" {
             tyrano(&file, data, &mut entries)
         } else {
             renpy(&file, data, &mut entries);
@@ -516,50 +494,4 @@ fn unity_data(root: &Path) -> Result<Vec<PathBuf>> {
         }
     }
     Ok(result)
-}
-fn pair(line: &str) -> Option<(String, String)> {
-    if line.starts_with("//") || line.starts_with("r:") || line.starts_with("sr:") {
-        return None;
-    }
-    let mut text = String::new();
-    let mut tr = String::new();
-    let mut right = false;
-    let mut chars = line.chars();
-    while let Some(c) = chars.next() {
-        if c == '=' && !right {
-            right = true;
-            continue;
-        }
-        let buf = if right { &mut tr } else { &mut text };
-        if c == '\\' {
-            let next = chars.next().unwrap_or('\\');
-            let decoded = match next {
-                'r' => '\r',
-                'n' => '\n',
-                't' => '\t',
-                '=' | '\\' => next,
-                _ => {
-                    buf.push('\\');
-                    next
-                }
-            };
-            buf.push(decoded);
-        } else {
-            buf.push(c);
-        }
-    }
-    (right && !text.trim().is_empty()).then_some((text, tr))
-}
-fn unity(file: &str, data: &str, out: &mut Vec<Entry>) {
-    for (i, line) in data.lines().enumerate() {
-        if file.contains("/StreamingAssets/") {
-            if !line.trim().is_empty() {
-                out.push(row(file, i + 1, line, "dialogue", "", file));
-            }
-        } else if let Some((text, tr)) = pair(line) {
-            let mut e = row(file, i + 1, &text, "dialogue", "", file);
-            e.translation = tr;
-            out.push(e);
-        }
-    }
 }

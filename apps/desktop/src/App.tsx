@@ -599,7 +599,7 @@ export default function App() {
                   ? "Thử đổi từ khóa tìm kiếm."
                   : archived
                     ? "Dự án lưu trữ sẽ xuất hiện ở đây."
-                    : "Quét game MV/MZ hoặc nhập tệp JSON từ bản Python."}
+                    : "Quét game hoặc nhập dự án JSON đã lưu."}
               </p>
             </div>
           )}
@@ -700,7 +700,7 @@ export default function App() {
                   ))}
                 </>
               ) : (
-                <p>Không thấy đủ dấu hiệu RPG Maker MV hoặc MZ.</p>
+                <p>Chưa nhận diện được RPG Maker MV/MZ, Ren’Py, TyranoScript hoặc Unity.</p>
               )
             ) : (
               <>

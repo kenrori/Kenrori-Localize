@@ -1,6 +1,7 @@
 mod native;
 use super::*;
 use localize_adapters::{inventory, render};
+pub use native::unity;
 use serde_json::json;
 use std::{
     collections::BTreeSet,
@@ -109,14 +110,21 @@ pub fn remove(root: &Path) -> Result<()> {
     run(root, Op::Remove, u64::MAX, None)
 }
 
-fn guard(dir: &Path) -> Result<File> {
+struct Guard(File);
+impl Drop for Guard {
+    fn drop(&mut self) {
+        // Unix flock otherwise outlives this operation during a concurrent fork/exec.
+        let _ = self.0.unlock();
+    }
+}
+fn guard(dir: &Path) -> Result<Guard> {
     let path = dir.join("lock");
     if path.canonicalize()? != path || path.is_symlink() {
         return Err(CONFLICT.into());
     }
     let f = File::options().read(true).write(true).open(path)?;
     f.try_lock().map_err(|_| "Có lần cài khác đang chạy.")?;
-    Ok(f)
+    Ok(Guard(f))
 }
 fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
     if root.is_symlink() || !root.is_dir() {
@@ -360,7 +368,7 @@ mod tests {
         let dir = t.path().canonicalize()?;
         File::create_new(dir.join("lock"))?;
         let held = guard(&dir)?;
-        let inherited = held.try_clone()?;
+        let inherited = held.0.try_clone()?;
         assert!(guard(&dir).is_err());
         drop(held);
         let next = guard(&dir)?;

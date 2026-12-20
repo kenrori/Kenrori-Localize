@@ -240,8 +240,15 @@ def main():
             editor.fill(tr)
             page.locator(".row.selected").filter(has_text=tr).wait_for()
             assert text("Dựng bản thử").count() == 0
-            if engine in ("Ren’Py","TyranoScript"):
+            if engine in ("Ren’Py","TyranoScript","Unity"):
                 text("Quản lý bản dịch").click()
+                if engine == 'Unity':
+                    text("Kiểm tra plugin").click()
+                    page.locator(".unity-status").filter(has_text="Đã dừng").wait_for()
+                    text("Bật thu câu").click()
+                    page.locator(".unity-status").filter(has_text="Đang thu").wait_for()
+                    text("Dừng thu câu").click()
+                    page.locator(".unity-status").filter(has_text="Đã dừng").wait_for()
                 for label in ["Cài hoặc cập nhật", "Sửa chữa", "Gỡ bản dịch"]:
                     text(label).click()
                     text("Đã xác minh · "+label).wait_for()

@@ -5,6 +5,8 @@ edition = "2021"
 publish = false
 
 [dependencies]
+lz4_flex={version="=0.14.2",default-features=false,features=["std","safe-decode","safe-encode","checked-decode"]}
+lzma-rust2={version="=0.26.1",default-features=false,features=["std"]}
 encoding_rs="=0.8.35"
 regex="1"
 localize-core.workspace = true

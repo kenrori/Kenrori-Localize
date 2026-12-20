@@ -244,3 +244,28 @@ impl Store {
         )?)
     }
 }
+
+impl Store {
+    /// Add a previously unseen Unity line to just this build. Repeated requests keep manual edits.
+    pub fn capture(&mut self, id: Uuid, build: &str, e: Entry) -> Result<(Entry, bool)> {
+        let tx = self
+            .db
+            .transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let owner:bool=tx.query_row("SELECT json_extract(metadata,'$.engine')='unity' AND json_extract(metadata,'$.build_id')=? FROM projects WHERE id=?",params![build,id.to_string()],|r|r.get(0))?;
+        if !owner
+            || e.file != "(khi chơi)"
+            || !e.translation.is_empty()
+            || e.text.trim().is_empty()
+            || e.text.len() > 16384
+        {
+            return Err("Sai dự án Unity hoặc câu không hợp lệ.".into());
+        }
+        let changed=tx.execute("INSERT INTO segments(project_id,ordinal,legacy_id,data) SELECT ?1,COALESCE(MAX(ordinal),-1)+1,?2,?3 FROM segments WHERE project_id=?1 ON CONFLICT(project_id,legacy_id) DO NOTHING",params![id.to_string(),e.id,serde_json::to_string(&e)?])?;
+        let current = segment(&tx, id, &e.id)?;
+        if current.text != e.text || current.skip || current.needs_review {
+            return Err("Cần đối chiếu câu.".into());
+        }
+        tx.commit()?;
+        Ok((current, changed == 1))
+    }
+}
