@@ -104,9 +104,14 @@ async fn inspect_language(state: State<'_, Session>, index: usize) -> Reply<serd
         .get(index)
         .cloned()
         .ok_or("Hãy quét lại game.")?;
-    tauri::async_runtime::spawn_blocking(move || hit.inspect_language().map_err(message))
-        .await
-        .map_err(message)?
+    // Do not decompress several large bundles at once when switching games.
+    static PROBE: Mutex<()> = Mutex::new(());
+    tauri::async_runtime::spawn_blocking(move || {
+        let _read = PROBE.lock().map_err(message)?;
+        hit.inspect_language().map_err(message)
+    })
+    .await
+    .map_err(message)?
 }
 
 #[tauri::command]

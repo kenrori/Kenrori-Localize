@@ -245,3 +245,50 @@ it("suggests Chinese from game content, supports correction and never defaults t
   });
   await screen.findByText("Chưa có dự án");
 });
+
+it("keeps late scan results separate and lets users retry or enter a custom language", async () => {
+  let done!: (result: unknown) => void;
+  const slow = new Promise((resolve) => {
+    done = resolve;
+  });
+  let retries = 0;
+  const result = {
+    code: "zh-CN",
+    kind: "likely",
+    samples: ["出发！"],
+    checked: 5,
+    skipped: 0,
+  };
+  call.mockImplementation(async (cmd, args) => {
+    if (cmd === "scan_folder")
+      return ["One", "Two"].map((root) => ({
+        engine: "unity",
+        root,
+        capabilities: { extract: true },
+        evidence: [],
+      }));
+    if (cmd === "inspect_language") {
+      if ((args as { index: number }).index === 0) return slow;
+      if (!retries++) throw Error("Tệp chưa sẵn sàng");
+      return { ...result, code: "ko", samples: ["계속하기"] };
+    }
+    return [];
+  });
+  render(<App />);
+  await screen.findByText("Chưa có dự án");
+  fireEvent.click(screen.getByText("Quét game"));
+  await screen.findByText(/Đang phân tích/);
+  fireEvent.click(screen.getByText("Two"));
+  fireEvent.click(await screen.findByText("Thử lại"));
+  done(result);
+  await screen.findByText("계속하기");
+  const source = () => screen.getByLabelText<HTMLSelectElement>("Nguồn");
+  expect(source().value).toBe("ko");
+  fireEvent.change(source(), { target: { value: "custom" } });
+  fireEvent.change(screen.getByLabelText("Mã Nguồn"), { target: { value: "pt-BR" } });
+  fireEvent.click(screen.getByText(/Dùng lại gợi ý/));
+  expect(source().value).toBe("ko");
+  fireEvent.click(screen.getByText("One"));
+  await screen.findByText("出发！");
+  expect(source().value).toBe("zh-CN");
+});

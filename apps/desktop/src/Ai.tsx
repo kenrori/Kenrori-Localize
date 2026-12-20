@@ -39,7 +39,7 @@ export function Ai({
     }
   }
   return (
-    <div className="tray">
+    <div className="tray"><h3>Gợi ý trên máy</h3>
       <label>
         Dịch vụ AI
         <select

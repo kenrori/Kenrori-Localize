@@ -83,6 +83,7 @@ type Props = {
   selection?: Entry;
   blocked: boolean;
   block: (b: boolean) => void;
+  correct: () => void;
   onSelect: (e: Entry) => void;
   update: (view: View, e: Entry) => void;
 };
@@ -92,6 +93,7 @@ export function Workspace({
   selection,
   blocked,
   block,
+  correct,
   onSelect,
   update,
 }: Props) {
@@ -161,7 +163,7 @@ export function Workspace({
         e.ctrlKey ||
         e.metaKey ||
         blocked ||
-        document.querySelector("[role=dialog]") ||
+        document.querySelector("dialog[open], [role=dialog]") ||
         e.target instanceof HTMLSelectElement
       )
         return;
@@ -270,7 +272,7 @@ export function Workspace({
         <div className="langs">
           <span>#</span>
           <span>
-            Nguyên văn <b className="locale">{p.source}</b>
+            Nguyên văn <button className="locale edit-code" title="Sửa ngôn ngữ nguồn" disabled={blocked} onClick={correct}>{p.source} <ChevronDown/></button>
           </span>
           <span>
             Bản dịch <b className="locale">{p.target}</b>
@@ -418,7 +420,7 @@ export function Workspace({
               </div>
             )}
             <Editor
-              key={p.id + selection.id}
+              key={p.id + p.source + selection.id}
               id={p.id}
               entry={selection}
               view={v}
