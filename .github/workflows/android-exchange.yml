@@ -23,8 +23,10 @@ jobs:
           set -euo pipefail
           sudo setfacl -m u:$(id -un):rw /dev/kvm
           image="system-images;android-30;google_apis;x86_64"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "emulator" "platforms;android-35" "build-tools;35.0.0" "$image"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "platforms;android-35" "build-tools;35.0.0" "$image"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd --name exchange --package "$image"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
           adb start-server
           "$ANDROID_HOME/emulator/emulator" @exchange -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -no-metrics >"$RUNNER_TEMP/boot.log" 2>&1 &
           echo $! >"$RUNNER_TEMP/boot.pid"
@@ -33,3 +35,15 @@ jobs:
         run: |
           if ! kill -0 "$(cat "$RUNNER_TEMP/boot.pid")"; then tail -40 "$RUNNER_TEMP/boot.log"; exit 1; fi
           bash apps/web/tests/android/run.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kenrori-localize-web-test
+          path: |
+            apps/web/index.html
+            apps/web/style.css
+            apps/web/app.js
+            apps/web/icon.svg
+            apps/web/app.webmanifest
+            apps/web/sw.js
+          if-no-files-found: error
+          retention-days: 7
