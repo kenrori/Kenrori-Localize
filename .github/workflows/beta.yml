@@ -1,0 +1,119 @@
+name: Kenrori Localize Beta
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/beta.yml'
+      - 'apps/desktop/**'
+      - 'crates/**'
+      - 'Cargo.*'
+      - 'packaging/**'
+      - 'tools/beta*.mjs'
+      - 'tools/check_patcher.py'
+  push:
+    tags: ['v*-beta.*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  portable:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+      CARGO_PROFILE_RELEASE_STRIP: symbols
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup update stable --no-self-update
+      - run: rustup default stable
+      - run: node --test tools/beta.test.mjs
+      - run: npm ci && npm run typecheck && npm test && npm run build
+        working-directory: apps/desktop
+      - run: cargo build --locked --release -p kenrori-localize -p localize-patcher --bins --example package_fixture
+      - name: Assemble and verify the Windows x64 archive
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $version = (Get-Content apps/desktop/package.json -Raw | ConvertFrom-Json).version
+          $tag = "v$version"
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne $tag) { throw "Wrong tag" }
+          node tools/beta.mjs $tag
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $archive = "Kenrori-Localize-$tag-windows-x64.zip"
+          New-Item -ItemType Directory -Path target/distribute | Out-Null
+          $out = "target/distribute/$archive"
+          $files = @('kenrori-localize.exe', 'kenrori-localize-patcher.exe', 'HUONG-DAN.txt', 'THIRD-PARTY.txt', 'SHA256SUMS.txt')
+          $paths = $files | ForEach-Object { "target/portable/$_" }
+          Compress-Archive -LiteralPath $paths -DestinationPath $out -CompressionLevel Optimal
+          Expand-Archive -LiteralPath $out -DestinationPath target/verified
+          if (Compare-Object $files (Get-ChildItem target/verified -Force).Name) { throw "Unexpected ZIP contents" }
+          foreach ($name in $files) {
+            if ((Get-FileHash "target/portable/$name").Hash -ne (Get-FileHash "target/verified/$name").Hash) { throw $name }
+          }
+          foreach ($name in $files[0..1]) {
+            $exe = Get-Item "target/verified/$name"
+            if ($exe.VersionInfo.ProductVersion -ne $version) { throw "Wrong version on $name" }
+            Write-Host "$name $version · $($exe.Length) bytes"
+          }
+          $app = Start-Process target/verified/kenrori-localize.exe -ArgumentList '--smoke-test' -PassThru
+          if (-not $app.WaitForExit(90000)) { $app.Kill(); throw "WebView2 timeout" }
+          if ($app.ExitCode -ne 0) { throw "WebView2 smoke check failed" }
+          python tools/check_patcher.py --portable
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $hash = (Get-FileHash $out -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  $archive" | Set-Content -Encoding ascii "target/distribute/SHA256SUMS.txt"
+          Write-Host "Verified $archive SHA256 $hash"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-portable
+          path: target/distribute/
+          if-no-files-found: error
+          retention-days: 7
+
+  prerelease:
+    needs: portable
+    if: github.ref_type == 'tag' && startsWith(github.ref_name, 'v') && contains(github.ref_name, '-beta.') && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-portable
+      - name: Publish only a verified Beta of the current main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          test "$(gh api "repos/$GH_REPO/commits/$tag" --jq .sha)" = "$GITHUB_SHA"
+          archive="Kenrori-Localize-$tag-windows-x64.zip"
+          digest="$(sha256sum "$archive" | cut -d' ' -f1)"
+          test "$(tr -d '\r' < SHA256SUMS.txt)" = "$digest  $archive"
+          cat > notes.md <<NOTES
+          **Windows 10/11 x64 · Bản Beta chưa ký số**
+
+          Tải **$archive** ở phần Assets. Đối chiếu SHA-256, giải nén vào thư mục riêng rồi mở **kenrori-localize.exe**. Dùng **kenrori-localize-patcher.exe** để tạo, cài hoặc gỡ gói bản dịch. Cần Microsoft Edge WebView2. Không cần cài Python, Rust hay Node.js.
+
+          - Biên tập dự án ngoại tuyến, tự lưu SQLite và kiểm tra mã điều khiển. AI tắt mặc định.
+          - RPG Maker MV/MZ, Ren’Py có nguồn .rpy, TyranoScript có .ks và Unity qua BepInEx cùng XUnity phù hợp.
+          - Unity đã thử dữ liệu, cài đặt và giao thức thu. Chưa xác minh hiển thị trong game đang chạy. Không kèm game, plugin hay bản dịch mẫu.
+          - Đóng game, sao lưu dữ liệu, thử trên bản sao và gỡ bản vá trước khi đổi build. Giữ riêng dự án cũ.
+
+          [Cách sử dụng](https://github.com/$GH_REPO/blob/$tag/apps/desktop/README.md) · [Từng engine và giới hạn](https://github.com/$GH_REPO/blob/$tag/docs/localize/NATIVE.md)
+
+          SHA-256 của ZIP · $digest
+          NOTES
+          gh release create "$tag" "$archive" SHA256SUMS.txt --verify-tag --prerelease --latest=false \
+            --title "Kenrori Localize $tag · Windows x64" --notes-file notes.md
+          gh release view "$tag" --json isDraft,isPrerelease,assets -q '(.isDraft == false) and .isPrerelease and (.assets | length == 2)' | grep -qx true

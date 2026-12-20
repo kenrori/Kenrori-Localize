@@ -1,0 +1,84 @@
+# Chuyển các engine còn lại sang Rust
+
+Các mốc dưới đây tiếp tục nhánh tích hợp sau 3d067e1. Mỗi mốc có kiểm thử trước khi sửa, thử trên bản sao được phép sử dụng rồi mới chuyển engine. Không phát hành game, tài nguyên, save hoặc plugin. Gói thử trên GitHub Actions chỉ dùng dữ liệu tổng hợp.
+
+## Ren’Py
+
+Trong thư viện, chọn **Quét game** rồi chọn thư mục có game chứa tệp .rpy. Trích xuất mới với đúng cặp ngôn ngữ, sửa câu, chờ tự lưu. Những dự án trước đợt chuyển đổi thiếu mã build cần giữ riêng để đối chiếu. Không dùng trực tiếp JSON cũ để ghi vào game. Không trộn hai công cụ cài đặt. Dùng công cụ cũ để gỡ bản vá cũ trước khi quét.
+
+1. Đóng game, tạo một bản sao sạch để thử, chọn **Quản lý bản dịch**. Nếu cần, đánh dấu chọn font, bấm **Cài hoặc cập nhật**, chọn lại đúng bản cài rồi chọn TTF hoặc OTF có quyền sử dụng. Lần cập nhật không chọn font sẽ bỏ font đã cài của gói này.
+2. Bản Rust tạo bộ lọc của Ren’Py trong game/zz_kenrori_localize.rpy và font tùy chọn. Không ghi đè script gốc. Tệp .rpy sử dụng ngôn ngữ của chính engine, gồm khối init được Ren’Py thực thi. Máy người chơi không cần cài trình thông dịch Python riêng hoặc công cụ Python của dự án.
+3. Bộ lọc tra theo nguyên văn. Nếu cùng câu có nhiều bản dịch hoặc chỉ dịch một lần xuất hiện, ứng dụng dừng để bạn đối chiếu. Chưa hỗ trợ dịch trực tiếp từ .rpa hoặc .rpyc không có nguồn .rpy. Không tháo gói hay chạy script game khi quét.
+4. Chọn **Sửa chữa** nếu gián đoạn. Chọn **Gỡ bản dịch** trước khi đổi build. Các tệp do Kenrori Localize tạo chỉ bị gỡ khi khớp bản ghi. Cache RPC2 của bộ lọc được chuyển vào thư mục lưu trữ khi khớp dấu nguồn của Ren’Py. Nếu không rõ nguồn, dừng và kiểm tra bản cài. Không nạp đối tượng Python từ cache.
+
+Để đóng gói trên Windows x64, lấy project_id từ **Xuất dịch**, đóng ứng dụng rồi dùng PowerShell. Chỉ xác nhận --rights khi có quyền phân phối câu dịch và font. Có thể bỏ cả phần --font và đường dẫn font.
+
+```powershell
+$db = Join-Path $env:LOCALAPPDATA "com.kenrori.localize\library.sqlite"
+.\kenrori-localize-patcher.exe pack $db "UUID" P1 "Bản dịch thử" ".\kenrori-localize-P1.zip" --rights --font "D:\Fonts\NotoSans-Regular.ttf"
+```
+
+Giải nén ở ngoài game. Chạy Patcher trong gói, chọn 1 để cài, 2 để sửa, 3 để gỡ. Chọn thư mục chứa game/. Gói mang chênh lệch theo ID và font nếu đã chọn. Script được dựng lại từ nguồn trên máy người chơi. Đối chiếu SHA-256 và nguồn tải trước khi sử dụng. Đây là gói thử chưa ký.
+
+### Kiểm chứng
+
+- f2993df tái hiện bốn câu bị bỏ qua. 60a572a bổ sung nhận diện người nói có thuộc tính, hậu tố, lựa chọn điều kiện và nhiều chuỗi giao diện, bộ lọc giữ hàm cũ, font, nhật ký ghi trước, Patcher và nút trong trình biên tập. Thư viện md-5 0.10.6 dùng MIT hoặc Apache-2.0 chỉ đối chiếu định dạng cache RPC2 của Ren’Py. Các tệp và backup vẫn dùng SHA-256.
+- Debian 13 x64, [renpy-thequestion 8.3.4+dfsg-2+deb13u1](https://deb.debian.org/debian/pool/main/r/renpy/), SHA-256 gói 2e4453b436ed967ded040de02d33512bfa3104f2a413212e3da30dfa22e9bb9f. Đối chiếu debian/copyright, Expat cho nguồn chung và ngoại lệ theo thành phần. Chỉ dùng cục bộ. Không phân phối tài nguyên. Chạy runtime cùng phiên bản từ Debian trong thư mục tách biệt. Font Noto Sans Regular theo OFL 1.1.
+- `cargo build --locked -p localize-patcher --bin kenrori-localize-patcher --example engine_package`. Trên hai bản sao tách biệt dùng `target/debug/examples/engine_package renpy <bản-nguồn> <ánh-xạ.json> <patch.json-mới> <font.ttf>`. Ánh xạ là đối tượng JSON từ nguyên văn sang bản dịch. Chỉ dùng với mẫu có quyền chỉnh sửa. Thử trích 184 mục, sửa ba mục qua SQLite rồi chạy `kenrori-localize-patcher install <bản-thử> <patch.json>`. Kiểm tra trước, sau và sau hai lượt remove bằng Ren’Py lint với kiểm tra runtime cục bộ. Đối chiếu script gốc. Chạy thêm Xvfb, Mesa GL2 ở 1.280 × 720, chọn nhánh đầu, kiểm tra nhãn, tên và lời thoại đã dịch trên màn hình. Debian không sinh cache .rpyc khi lint, phần RPC2 kiểm tra riêng bằng fixture.
+- Chạy `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --locked`, `cargo build --workspace --locked`, `cargo build --example fixture --locked`, npm ci, typecheck, test, build trong apps/desktop, Chromium + SQLite và pytest trong venv với KENRORIGT_HOME tạm. Đạt 36/0/0 Rust, 6/0/0 UI và 98/0/0 Python. Chromium kiểm tra cài, sửa, gỡ và mở lại trên màn hình hẹp. Hoàn tác bằng nút Gỡ trên đúng build rồi dùng mã 3d067e1 và bản sao DB đã giữ trước đó.
+- [Windows desktop](https://github.com/kenrori/Kenrori-Localize/actions/runs/50609232040), [Android](https://github.com/kenrori/Kenrori-Localize/actions/runs/50609232017) và [Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50609232014) đạt 4/4 tác vụ. Ren’Py PASSED cho phạm vi tệp nguồn.
+
+## TyranoScript
+
+Chọn thư mục trò chơi có data/scenario, www/data/scenario hoặc resources/app/data/scenario. Nếu có nhiều bộ kịch bản, chọn thư mục con của đúng bản cài. Cần .ks dạng nguồn. Không giải nén app.asar. Trình đọc bỏ qua chú thích và khối script. Đọc lời thoại, người nói và thuộc tính text tĩnh trong glink, button, ptext, mtext. Không đổi tên đích lựa chọn. Xuống dòng trong lời thoại tạo [r]. Giữ nguyên các mã gốc. Đặt font trong dự án TyranoScript của bạn nếu cần, công cụ không thay font của engine này.
+
+Thao tác quét, tự lưu, **Quản lý bản dịch** và đóng gói như trên, bỏ --font. Đóng game trước khi ghi. Chọn đúng thư mục như khi quét. Kịch bản CP932 sau dịch được ghi UTF-8 để hỗ trợ tiếng Việt. Khi gỡ, khôi phục byte gốc theo SHA-256, kể cả BOM và kết thúc dòng CRLF. Gỡ trước khi quét lại hay nâng cấp game. Gặp .bak, thiếu backup, file bị đổi, hoặc sai build thì dừng. Không xóa .bak và không tự trộn dữ liệu. Nếu phiên ghi bị ngắt, chọn **Sửa chữa** rồi thử lại.
+
+### Kiểm chứng
+
+- 1c754da, e06bec8 và c500c79 tái hiện lỗi trước khi sửa. fff1f98 và 6e2bba4 bổ sung xử lý theo vùng byte, nhật ký, đóng gói, quét, QA và nút quản lý. Kiểm thử P0-03, P1 → P2, hai nút trùng tên khác đích, từ chối chèn lệnh, CP932 và cả ba kiểu thư mục. encoding_rs 0.8.35 có điều khoản Apache-2.0 hoặc MIT và BSD-3-Clause theo Cargo.toml của thư viện.
+- [Mẫu TyranoScript của STRIKEWORKS](https://github.com/ShikemokuMK/tyranoscript/tree/4868f30bca2d9bfdfd8239d9d1471e0ce7381730) có LICENCE.txt cho phép chỉnh sửa để tạo tác phẩm, cấm phân phối lại framework. Chỉ thử trên bản sao cục bộ gồm index.html, data và tyrano. Không đưa tài nguyên vào Git, CI hoặc ZIP.
+- Dùng cùng lệnh build ở trên. Chạy `target/debug/examples/engine_package tyrano <bản-nguồn> <ánh-xạ.json> <patch.json-mới>` rồi install trên bản sao. Trích 220 mục, dịch 5 mục gồm lời thoại trước và sau lựa chọn cùng ba nút. Chromium 1280 × 720 chặn truy cập ngoài, qua màn hình bắt đầu, đến scene1.ks, xác nhận câu đầu tiên, cả ba nhãn và câu sau từng nhánh. 3/3 trước, 3/3 sau cài và 3/3 sau hai lượt remove. So sánh đệ quy data đúng từng byte. Lặp lại đóng gói sau khi bổ sung thư mục lồng nhau, đạt thêm 3/3 nhánh và khôi phục đúng byte. Hoàn tác bằng nút Gỡ bản dịch trước khi quay về 9728e27 và DB đã sao lưu.
+- Cùng lệnh kiểm tra như Ren’Py. 40 Rust, 6 UI, 98 Python, không lỗi hoặc bỏ qua, Chromium và SQLite đạt. [Desktop Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50610318652), [Android](https://github.com/kenrori/Kenrori-Localize/actions/runs/50610318585) và [Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50610318650) đạt 4/4 tác vụ. TyranoScript PASSED cho .ks dạng nguồn.
+
+## Unity
+
+**Chuẩn bị.** Chọn game cho phép dùng mod và bản sao ngoại tuyến, đóng game và sao lưu trước khi thao tác. Chọn **Quét game**, chỉ đến thư mục chứa đúng một thư mục `*_Data`. Dùng mã nguồn, đích của XUnity, chẳng hạn `es` và `vi`. Chọn **Trích xuất**. Có thể mở dự án rỗng để thu khi chơi. Quét lại tạo dự án riêng, vì vậy giữ đúng UUID của dự án có câu thu được.
+
+- Reader Rust dò chuỗi UTF-8 có tiền tố độ dài trong level, .assets và gói Unity thông dụng. Đọc thêm văn bản trong StreamingAssets, gồm JSON, CSV, TSV và script dạng văn bản. Hỗ trợ UnityFS không nén, LZ4, LZ4HC và LZMA có giới hạn. Cũng có bộ đọc UnityRaw và UnityWeb đời cũ. Không gỡ bảo vệ, không sửa asset, không nạp đối tượng hoặc thực thi game khi quét. Giới hạn một tệp văn bản 50 MiB, một tệp nhị phân hoặc dữ liệu bundle sau giải nén 512 MiB và 500.000 mục. Gói lạ, quá lớn hoặc sai cấu trúc có thể bị từ chối.
+- Đây là dò ứng viên. Có thể gặp tên nội bộ nhất là với chữ Latin. Kiểm tra trước khi dịch. XUnity tra nguyên văn, một khóa áp dụng cho mọi lần xuất hiện. Khi phát hiện các bản dịch mâu thuẫn hoặc khác người nói, kiểm tra ngữ cảnh trước khi dùng. Nhập tệp .txt UTF-8 của đúng ngôn ngữ đích từ BepInEx/Translation hoặc AutoTranslator/Translation. Bỏ qua biểu thức r: và sr:. Biến động tệp thu khi chơi không đổi mã build. Thay đổi dữ liệu nguồn của game sẽ chặn cài hoặc gỡ bằng bản vá cũ.
+
+**Cài plugin.** Từ **Quản lý bản dịch**, chọn **Kiểm tra plugin**. Chỉ cài khi cần. Bản Windows phải có EXE cùng tên với thư mục dữ liệu bỏ đuôi _Data. Tùy kiến trúc x86 hoặc x64, chọn hai ZIP chính thức bằng **Cài từ 2 ZIP** hoặc chủ động **Tải và cài từ GitHub**. Tùy chọn sau cần mạng. Kiểm tra SHA-256 theo [danh sách đã ghim](../../crates/patcher/src/journal/native/unity/packages.rs) trước khi đọc nội dung ZIP.
+
+| Runtime | BepInEx | XUnity.AutoTranslator |
+|---|---|---|
+| Mono | [5.4.23.6](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6) | [5.6.4 BepInEx](https://github.com/bbepis/XUnity.AutoTranslator/releases/tag/v5.6.4) |
+| IL2CPP | [6.0.0-pre.2](https://github.com/BepInEx/BepInEx/releases/tag/v6.0.0-pre.2) | [5.6.4 BepInEx-IL2CPP](https://github.com/bbepis/XUnity.AutoTranslator/releases/tag/v5.6.4) |
+
+Không ghi đè DLL có sẵn khác nội dung. Gỡ plugin bằng chính trình quản lý đã cài. Gói của Kenrori Localize không phân phối lại plugin. BepInEx 6 đang ở giai đoạn thử nghiệm. Một số game IL2CPP cần phiên bản khác hoặc phụ thuộc bổ sung khi khởi chạy. Không bảo đảm tương thích ở mọi game.
+
+**Thu câu.** Đóng game, chọn **Bật thu câu**, chọn lại thư mục rồi mở game. Giữ ứng dụng đang chạy. Phiên CustomTranslate chỉ nghe trên 127.0.0.1 với cổng ngẫu nhiên và mã riêng, mỗi lần một dự án. Mặc định lưu câu mới trong SQLite, trả câu đã có bản dịch và không gửi văn bản ra mạng. Nếu chủ động chọn Ollama hoặc LM Studio, nhập tên mô hình đã cài trên máy. Gợi ý đạt QA được lưu dạng nháp. Chọn **Kiểm tra plugin** để xem số câu mới, đóng game rồi **Dừng thu câu**. Mở lại dự án để thấy các câu mới trong nhóm (khi chơi). Không chia sẻ URL phiên, cấu hình cá nhân hay các thư mục nhật ký.
+
+**Cài bản dịch.** Chọn **Cài hoặc cập nhật** sau khi dừng phiên. Dùng thư mục đã quét. Patcher ghi KenroriLocalize.txt trong BepInEx/Translation/vi/Text khi đích là vi. Giữ dịch vụ đã cấu hình của người chơi. Cấu hình mới để trống dịch vụ. Nếu cần dùng ngoại tuyến hãy kiểm tra cả dịch vụ có sẵn trước khi mở game. Tệp đầu ra tự động là _KenroriLocalize_capture.txt. Nếu có _KenroriGT_live.txt cũ, các khóa vừa dịch được tách khỏi tệp cũ có backup. Đóng gói như Ren’Py, bỏ --font. Kiểm tra quyền chia sẻ cả **nguyên văn** các khóa XUnity vì gói có chứa chúng.
+
+**Gỡ và khôi phục.** Dừng phiên, gỡ bản dịch, sau đó chỉ gỡ plugin đã cài bằng ứng dụng này nếu muốn. Nhật ký phiên, bản dịch và plugin độc lập. Dùng **Sửa chữa** hoặc **Sửa plugin** cho giao dịch bị ngắt. Nếu game, plugin hay người chơi đã sửa file, ứng dụng dừng để tránh ghi đè. Giữ nguyên dữ liệu, nhật ký và bản sao sạch. Không xóa BepInEx dùng chung. Luôn gỡ trước khi nâng build. Nếu ứng dụng bị ngắt khi thu, mở lại đúng dự án và chọn **Dừng thu câu** trước khi tiếp tục.
+
+Các lệnh PowerShell tương ứng cho người dùng Patcher, mỗi dòng là một thao tác riêng.
+
+```powershell
+$game = "D:\Games\MyGame"
+.\kenrori-localize-patcher.exe unity-plugins $game status
+.\kenrori-localize-patcher.exe unity-plugins $game install ".\BepInEx_win_x64_5.4.23.6.zip" ".\XUnity.AutoTranslator-BepInEx-5.6.4.zip"
+.\kenrori-localize-patcher.exe unity-plugins $game download
+.\kenrori-localize-patcher.exe unity-plugins $game repair
+.\kenrori-localize-patcher.exe unity-plugins $game remove
+```
+
+### Kiểm chứng
+
+- a11f0fe và 10350ec tái hiện thiếu nhãn, lời thoại, quản lý plugin và phiên thu. abc3d22 tái hiện khóa tệp Linux còn tồn tại do descriptor kế thừa. 3b8689e triển khai Rust, Tauri, SQLite, giải phóng khóa rõ ràng. 4b1d115 sửa đầu vào bài thử Windows để quét đúng dạng đường dẫn từ hộp thoại trước khi chuẩn hóa. Không bỏ kiểm tra đường dẫn mạng.
+- Mẫu [Kailius 1.0 của Walkator](https://github.com/Walkator/Kailius/releases/tag/1.0) có [giấy phép MIT](https://github.com/Walkator/Kailius/blob/master/LICENSE). Windows.zip SHA-256 `5575852b5d2c586b3092f35c6a8be08c7e96b0a8160cd058481af775c78af54f`. Chỉ thử cục bộ trên bản sao, không phân phối game hay thành phần bên thứ ba. Dùng dữ liệu đầy đủ Windows, nhận dạng Mono x64. Chạy cùng lệnh build như Ren’Py. Đặt SAMPLE_SOURCE=es rồi chạy `target/debug/examples/engine_package unity <bản-nguồn> <ánh-xạ.json> <patch.json-mới>`. Trích 924 ứng viên, chọn 5 nhãn menu trong level0. Kiểm tra cài bằng hai ZIP và bằng tải tự động. Cài bản dịch, sửa, gỡ bản dịch và plugin hai lần. So sánh toàn bộ Kailius_Data, EXE, save giả và mod khác khớp byte nguồn.
+- Dùng Mono 6.12.0.199 biên dịch riêng [TextHelper.cs của XUnity 5.6.4](https://github.com/bbepis/XUnity.AutoTranslator/blob/v5.6.4/src/XUnity.AutoTranslator.Plugin.Core/Utilities/TextHelper.cs) cùng trình kiểm tra cục bộ. Bộ đọc xác nhận đúng 5/5 cặp. Thử riêng một máy khách C# gửi GET theo [CustomTranslate](https://github.com/bbepis/XUnity.AutoTranslator/blob/v5.6.4/src/Translators/CustomTranslate/CustomTranslateEndpoint.cs) vào phiên Rust trên bản sao đầy đủ. Nhận 5/5 bản dịch từ SQLite và thu thêm một câu có dấu, khoảng trắng, dấu cộng và số. Dừng phiên khôi phục đúng cấu hình, gỡ bản dịch rồi mở lại DB có 925 mục. Không khởi chạy EXE của game hoặc nạp plugin vào tiến trình game. Chưa xác minh hiển thị, font hay tương tác thực tế của plugin trong Unity.
+- Bốn bộ dữ liệu giả Mono và IL2CPP × x86 và x64 qua cài, sửa, gỡ với các ZIP chính thức. Đây là phép thử tệp và phân loại kiến trúc. CI dùng dữ liệu tự tạo, gồm UnityFS LZ4, chặn tên ZIP vượt thư mục, xung đột mod, sai build, phiên trái phép, lưu và sửa tay. Chưa xác nhận mọi định dạng bundle bằng game thực hoặc tải mô hình AI thật.
+- Thư viện mới dùng lz4_flex 0.14.2 và zip 6.0.0 theo MIT, lzma-rust2 0.26.1 theo Apache-2.0, zlib-rs 0.6.10 theo Zlib, form_urlencoded 1.2.3 và ureq 3.6.0 theo MIT hoặc Apache-2.0. BepInEx và XUnity có giấy phép riêng, xem trang nguồn và điều khoản từng thành phần. Không cần Mono hay Python để chạy Kenrori Localize Rust. Hai công cụ này được dùng để kiểm thử. Hoàn tác phần Unity bằng quy trình gỡ ở trên rồi dùng mã c0a7639 với DB đã sao lưu.
+- 4b1d115 đạt 47/0/0 Rust Debian và 44/0/0 Windows, 6/0/0 UI và 98/0/0 Python bằng các lệnh ở phần Ren’Py, định dạng và clippy đạt. Chromium cùng SQLite thử nút kiểm tra plugin, bật và dừng phiên, cài, sửa, gỡ bản dịch và mở lại. Hộp thoại ở khung 360 px rộng 326 px, không cuộn ngang. Kiểm tra lại màn hình The Question, ba nhánh TyranoScript và phục hồi kịch bản trên bản này. [Desktop Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50634906520), [Android](https://github.com/kenrori/Kenrori-Localize/actions/runs/50634906530) và [Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50634906536) đạt 4/4 tác vụ. Unity PASSED cho dữ liệu, gói cài, plugin ở cấp tệp và giao thức thu.

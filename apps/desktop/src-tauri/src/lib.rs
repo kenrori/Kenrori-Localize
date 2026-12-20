@@ -1,0 +1,295 @@
+mod bridge;
+pub use bridge::{Bridge, UnityAction, UnityTools};
+mod ai;
+pub use ai::Request;
+mod font;
+pub use font::{read_font, Font};
+mod editor;
+pub use editor::Command;
+use localize_core::{progress, Entry, Progress};
+use localize_store::{Result, Store, Summary};
+use serde::Serialize;
+use std::{
+    collections::BTreeMap,
+    fs,
+    path::{Path, PathBuf},
+};
+use uuid::Uuid;
+
+pub struct Library(Store);
+#[derive(Serialize)]
+pub struct View {
+    pub trial_available: bool,
+    pub native_patch: bool,
+    pub dictionary: localize_store::Dictionary,
+    pub notices: BTreeMap<String, localize_core::Qa>,
+    pub entries: Vec<Entry>,
+    pub tree: BTreeMap<String, Progress>,
+    pub issues: BTreeMap<String, usize>,
+}
+
+impl Library {
+    pub fn open(path: &Path) -> Result<Self> {
+        Ok(Self(Store::open(path)?))
+    }
+    pub fn list(&self) -> Result<Vec<Summary>> {
+        self.0.list()
+    }
+    pub fn import(&mut self, bytes: &[u8], name: &str, copy: bool) -> Result<Uuid> {
+        self.0.import_bytes(bytes, name, copy)
+    }
+    pub fn extract_game(&mut self, hit: &Detection, source: &str, target: &str) -> Result<Uuid> {
+        if !hit.capabilities.extract || hit.root.canonicalize()? != hit.root {
+            return Err("Thư mục đã thay đổi, hãy quét lại.".into());
+        }
+        let project = if hit.capabilities.trial {
+            localize_adapters::clean_extract(&hit.root, &hit.engine, source.trim(), target.trim())?
+        } else {
+            localize_adapters::text::extract(&hit.root, &hit.engine, source, target)?
+        };
+        if project.entries.is_empty() && hit.engine != "unity" {
+            return Err("Không có câu nào trong các tệp được hỗ trợ.".into());
+        }
+        let base = if hit.root.ends_with("www") {
+            hit.root.parent().unwrap_or(&hit.root)
+        } else {
+            &hit.root
+        };
+        let name = base
+            .file_name()
+            .and_then(|v| v.to_str())
+            .unwrap_or(&hit.engine);
+        self.import(&serde_json::to_vec(&project)?, name, false)
+    }
+    pub fn build_trial(&self, id: Uuid, root: &Path, parent: &Path) -> Result<PathBuf> {
+        let project = self.0.project(id)?;
+        if !trial_available(&project) {
+            return Err("Hãy trích xuất từ game gốc trước khi dựng thử.".into());
+        }
+        localize_adapters::trial(&project, root, parent)
+    }
+    pub fn set_flags(&self, id: Uuid, pinned: bool, archived: bool) -> Result<()> {
+        self.0.set_flags(id, pinned, archived)
+    }
+    pub fn resume(&self, id: Uuid, file: &str, segment: &str) -> Result<()> {
+        self.0.resume(id, file, segment)
+    }
+    pub fn open_project(&self, id: Uuid) -> Result<View> {
+        let project = self.0.project(id)?;
+        let trial_available = trial_available(&project);
+        let native_patch = can_patch(&project);
+        let mut entries = project.entries;
+        let tree = progress(&entries);
+        let mut issues: BTreeMap<String, usize> = BTreeMap::new();
+        let notices = editor::redact(&self.0.engine(id)?, &mut entries);
+        for entry in &entries {
+            if notices.contains_key(&entry.id) {
+                let path = entry.file.replace('\\', "/");
+                let mut key = path.as_str();
+                loop {
+                    *issues.entry(key.to_string()).or_default() += 1;
+                    if key.is_empty() {
+                        break;
+                    }
+                    key = key.rsplit_once('/').map_or("", |(s, _)| s);
+                }
+            }
+        }
+        Ok(View {
+            trial_available,
+            native_patch,
+            notices,
+            dictionary: self.0.dictionary(id)?,
+            entries,
+            tree,
+            issues,
+        })
+    }
+}
+
+fn trial_available(project: &localize_core::Project) -> bool {
+    matches!(project.engine.as_str(), "rpgmaker_mv" | "rpgmaker_mz")
+        && project.extra.get("adapter").and_then(|v| v.as_str()) == Some("rpg-v1")
+        && project
+            .extra
+            .get("source_hashes")
+            .is_some_and(|v| v.is_object())
+}
+
+#[derive(Clone, Serialize)]
+pub struct Detection {
+    pub root: PathBuf,
+    pub engine: String,
+    pub evidence: Vec<String>,
+    pub capabilities: Capabilities,
+}
+
+#[derive(Clone, Serialize)]
+pub struct Capabilities {
+    pub detect: bool,
+    pub extract: bool,
+    pub trial: bool,
+    pub write: bool,
+    pub font: bool,
+    pub patch: bool,
+    pub remove: bool,
+}
+
+pub fn local_path(path: &Path, folder: bool) -> Result<PathBuf> {
+    let raw = path.to_string_lossy();
+    if !path.is_absolute()
+        || raw.starts_with(r"\\")
+        || raw.starts_with("//")
+        || path.is_symlink()
+        || (if folder {
+            !path.is_dir()
+        } else {
+            !path.is_file()
+                || path
+                    .extension()
+                    .is_none_or(|s| !s.eq_ignore_ascii_case("json"))
+        })
+    {
+        return Err("Hãy chọn tệp JSON hoặc thư mục cục bộ hợp lệ.".into());
+    }
+    Ok(path.canonicalize()?)
+}
+
+/// Walk the user-selected folder only. Never interpret JavaScript or follow links.
+pub fn scan(selected: &Path) -> Result<Vec<Detection>> {
+    let root = local_path(selected, true)?;
+    let mut stack = vec![(root.clone(), 0)];
+    let mut hits = Vec::new();
+    let mut scenarios = std::collections::BTreeSet::new();
+    let mut visited = 0;
+    while let Some((dir, depth)) = stack.pop() {
+        let safe = |rel: &str| {
+            let path = dir.join(rel);
+            path.is_file()
+                && !path.is_symlink()
+                && path
+                    .canonicalize()
+                    .is_ok_and(|p| p == path && p.starts_with(&root))
+        };
+        if safe("data/System.json") {
+            for (engine, core) in [
+                ("rpgmaker_mv", "js/rpg_core.js"),
+                ("rpgmaker_mz", "js/rmmz_core.js"),
+            ] {
+                if safe(core) {
+                    hits.push(Detection {
+                        root: dir.clone(),
+                        engine: engine.into(),
+                        evidence: vec!["data/System.json".into(), core.into()],
+                        capabilities: Capabilities {
+                            detect: true,
+                            extract: true,
+                            trial: true,
+                            write: false,
+                            font: false,
+                            patch: false,
+                            remove: false,
+                        },
+                    });
+                }
+            }
+        }
+        for (engine, evidence, extract) in localize_adapters::text::detect(&dir)? {
+            if engine == "tyrano" && !scenarios.insert(dir.join(&evidence)) {
+                continue;
+            }
+            hits.push(Detection {
+                root: dir.clone(),
+                engine: engine.into(),
+                evidence: vec![evidence],
+                capabilities: Capabilities {
+                    detect: true,
+                    extract,
+                    trial: false,
+                    write: extract && supports_patch(engine),
+                    font: extract && engine == "renpy",
+                    patch: extract && supports_patch(engine),
+                    remove: extract && supports_patch(engine),
+                },
+            });
+        }
+        if depth < 4 {
+            for item in fs::read_dir(&dir)? {
+                let item = item?;
+                visited += 1;
+                if visited > 50000 {
+                    return Err("Thư mục quá lớn. Hãy chọn gần thư mục game hơn.".into());
+                }
+                if item.file_type()?.is_dir()
+                    && item
+                        .path()
+                        .canonicalize()
+                        .is_ok_and(|p| p == item.path() && p.starts_with(&root))
+                {
+                    stack.push((item.path(), depth + 1));
+                }
+            }
+        }
+    }
+    hits.sort_by(|a, b| a.root.cmp(&b.root));
+    Ok(hits)
+}
+
+impl Library {
+    fn candidate(&self, id: Uuid, root: &Path) -> Result<localize_core::Project> {
+        let p = self.0.project(id)?;
+        if root.canonicalize()? != root || root.to_string_lossy() != p.root {
+            return Err("Hãy chọn lại đúng bản cài ban đầu.".into());
+        }
+        localize_adapters::clean_extract(root, &p.engine, &p.source_lang, &p.target_lang)
+    }
+    pub fn preview_update(&self, id: Uuid, root: &Path) -> Result<localize_store::Plan> {
+        self.0.preview_update(id, self.candidate(id, root)?)
+    }
+    pub fn apply_update(&mut self, id: Uuid, root: &Path, token: &str) -> Result<()> {
+        let candidate = self.candidate(id, root)?;
+        self.0.apply_update(id, candidate, token)
+    }
+    pub fn history(&self, id: Uuid) -> Result<Vec<localize_store::Snapshot>> {
+        self.0.history(id)
+    }
+    pub fn restore(&mut self, id: Uuid, snapshot: Uuid) -> Result<()> {
+        self.0.restore(id, snapshot)
+    }
+}
+
+fn supports_patch(engine: &str) -> bool {
+    matches!(engine, "renpy" | "tyrano" | "unity")
+}
+fn can_patch(p: &localize_core::Project) -> bool {
+    supports_patch(&p.engine)
+        && p.extra.get("build_id").is_some_and(|v| v.is_string())
+        && (p.engine != "unity"
+            || p.extra.get("adapter").and_then(|v| v.as_str()) == Some("unity-v2"))
+}
+impl Library {
+    pub fn native_patch(
+        &self,
+        id: Uuid,
+        root: &Path,
+        action: &str,
+        font: Option<&[u8]>,
+    ) -> Result<()> {
+        let p = self.0.project(id)?;
+        if !can_patch(&p) || root.canonicalize()?.to_string_lossy() != p.root {
+            return Err("Chọn đúng bản cài và trích xuất lại bằng bộ đọc mới.".into());
+        }
+        match action {
+            "install" => {
+                let mut patch = localize_patcher::create(&p, "local", "Bản thử tại chỗ", true)?;
+                if let Some(bytes) = font {
+                    patch = patch.with_font(bytes)?;
+                }
+                localize_patcher::install(root, &patch)
+            }
+            "repair" => localize_patcher::repair(root),
+            "remove" => localize_patcher::remove(root),
+            _ => Err("Thao tác không được hỗ trợ.".into()),
+        }
+    }
+}

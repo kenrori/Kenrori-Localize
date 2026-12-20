@@ -1,0 +1,151 @@
+# Kenrori Localize cho Windows x64
+
+Bản thử của thư viện dự án chạy cục bộ với WebView2. Mở ứng dụng, chọn **Nhập JSON**, chọn một tệp dự án Python từ thư mục projects. Kiểm tra số câu, trường chưa biết và cảnh báo mất thư mục game. Chọn **Nhập dự án** hoặc **Nhập bản sao** nếu cần một UUID độc lập. Chỉ chọn dữ liệu dự án tin cậy, không chọn settings.json. Tệp JSON gốc được giữ nguyên. Giới hạn tệp nhập hiện là 256 MiB.
+
+Tìm theo tên, engine hoặc đường dẫn. Khi hai tên giống nhau, đối chiếu đường dẫn và tám ký tự đầu của UUID. Ghim để ưu tiên hay lưu trữ để ẩn dự án khỏi danh sách chính. Chọn tệp, chọn câu rồi quay lại thư viện. **Mở tiếp** khôi phục lần chọn cuối. Tím là tỷ lệ dịch, xanh là tỷ lệ duyệt. QA hiển thị câu cần xem lại, lỗi mã điều khiển và cảnh báo độ dài. Biểu tượng mặt trời đổi sang giao diện sáng.
+
+**Quét game** mở hộp thoại chọn thư mục. Quét tối đa bốn cấp, 50.000 mục, nhận diện MV/MZ dựa trên System.json và tệp lõi tương ứng, cùng các mẫu văn bản ở bảng dưới. Không chạy JavaScript trong game. Với MV/MZ, đường dẫn kết quả trỏ tới thư mục chứa data/ và js/, có thể là www/ bên trong thư mục game. Các khả năng ghi và gỡ ở đây chỉ phản ánh phần Rust.
+
+## Khả năng theo engine
+
+Các cột ghi, font, đóng gói và gỡ nói về thao tác trên bản cài của người chơi. So sánh TTF/OTF trong trình biên tập dùng được độc lập với các cột này.
+
+| Engine | Nhận diện | Trích xuất Rust | Ghi game | Font trong game | Tạo bản vá | Gỡ |
+|---|---|---|---|---|---|---|
+| RPG Maker MV | data và rpg_core.js | JSON chuẩn | Patcher | Chưa | Patcher | Patcher |
+| RPG Maker MZ | data và rmmz_core.js | JSON chuẩn | Patcher | Chưa | Patcher | Patcher |
+| Ren’Py | game có .rpy, .rpa hoặc .rpyc | .rpy nguồn, lời thoại, menu và giao diện | Bộ lọc .rpy | TTF, OTF | Patcher | Ứng dụng hoặc Patcher |
+| TyranoScript | data/scenario, gồm www và resources/app | .ks UTF-8 hoặc CP932, lời thoại và lựa chọn | Thay .ks có backup | Chưa | Patcher | Ứng dụng hoặc Patcher |
+| Unity | một thư mục `*_Data` có dấu hiệu runtime | Asset, bundle hỗ trợ, StreamingAssets, XUnity, thu khi chơi | Từ điển XUnity và cấu hình | Chưa | Patcher | Ứng dụng hoặc Patcher |
+
+Với ba engine sau, chọn **Quét game** rồi **Trích xuất**. Sửa câu và chờ tự lưu. Đóng game, sao lưu và thử trên bản sao trước khi chọn **Quản lý bản dịch**. Xem [từng bước, phiên bản plugin và giới hạn đã kiểm thử](../../docs/localize/NATIVE.md). Cả ứng dụng và Patcher chạy độc lập với công cụ Python. Dựng bản thử, snapshot và chuyển build tự động hiện dành cho MV/MZ.
+
+Giữ các dự án cũ riêng để đối chiếu. Gỡ bản cài cũ bằng đúng công cụ đã cài, sau đó trích xuất mới. Không đưa gói trao đổi có ID và revision của desktop vào lệnh inject Python. Giao diện Ren’Py cần .rpy trực tiếp trong game để nhận dạng. Không trích xuất từ archive hoặc bytecode. Unity có thể tạo dự án chưa có câu để thu khi chơi. File XUnity theo đúng ngôn ngữ đích được nhập ở trạng thái chưa duyệt.
+
+## Gợi ý AI trên máy
+
+Chọn câu, mở **Gợi ý AI**, chọn Ollama hoặc LM Studio, nhập tên mô hình đang chạy cục bộ và bấm **Lấy gợi ý**. Chỉ dùng dịch vụ đáng tin và mô hình đã tải về. Dịch vụ riêng của bạn có thể có cài đặt mạng hoặc lưu lịch sử. Máy nhận yêu cầu ở 127.0.0.1, cổng 11434 hoặc 1234. Không cần khóa API. Kiểm tra câu gợi ý rồi bấm **Dùng bản nháp** để đưa vào trình sửa. Việc duyệt vẫn làm riêng. Đóng bảng để trở về mặc định tắt. Danh sách dịch vụ đám mây trong hướng dẫn Python thuộc công cụ tương thích.
+
+## Dựng và kiểm tra
+
+Cần Node 24, Rust stable kèm rustfmt và clippy, MSVC Build Tools, Windows SDK và WebView2. Từ gốc repo, dùng PowerShell 7.
+
+```powershell
+cd apps/desktop
+npm ci
+npm run typecheck
+npm test
+npm run build
+cd ../..
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo build -p kenrori-localize --locked
+target/debug/kenrori-localize.exe
+```
+
+Trên Linux có thể kiểm thử core và thư viện SQLite. Để thử tương tác bằng Chromium, sau khi dựng giao diện, cài Playwright Python trong venv và cung cấp Chromium. Chạy từ gốc repo.
+
+```sh
+cargo build --example fixture --locked
+python apps/desktop/test_browser.py
+```
+
+Cầu nối kiểm thử gọi Rust qua stdin với SQLite tạm. Bản desktop gọi lệnh Tauri nội bộ. Chỉ Rust mở hộp thoại tệp. Frontend nhận mã phiên xem trước để nhập đúng dữ liệu đã đọc và không thể yêu cầu đọc tệp tùy ý. Thư viện Windows nằm tại `%LOCALAPPDATA%\com.kenrori.localize\library.sqlite`. Đóng ứng dụng trước khi sao lưu thư mục. Khi quay lại, giữ bản sao toàn bộ, dùng DB trước nâng cấp hoặc mở lại JSON bằng công cụ Python.
+
+Workflow desktop-check chỉ chạy thử trên PR, không phát hành. Tham số `--smoke-test` mở DB tạm có một dự án tổng hợp và thoát khi WebView đã nhận danh sách và tiêu đề khớp.
+
+## Biên tập
+
+Chọn câu để sửa bản dịch. Sau 450 ms không gõ thêm, ứng dụng gửi bản sửa với số phiên bản hiện tại. Chờ **Đã lưu** trước khi đóng. Nếu xuất hiện lỗi, sửa mã điều khiển, số, biến, thẻ hoặc ngắt dòng. **Bỏ sửa** quay về giá trị đã lưu. **Duyệt câu** là thao tác riêng. Sửa lại nội dung sẽ bỏ duyệt. **Hoàn tác** khôi phục thay đổi câu gần nhất của dự án, kể cả một lô nhập hoặc thay thế.
+
+Dùng ô tìm và bộ lọc trong tệp, rồi chọn **Thay thế**. Đối chiếu tổng số và tối đa 20 dòng xem trước. Nút áp dụng thay đổi toàn bộ kết quả đã lọc trong tệp. **Từ điển** lưu thuật ngữ và cách xưng hô riêng theo dự án. **Bộ nhớ** chỉ gợi ý các bản đã duyệt có cùng nguyên văn, tệp, người nói, loại và ngữ cảnh. Người dịch tự chọn gợi ý.
+
+**Xuất dịch** tạo tệp JSON mới. Người hiệu đính chỉ sửa translation. Giữ nguyên schema, UUID, ngôn ngữ, danh sách ID, nguyên văn và revision. **Nhập dịch** kiểm tra mọi dòng rồi ghi chung trong một giao dịch. Nếu đã có bản sửa mới, xuất lại để đối chiếu. Không chia sẻ toàn bộ DB hoặc tệp chứa dữ liệu chưa được phép gửi.
+
+### Đo với dữ liệu tổng hợp
+
+Ở gốc repo, sau khi dựng giao diện, dùng `cargo build --release --examples --locked`. Chạy `target/release/examples/measure 10000` và `python apps/desktop/test_browser.py 10000`, lặp lại với 50000 và 100000. Có thể dùng getrusage(RUSAGE_CHILDREN) trong tiến trình Python riêng cho từng lượt để lấy đỉnh RSS của phép đo Rust. Chương trình Chromium đi qua cầu nối Playwright. Không dùng thời gian đó làm số liệu WebView2.
+
+## Dựng bản thử RPG Maker MV và MZ
+
+Chỉ dùng trên bản sao mà bạn được phép chỉnh sửa. MV đã được kiểm tra bằng trình thông dịch sự kiện CoreScript với dữ liệu tự viết. MZ 1.8.1 đã được kiểm tra bằng trình thông dịch của mẫu SRPG Gear MZ với bản dịch thử riêng. Hãy kiểm tra plugin, hình ảnh và bố cục trong dự án của bạn. Luồng này tạo thư mục nội dung web riêng để kiểm tra cục bộ. Chưa có bộ cài hoặc EXE chạy game trong bản thử.
+
+1. Chọn **Quét game** và đối chiếu tên engine, đường dẫn cùng hai tệp nhận diện. Đặt mã ngôn ngữ nguồn, chẳng hạn `en` hoặc `ja`, và đích `vi`. Chọn **Trích xuất** ở đúng thư mục. Mỗi lần tạo một dự án độc lập.
+2. Mở dự án, chọn tệp và câu, sửa bản dịch, chờ lưu. Kiểm tra mã màu, biến, số, thẻ và xuống dòng. Câu chưa dịch hoặc được bỏ qua giữ nguyên văn. Bản dịch có lỗi chặn hoặc cần xem lại sẽ dừng quá trình dựng.
+3. Chọn **Dựng bản thử**. Chọn lại đúng thư mục chứa `data` và `js` của bản gốc, rồi chọn nơi lưu bên ngoài game. Ứng dụng kiểm tra nguồn, tạo thư mục mới có tiền tố `kenrori-localize-`, đọc lại dữ liệu, so khớp và hiển thị đường dẫn. Nếu dữ liệu hoặc plugin đổi, giữ dự án cũ và trích xuất lại để đối chiếu.
+4. Kiểm tra kết quả độc lập trong môi trường phát triển hợp lệ. Ứng dụng không khởi chạy game, EXE hay plugin. Để hoàn tác, giữ bản gốc, lưu lại phần biên tập cần thiết và bỏ riêng thư mục thử vừa tạo sau khi kiểm tra đường dẫn.
+
+Phạm vi gồm tiêu đề, thuật ngữ, một số trường dữ liệu chuẩn, lời thoại, lựa chọn, sự kiện bản đồ, sự kiện chung và trận đánh. Nhãn nhánh 402 được đồng bộ với lựa chọn 102 theo mức lồng. Mã script, lệnh plugin, ghi chú và khóa dữ liệu được giữ nguyên. Tệp JavaScript được sao chép để giữ môi trường chạy, không đưa bản thử này lên mạng hoặc gửi cho người chơi. Bỏ qua thư mục save, saves, tệp ẩn, phần mở rộng .rpgsave, .rmmzsave và .bak. Tài nguyên ngoài các thư mục web chuẩn hoặc nội dung riêng của plugin có thể cần kiểm tra thêm.
+
+### Kiểm chứng trong MV
+
+Dùng Git, Rust, Python có Playwright và Chromium. Chạy tại gốc repo, dùng một thư mục độc lập cho [CoreScript chính thức](https://github.com/rpgtkoolmv/corescript/tree/182e31449707ba7e406db0485c44c2a9d11e2dcd) theo giấy phép MIT.
+
+```sh
+git clone https://github.com/rpgtkoolmv/corescript.git ../mv-engine
+cargo build --locked --example engine_trial
+python tools/verify_mv.py ../mv-engine
+```
+
+Phép thử đọc đúng các đối tượng Git ở bản đã ghim, ghép mã theo thứ tự của CoreScript và dùng dữ liệu tự tạo trong thư mục tạm. Chromium chỉ nhận tài nguyên cục bộ. Kiểm tra hai nhánh trước và sau khi trích xuất, biên tập qua SQLite, đóng mở lại và dựng bản thử. Bốn kết quả phải đúng lựa chọn, lời đáp, biến 42 và mã màu. Phép thử này kiểm tra xử lý sự kiện MV, chưa đo hiển thị font hoặc xác nhận giao diện game đầy đủ.
+
+### Kiểm tra ngoại tuyến trên máy có RPG Maker MZ
+
+Bạn có thể xác minh trong engine trên máy đã cài RPG Maker mà vẫn giữ toàn bộ mã engine tại chỗ. Chỉ cần một dự án trống mới tạo và tệp HTML. Không cần cài bộ công cụ Rust hay Python để chạy trang này.
+
+1. Tạo một dự án trống trong RPG Maker MZ mà bạn có quyền dùng. Không dùng game tải từ mạng, thư mục có plugin hoặc bản cài đã chỉnh sửa. Trang sẽ chạy JavaScript trong thư mục `js` của dự án đã chọn.
+2. Lấy [Kenrori-Localize-R4.html](../../tools/Kenrori-Localize-R4.html) bằng nút **Download raw file** của GitHub. Đặt tệp cạnh `index.html`, cùng cấp với `js`, giữ nguyên phần mở rộng `.html`.
+3. Mở tệp vừa lưu bằng Chrome hoặc Edge. Chọn **RPG Maker MZ** rồi **Chạy kiểm tra**. Trang nạp `js/libs/pixi.js`, `rmmz_core.js`, `rmmz_managers.js`, `rmmz_objects.js` và `rmmz_windows.js` từ máy. Trang không gọi máy chủ hay khởi chạy game.
+4. Kiểm tra cả bốn lượt. Ở bản gốc, **Enter** đến **Camp**, **Return** đến **Gate**. Ở bản dịch, **Đi vào** đến **Trại**, **Quay lại** đến **Cổng**. Người nói MZ đổi từ **Guide** thành **Hướng dẫn viên**. Cả hai bản phải giữ mã màu 2 và giá trị biến 42.
+5. Khi đạt, chọn **Lưu báo cáo JSON**. Chỉ chia sẻ `kenrori-localize-r4-mz.json` và xác nhận đã chạy trong dự án trống có quyền sử dụng. Không gửi mã nguồn engine, game, save hoặc khóa bản quyền. Nếu gặp lỗi, cung cấp tên phiên bản và thông báo lỗi sau khi bỏ thông tin cá nhân. Để hoàn tác, xóa riêng tệp HTML đã thêm.
+
+Trang dùng các sự kiện tự viết trước và sau khi dịch bằng Rust và SQLite. Phép thử kiểm tra logic hội thoại bằng engine thật trên máy. Kết quả không xác nhận hình ảnh, font hay toàn bộ game. Báo cáo chỉ chứa phiên bản lược đồ, engine, phiên bản engine, mã SHA-256 của mẫu và kết quả bốn lượt. Cần đối chiếu nguồn của báo cáo trước khi nghiệm thu.
+
+### Dành cho người kiểm tra mã
+
+Dùng Python có Playwright, Chromium và bản CoreScript MV đã nêu ở trên. Chạy từ gốc repo. Lệnh cuối chỉ dùng sau khi nhận được báo cáo MZ, giữ báo cáo ngoài Git.
+
+```sh
+cargo build --locked --example engine_trial
+python tools/r4_samples.py
+python tools/check_r4.py --mv-checkout ../mv-engine
+python tools/r4_samples.py --mz-report ../kenrori-localize-r4-mz.json
+```
+
+`r4_samples.py` dựng lại hai mẫu bằng bộ đọc, SQLite và bộ dựng rồi so byte với dữ liệu nhúng. Chỉ thêm `--refresh` khi chủ đích cập nhật mẫu trong HTML. Nếu Chrome được quản lý chặn mở tệp cục bộ, `check_r4.py --localhost --mv-checkout ../mv-engine` dùng Playwright xử lý các yêu cầu nội bộ trong bộ nhớ. Kết quả này phải ghi tách biệt với lần mở tệp trực tiếp. Không dùng kết quả của MV để xác minh MZ.
+
+## So sánh hai font
+
+Trong một dự án đang mở, chọn câu rồi bấm **So sánh font**. Chọn hai tệp TTF hoặc OTF tin cậy trên máy, tối đa 16 MiB mỗi tệp. Chỉnh nội dung, cỡ chữ, chiều rộng và số dòng dùng chung. Trên màn hình hẹp, chuyển **Xem A** và **Xem B**. Nếu khung rộng hơn màn hình, cuộn ngang để giữ đúng tỷ lệ.
+
+- Mở dòng **chữ tiếng Việt** để xem những ký tự dựng sẵn còn thiếu trong bộ 178 chữ. Dòng **Thiếu trong câu** dùng đúng các ký tự hiện có. NFC và NFD so sánh hai cách biểu diễn Unicode mà không sửa câu đã lưu. Dấu tổ hợp được hiển thị với vòng tròn chấm và mã Unicode.
+- Kiểm tra **Tràn ngang** và **Tràn dòng** độc lập. Độ rộng dùng phép đo của trình duyệt. Một ký tự nhìn thấy vẫn có thể thiếu trong font nếu trình duyệt chọn font khác để hiển thị.
+- Đây là mô phỏng. Plugin, mã điều khiển, kích thước khung, nét viền và cách ngắt dòng trong game có thể khác. Đối chiếu trong game trước khi chọn font chính thức. Đóng bảng để bỏ bản xem thử. Không cài, đóng gói hoặc chép font vào game.
+
+## Khi game MV hoặc MZ cập nhật
+
+1. Trước khi cập nhật, gỡ bản vá của bạn và giữ một bản sao game sạch. Nếu dự án được trích bằng bản cũ thiếu manifest, giữ riêng dự án đó để đối chiếu. Trích lại bản gốc có manifest trước khi đổi build.
+2. Cập nhật game ở đúng bản cài. Mở dự án, chọn **Cập nhật game → So sánh bản cài**. Chọn thư mục gốc chứa data và js. Ứng dụng so mã SHA-256, tên game, mã game nếu có, gói và lõi engine. Nếu game đã chuyển chỗ hoặc đổi nhận dạng, dừng để đối chiếu thủ công.
+3. Kiểm tra từng nhóm. Chỉ **Giữ nguyên** nhận bản dịch tự động. **Đổi** và **Chưa rõ** cần đọc lại, kể cả khi chỉ khác con số hoặc người nói. Đối chiếu bản dịch tham khảo trong bảng trước khi xác nhận. **Loại bỏ** nằm ngoài tổng mới và còn trong lịch sử.
+4. Chọn **Xác nhận cập nhật**. Nguồn và trạng thái biên tập được kiểm tra lần nữa. Sau đó dịch, kiểm tra QA và duyệt các câu còn thiếu. Cần xuất gói dịch ngoài mới vì revision đã đổi.
+5. Để trở lại, chọn **Cập nhật game → Chọn bản này → Khôi phục dự án**. Lịch sử ghi giờ UTC. Dữ liệu câu và bản dịch trở lại trạng thái đã lưu. Từ điển dùng chung trong dự án. Lịch sử hoàn tác từng lần gõ bắt đầu lại khi chuyển phiên bản. Snapshot không chứa bộ cài game, bạn vẫn cần game sạch đúng build để dựng thử.
+
+## Đóng gói cho Windows x64
+
+Kenrori Localize Patcher là công cụ dòng lệnh độc lập kèm menu tiếng Việt. Với MV/MZ, chỉ dùng trường JSON chuẩn đã trích. Với các engine khác, xem [hướng dẫn đóng gói](../../docs/localize/NATIVE.md). Giữ bản sạch và thử trước trên một bản sao. Không đóng gói game, bản dựng thử, save, plugin hay khóa API. Chỉ kèm font Ren’Py và câu dịch có quyền phân phối.
+
+**Người dịch** duyệt các câu, kiểm tra QA, thử trên bản sao, rồi chọn **Xuất dịch** trong trình biên tập để xem UUID đầy đủ tại trường `project_id` của gói JSON. Đóng ứng dụng. Dùng PowerShell 7 ở nơi đã giải nén Patcher. Thay UUID, phiên bản, ghi chú và tên ZIP của mình. Chỉ dùng `--rights` khi có quyền phân phối tất cả câu đã dịch, kể cả bản nháp đã qua QA. Đánh dấu bỏ qua hoặc xóa phần chưa được phép trước khi tạo gói.
+
+```powershell
+$db = Join-Path $env:LOCALAPPDATA "com.kenrori.localize\library.sqlite"
+.\kenrori-localize-patcher.exe pack $db "UUID-của-dự-án" P1 "Bản thử đầu tiên" ".\kenrori-localize-P1.zip" --rights
+```
+
+Gói chứa EXE, patch.json có engine, nền tảng, UUID, mã build SHA-256, khóa và câu dịch, hướng dẫn theo engine và CHANGELOG.txt. Với Unity, khóa là nguyên văn câu đã dịch. Với Ren’Py có thể thêm font. Gói không ký số. Kiểm tra nguồn và mã băm qua kênh đáng tin cậy trước khi chạy. Phiên bản P1/P2 do người dịch đặt, độc lập với phiên bản game. Dữ liệu thử trong CI chỉ dùng cho game giả lập tự viết.
+
+**Người chơi** đóng game, sao lưu, giải nén gói tin cậy ở thư mục khác. Chạy EXE, gõ 1 rồi nhập đường dẫn tới đúng thư mục đã quét. Với MV, thường là www. Với MZ, thường là thư mục game. Để cập nhật cùng build, dùng mục 1 của gói tiếp theo. Không chạy đồng thời game hay công cụ cập nhật trong lúc cài.
+
+- Chọn 2 khi lần trước bị ngắt. Patcher đối chiếu hash và quay lại trạng thái trước thao tác bị ngắt. Nếu giao dịch trước đã xong, mục này chỉ sửa tệp đã trở lại đúng gốc có chứng cứ.
+- Chọn 3 để gỡ trước khi nâng phiên bản game. Sau khi khôi phục, thư mục riêng .kenrori-localize được đổi thành .kenrori-localize-archive-<UUID> trong game để giữ bằng chứng và backup cục bộ. Không gửi thư mục này cho người khác.
+- Nếu báo xung đột, không chép đè tệp game hoặc dùng .bak lạ. Giữ nhật ký, kiểm tra bản cài bằng nguồn chính thức và dùng bản sạch riêng đúng build. Mod thay đổi trong phạm vi kiểm tra cũng có thể làm mã build khác đi. Không xóa BepInEx hoặc thư mục mod dùng chung.

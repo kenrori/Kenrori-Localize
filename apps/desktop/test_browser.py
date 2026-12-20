@@ -1,0 +1,267 @@
+"""Run from the repository root after npm run build and cargo build --example fixture."""
+import json
+import subprocess
+import sys
+from time import perf_counter
+from pathlib import Path
+from urllib.parse import urlsplit
+
+root = Path("apps/desktop/dist").resolve()
+exe = Path("target/debug/examples/fixture" + (".exe" if sys.platform == "win32" else ""))
+
+
+def assets(route):
+    path = (root / (urlsplit(route.request.url).path.lstrip("/") or "index.html")).resolve()
+    if root in path.parents and path.is_file():
+        route.fulfill(path=path)
+    else:
+        route.abort()
+
+
+def measure(page, size):
+    page.set_default_timeout(60000)
+    page.get_by_text("Benchmark",exact=True).wait_for()
+    start = perf_counter()
+    page.get_by_text("Benchmark",exact=True).click()
+    page.locator(".row").first.wait_for()
+    assert page.locator(".row").count() == 50
+    opened = perf_counter()
+    search = page.get_by_label("Tìm trong tệp")
+    search.fill(f"Câu mẫu {size-1}")
+    page.locator(".row").filter(has_text=f"Câu mẫu {size-1}").wait_for()
+    assert page.locator(".row").count() == 1
+    filtered = perf_counter()
+    page.locator(".row").click()
+    editor = page.get_by_label("Sửa bản dịch")
+    page.locator(".row.selected").wait_for()
+    start_save = perf_counter()
+    editor.fill(f"Dịch {size-1}")
+    page.locator(".row.selected").filter(has_text=f"Dịch {size-1}").wait_for()
+    saved = perf_counter()
+    page.get_by_role("button",name="Thư viện").click()
+    page.get_by_text("Mở tiếp").click()
+    page.locator(".row.selected").filter(has_text=f"Dịch {size-1}").wait_for()
+    print(f"{size}: open={(opened-start)*1000:.0f}ms filter={(filtered-opened)*1000:.0f}ms "
+          f"save={(saved-start_save)*1000:.0f}ms")
+
+
+def main():
+    from playwright.sync_api import sync_playwright
+
+    size = int(sys.argv[1]) if len(sys.argv)>1 else 0
+    cmd = [str(exe)] if not size else [str(Path("target/release/examples") / exe.name), str(size)]
+    with subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                          encoding="utf-8") as process, sync_playwright() as pw:
+        def send(cmd, args):
+            process.stdin.write(json.dumps([cmd, args]) + "\n")
+            process.stdin.flush()
+            return json.loads(process.stdout.readline())
+
+        browser = pw.chromium.launch(executable_path="/usr/bin/chromium" if Path("/usr/bin/chromium").exists() else None)
+        page = browser.new_page(viewport={"width": 1200, "height": 760})
+        page.set_default_timeout(4000)
+        errors = []
+        page.on("pageerror", lambda error: errors.append(str(error)))
+        page.route("**/*", assets)
+        page.expose_function("invokeFixture", send)
+        page.add_init_script("window.__TAURI_INTERNALS__={invoke:(cmd,args)=>window.invokeFixture(cmd,args||{})}")
+        page.goto("http://localhost/")
+        if size:
+            measure(page, size)
+            assert not errors, errors
+            browser.close()
+            process.stdin.close()
+            return
+        text = lambda s: page.get_by_text(s, exact=True)
+        text("Chưa có dự án").wait_for()
+        assert page.title() == "Kenrori Localize"
+        text("Quét game").click()
+        text("RPG Maker MV").wait_for()
+        page.get_by_title("Đóng", exact=True).click()
+        for action in ("Nhập dự án", "Nhập bản sao"):
+            text("Nhập JSON").click()
+            text(action).click()
+            page.get_by_role("dialog").wait_for(state="hidden")
+        text("Game").nth(1).wait_for()
+        assert text("Game").count() == 2
+        page.get_by_title("Ghim", exact=True).first.click()
+        page.get_by_title("Bỏ ghim").wait_for()
+        page.get_by_title("Lưu trữ", exact=True).last.click()
+        page.locator("article").first.wait_for()
+        page.get_by_role("button", name="Lưu trữ 1").click()
+        page.get_by_title("Khôi phục").click()
+        page.get_by_role("button", name="Dự án 2").click()
+        page.get_by_role("searchbox").fill("Other")
+        text("Không tìm thấy dự án").wait_for()
+        page.get_by_role("searchbox").clear()
+        text("Game").first.click()
+        text("Map001.json").click()
+        page.locator(".row").filter(has_text="Xin chào!").click()
+        page.locator(".row.selected").filter(has_text="Xin chào!").wait_for()
+        page.get_by_role("button", name="Thư viện").click()
+        text("Mở tiếp").click()
+        page.locator(".row.selected").filter(has_text="Xin chào!").wait_for()
+        editor = page.get_by_label("Sửa bản dịch")
+        text("Gợi ý AI").click()
+        service = page.get_by_label("Dịch vụ AI")
+        assert service.input_value() == "" and not text("Lấy gợi ý").count()
+        service.select_option("ollama")
+        page.get_by_label("Tên mô hình").fill("sample")
+        text("Lấy gợi ý").click()
+        text("Dùng bản nháp").wait_for()
+        assert editor.input_value() == "Xin chào!"
+        text("Dùng bản nháp").click()
+        page.locator(".row.selected").filter(has_text="Gợi ý thử!").wait_for()
+        text("Gợi ý AI").click()
+        editor.fill("Chào bạn!")
+        page.locator(".row.selected").filter(has_text="Chào bạn!").wait_for()
+        text("Duyệt câu").click()
+        text("Đã duyệt").wait_for()
+        text("Thay thế").click()
+        page.get_by_label("Từ cần thay").fill("bạn")
+        page.get_by_label("Thay bằng").fill("cậu")
+        text("Áp dụng 1 câu").click()
+        page.locator(".row.selected").filter(has_text="Chào cậu!").wait_for()
+        text("Hoàn tác").click()
+        page.locator(".row.selected").filter(has_text="Chào bạn!").wait_for()
+        text("Đã duyệt").wait_for()
+        text("Từ điển").click()
+        page.get_by_label("Thuật ngữ").fill("こんにちは = Xin chào")
+        page.get_by_label("Xưng hô").fill("Ken = tớ/cậu")
+        text("Lưu từ điển").click()
+        text("Đã lưu từ điển").wait_for()
+        text("Xuất dịch").click()
+        text("Đã xuất tệp").wait_for()
+        text("Nhập dịch").click()
+        text("Đã lưu · 0 câu").wait_for()
+        editor.fill("Chào bạn PC!")
+        page.locator(".row.selected").filter(has_text="Chào bạn PC!").wait_for()
+        text("Nhập dịch").click()
+        text("Giữ bản PC").wait_for()
+        assert "Chào bạn!" in page.locator(".tray").inner_text()
+        assert editor.input_value()=="Chào bạn PC!"
+        text("Giữ bản PC").click()
+        text("Hoàn tác").click()
+        page.locator(".row.selected").filter(has_text="Chào bạn!").wait_for()
+        page.get_by_label("Tìm trong tệp").fill("Chào bạn")
+        assert page.locator(".row").count() == 1
+        page.get_by_label("Tìm trong tệp").clear()
+        page.get_by_title("Chế độ sáng").click()
+        for width in (1280, 720, 360):
+            page.set_viewport_size({"width": width, "height": 740})
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.get_by_role("button", name="Thư viện").click()
+        text("Mở tiếp").wait_for()
+        text("Mở tiếp").click()
+        text("So sánh font").click()
+        page.set_default_timeout(20000)
+        sample = page.get_by_label("Câu thử")
+        sample.fill("Hướng dẫn viên")
+        text("Chọn font A").click()
+        first = page.locator('[data-slot="0"]')
+        second = page.locator('[data-slot="1"]')
+        first.locator(".scene").wait_for()
+        a = float(first.locator(".scene").get_attribute("data-width"))
+        assert "178/178" in first.inner_text()
+        text("Chọn font B").click()
+        second.locator(".scene").wait_for()
+        assert text("Chọn font B").evaluate(
+            "b=>getComputedStyle(b).color!==getComputedStyle(b).backgroundColor"
+        )
+        b = float(second.locator(".scene").get_attribute("data-width"))
+        assert a != b and a > 0 and b > 0
+        assert not first.is_visible()
+        counts = [slot.locator("summary").text_content().split()[0] for slot in (first, second)]
+        print("R5 frame 26/360/4", a, b, *counts)
+        sample.fill("Ữ e\u0301 🚲" + " thử" * 90)
+        assert "U+1F6B2" in second.inner_text() and "Tràn dòng" in second.inner_text()
+        text("Xem A").click()
+        assert first.is_visible() and not second.is_visible()
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        page.set_viewport_size({"width": 1200, "height": 760})
+        assert first.is_visible() and second.is_visible()
+        text("Đóng so sánh").click()
+        page.get_by_role("button", name="Thư viện").click()
+        page.set_viewport_size({"width": 360, "height": 740})
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        for engine, name, source, translated in (
+            ("MV", "Trò chơi mẫu", "Adventure", "Chuyến phiêu lưu"),
+            ("MZ", "Mẫu MZ", "Journey", "Hành trình"),
+        ):
+            text("Quét game").click()
+            page.get_by_label("Nguồn").fill("en")
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            hit = page.locator('[role="dialog"] article').filter(has_text=f"RPG Maker {engine}")
+            if engine == "MZ":
+                assert "Đã thử hội thoại trên MZ 1.8.1" in hit.inner_text()
+            hit.get_by_role("button", name="Trích xuất").click()
+            page.get_by_role("dialog").wait_for(state="hidden")
+            card = page.locator("article").filter(has_text=name)
+            card.wait_for()
+            assert "Thiếu thư mục game" not in card.inner_text()
+            text(name).click()
+            page.locator(".row.selected").filter(has_text=source).wait_for()
+            editor.fill(translated)
+            page.locator(".row.selected").filter(has_text=translated).wait_for()
+            text("Dựng bản thử").click()
+            result = Path(page.locator('[role="status"] code').inner_text())
+            assert result.name.startswith("kenrori-localize-")
+            data = json.loads((result / "data/System.json").read_text(encoding="utf8"))
+            assert data["gameTitle"] == translated
+            page.get_by_role("button", name="Thư viện").click()
+            text(name).click()
+            page.locator(".row.selected").filter(has_text=translated).wait_for()
+            text("Cập nhật game").click()
+            text("So sánh bản cài").click()
+            text("Mới · 1").click()
+            text("Level").wait_for()
+            assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+            text("Xác nhận cập nhật").click()
+            page.locator(".row").filter(has_text="Level").wait_for()
+            page.locator(".row.selected").filter(has_text=translated).wait_for()
+            text("Cập nhật game").click()
+            page.get_by_role("button", name="Chọn bản này").last.click()
+            text("Khôi phục dự án").click()
+            page.locator(".row").filter(has_text="Level").wait_for(state="hidden")
+            page.locator(".row.selected").filter(has_text=translated).wait_for()
+            page.get_by_role("button", name="Thư viện").click()
+        for engine, game, original, tr in (
+            ('Unity', 'Game 3D mẫu', 'Start game', 'Chơi ngay'),
+            ('TyranoScript', 'Lựa chọn mẫu', 'Heal 100 HP[p]', 'Hồi 100 HP[p]'),
+            ('Ren’Py', 'Truyện mẫu', 'Welcome [name]', 'Chào [name]'),
+        ):
+            text("Quét game").click()
+            page.get_by_label("Nguồn").fill("en")
+            hit = page.locator('[role="dialog"] article').filter(has_text=engine)
+            hit.get_by_role("button", name="Trích xuất").click()
+            page.get_by_role("dialog").wait_for(state="hidden")
+            text(game).click()
+            page.locator(".row.selected").filter(has_text=original).wait_for()
+            editor.fill(tr)
+            page.locator(".row.selected").filter(has_text=tr).wait_for()
+            assert text("Dựng bản thử").count() == 0
+            if engine in ("Ren’Py","TyranoScript","Unity"):
+                text("Quản lý bản dịch").click()
+                if engine == 'Unity':
+                    text("Kiểm tra plugin").click()
+                    page.locator(".unity-status").filter(has_text="Đã dừng").wait_for()
+                    text("Bật thu câu").click()
+                    page.locator(".unity-status").filter(has_text="Đang thu").wait_for()
+                    text("Dừng thu câu").click()
+                    page.locator(".unity-status").filter(has_text="Đã dừng").wait_for()
+                for label in ["Cài hoặc cập nhật", "Sửa chữa", "Gỡ bản dịch"]:
+                    text(label).click()
+                    text("Đã xác minh · "+label).wait_for()
+                text("Đóng quản lý").click()
+            page.get_by_role("button", name="Thư viện").click()
+            text(game).click()
+            page.locator(".row.selected").filter(has_text=tr).wait_for()
+            page.get_by_role("button", name="Thư viện").click()
+        assert not errors, errors
+        browser.close()
+        process.stdin.close()
+        print("Chromium + SQLite + RPG trial OK")
+
+
+if __name__ == "__main__":
+    main()

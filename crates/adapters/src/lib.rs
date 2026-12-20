@@ -1,0 +1,360 @@
+//! Read-only RPG Maker MV/MZ identification, extraction, and isolated trial builds.
+mod script;
+mod splice;
+pub mod text;
+
+use localize_core::{qa, Entry, Project};
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    fs, io,
+    path::{Path, PathBuf},
+};
+use uuid::Uuid;
+
+pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
+
+fn paths(root: &Path) -> Result<Vec<PathBuf>> {
+    let mut todo = vec![root.to_path_buf()];
+    let mut files = Vec::new();
+    while let Some(dir) = todo.pop() {
+        for item in fs::read_dir(&dir)? {
+            let path = item?.path();
+            let name = path
+                .file_name()
+                .and_then(|v| v.to_str())
+                .ok_or("Tên tệp không hợp lệ")?;
+            if name.starts_with('.')
+                || path.extension().is_some_and(|ext| {
+                    ["rpgsave", "rmmzsave", "bak"]
+                        .iter()
+                        .any(|suffix| ext.eq_ignore_ascii_case(suffix))
+                })
+                || ["save", "saves"]
+                    .iter()
+                    .any(|s| name.eq_ignore_ascii_case(s))
+            {
+                continue;
+            }
+            if dir == root
+                && !matches!(
+                    name,
+                    "data"
+                        | "js"
+                        | "img"
+                        | "audio"
+                        | "movies"
+                        | "fonts"
+                        | "css"
+                        | "effects"
+                        | "icon"
+                        | "index.html"
+                        | "package.json"
+                )
+            {
+                continue;
+            }
+            if path.is_symlink() || path.canonicalize()? != path || !path.starts_with(root) {
+                return Err("Không sao chép liên kết trong bản game.".into());
+            }
+            if path.is_dir() {
+                todo.push(path);
+            } else if path.is_file() {
+                files.push(path.strip_prefix(root)?.to_path_buf());
+            } else {
+                return Err("Tệp đặc biệt không được hỗ trợ.".into());
+            }
+        }
+    }
+    files.sort();
+    Ok(files)
+}
+
+fn fingerprint(root: &Path, files: &[PathBuf]) -> Result<Value> {
+    let mut hashes = BTreeMap::new();
+    for rel in files {
+        let mut h = Sha256::new();
+        io::copy(&mut fs::File::open(root.join(rel))?, &mut h)?;
+        hashes.insert(
+            rel.to_string_lossy().replace('\\', "/"),
+            format!("{:x}", h.finalize()),
+        );
+    }
+    Ok(json!(hashes))
+}
+
+pub fn clean_extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {
+    let project = extract(root, engine, src, tgt)?;
+    if [
+        ".kenrori-localize-trial.json",
+        ".kenrori-localize",
+        "data_vi",
+    ]
+    .iter()
+    .any(|name| root.join(name).symlink_metadata().is_ok())
+        || root.join("js/plugins.js").is_file()
+            && fs::read_to_string(root.join("js/plugins.js"))?
+                .to_lowercase()
+                .contains("kenrorigt")
+    {
+        return Err("Có dấu vết bản thử hoặc bản vá. Hãy chọn bản gốc sạch.".into());
+    }
+    Ok(project)
+}
+
+pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {
+    let src = src.trim();
+    let tgt = tgt.trim();
+    let root = root.canonicalize()?;
+    let files = paths(&root)?;
+    let core = match engine {
+        "rpgmaker_mv" => "js/rpg_core.js",
+        "rpgmaker_mz" => "js/rmmz_core.js",
+        _ => return Err("Chỉ hỗ trợ MV và MZ".into()),
+    };
+    if !root.join(core).is_file()
+        || !root.join("data/System.json").is_file()
+        || src.is_empty()
+        || tgt.is_empty()
+        || src.eq_ignore_ascii_case(tgt)
+    {
+        return Err("Kiểm tra thư mục chứa data và js, engine và cặp ngôn ngữ.".into());
+    }
+    let hashes = fingerprint(&root, &files)?;
+    let mut manifest = BTreeMap::new();
+    for file in &files {
+        let key = file.to_string_lossy().replace('\\', "/");
+        manifest.insert(
+            key.clone(),
+            json!({"bytes":root.join(file).metadata()?.len(),"sha256":hashes[&key]}),
+        );
+    }
+    let build = format!("{:x}", Sha256::digest(serde_json::to_vec(&manifest)?));
+    let package: Value = fs::read(root.join("package.json"))
+        .ok()
+        .and_then(|data| serde_json::from_slice(&data).ok())
+        .unwrap_or_default();
+    let mut identity = Value::Null;
+    let mut entries = Vec::new();
+    for rel in &files {
+        let Some(name) = rel.file_name().and_then(|v| v.to_str()) else {
+            continue;
+        };
+        if rel.parent() != Some(Path::new("data")) || !script::supported(name) {
+            continue;
+        }
+        let data = fs::read_to_string(root.join(rel))?;
+        let parsed: Value = serde_json::from_str(data.trim_start_matches('\u{feff}'))?;
+        if name == "System.json" {
+            identity = json!([
+                parsed["gameTitle"],
+                parsed["advanced"]["gameId"],
+                package["name"],
+                hashes[core]
+            ]);
+        }
+        script::collect(name, &parsed, &mut entries)?;
+    }
+    if hashes != fingerprint(&root, &paths(&root)?)? {
+        return Err("Nguồn thay đổi khi đọc.".into());
+    }
+    Ok(Project {
+        project_id: Some(Uuid::new_v4()),
+        engine: engine.to_owned(),
+        root: root.to_string_lossy().into_owned(),
+        source_lang: src.to_owned(),
+        target_lang: tgt.to_owned(),
+        entries,
+        extra: BTreeMap::from([
+            ("adapter".into(), json!("rpg-v1")),
+            ("source_hashes".into(), hashes),
+            ("manifest".into(), json!(manifest)),
+            ("build_id".into(), json!(build)),
+            ("game_identity".into(), identity),
+            ("installation_id".into(), json!(Uuid::new_v4())),
+            ("platform".into(), json!(std::env::consts::OS)),
+            ("game_version".into(), json!(package["version"])),
+            ("patch_version".into(), Value::Null),
+        ]),
+    })
+}
+
+/// Source and output parent must be chosen locally. A JSON root never authorizes access.
+pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
+    let root = root.canonicalize()?;
+    let parent = parent.canonicalize()?;
+    if parent.starts_with(&root) {
+        return Err("Hãy chọn nơi dựng thử bên ngoài game gốc.".into());
+    }
+    let clean = extract(
+        &root,
+        &project.engine,
+        &project.source_lang,
+        &project.target_lang,
+    )?;
+    if clean.extra.get("source_hashes") != project.extra.get("source_hashes")
+        || clean.entries.len() != project.entries.len()
+    {
+        return Err("Bản game đã đổi hoặc thiếu bằng chứng nguồn. Hãy trích xuất lại.".into());
+    }
+    let mut edits: BTreeMap<&str, Vec<&Entry>> = BTreeMap::new();
+    for (e, source) in project.entries.iter().zip(&clean.entries) {
+        if e.id != source.id
+            || e.text != source.text
+            || e.file != source.file
+            || e.loc != source.loc
+            || e.speaker != source.speaker
+            || e.kind != source.kind
+            || e.extra.get("context") != source.extra.get("context")
+        {
+            return Err(format!("Vị trí hoặc ngữ cảnh không khớp: {}", source.id).into());
+        }
+        if e.skip || e.translation.is_empty() {
+            continue;
+        }
+        if e.needs_review
+            || !qa(&project.engine, &e.text, &e.translation)
+                .errors
+                .is_empty()
+        {
+            return Err(format!("Câu chưa đạt QA: {}", source.id).into());
+        }
+        if e.translation != e.text {
+            edits.entry(&e.file).or_default().push(e);
+        }
+    }
+    let files = paths(&root)?;
+    let mut expected_hashes = project.extra["source_hashes"].clone();
+    let staging = tempfile::Builder::new()
+        .prefix("kenrori-localize-")
+        .tempdir_in(parent)?;
+    for rel in &files {
+        let from = root.join(rel);
+        let out = staging.path().join(rel);
+        if from.canonicalize()? != from {
+            return Err("Đường dẫn nguồn thay đổi.".into());
+        }
+        fs::create_dir_all(out.parent().ok_or("Thiếu thư mục đích")?)?;
+        let key = rel.to_string_lossy().replace('\\', "/");
+        if let Some(rows) = edits.remove(key.as_str()) {
+            let patched = splice::patch(&fs::read_to_string(from)?, &rows)?;
+            expected_hashes[&key] = json!(format!("{:x}", Sha256::digest(patched.as_bytes())));
+            fs::write(&out, patched)?;
+        } else {
+            fs::copy(from, out)?;
+        }
+    }
+    if !edits.is_empty()
+        || paths(&root)? != files
+        || fingerprint(&root, &files)? != project.extra["source_hashes"]
+    {
+        return Err("Nguồn thay đổi trong lúc dựng thử.".into());
+    }
+    let reopened = extract(
+        staging.path(),
+        &project.engine,
+        &project.source_lang,
+        &project.target_lang,
+    )?;
+    if reopened.extra["source_hashes"] != expected_hashes
+        || reopened.entries.len() != project.entries.len()
+        || reopened
+            .entries
+            .iter()
+            .zip(&project.entries)
+            .any(|(row, e)| {
+                let expected = if e.skip || e.translation.is_empty() {
+                    &e.text
+                } else {
+                    &e.translation
+                };
+                row.id != e.id || row.text != *expected
+            })
+    {
+        return Err("Đối chiếu sau dựng thử thất bại.".into());
+    }
+    fs::write(
+        staging.path().join(".kenrori-localize-trial.json"),
+        b"{\"trial\":true}",
+    )?;
+    Ok(staging.keep())
+}
+
+/// Enumerate only local regular files inside the adapter's read scope.
+pub fn inventory(root: &Path) -> Result<BTreeMap<String, (u64, String)>> {
+    let files = paths(root)?;
+    let hashes = fingerprint(root, &files)?;
+    let mut result = BTreeMap::new();
+    let mut names = std::collections::BTreeSet::new();
+    for rel in files {
+        let key = rel
+            .to_str()
+            .ok_or("Tên tệp không hợp lệ")?
+            .replace(std::path::MAIN_SEPARATOR, "/");
+        if key.contains(['\\', ':'])
+            || key.split('/').any(|p| p.ends_with([' ', '.']))
+            || !names.insert(key.to_lowercase())
+        {
+            return Err("Đường dẫn trùng hoặc không an toàn.".into());
+        }
+        result.insert(
+            key.clone(),
+            (
+                root.join(rel).metadata()?.len(),
+                hashes[&key].as_str().ok_or("Thiếu hash")?.into(),
+            ),
+        );
+    }
+    Ok(result)
+}
+
+/// Resolve translation keys against freshly parsed, allowlisted local RPG data.
+/// No path or JSON pointer supplied by the package is opened or traversed.
+pub fn render(
+    engine: &str,
+    file: &str,
+    original: &[u8],
+    edits: &BTreeMap<String, String>,
+) -> Result<Vec<u8>> {
+    let name = file.strip_prefix("data/").ok_or("Sai thư mục dữ liệu.")?;
+    if !script::supported(name) || name.contains(['/', '\\']) {
+        return Err("Không hỗ trợ tệp này.".into());
+    }
+    let input = std::str::from_utf8(original)?;
+    let mut entries = Vec::new();
+    script::collect(
+        name,
+        &serde_json::from_str(input.trim_start_matches('\u{feff}'))?,
+        &mut entries,
+    )?;
+    let mut rows = Vec::new();
+    for e in &mut entries {
+        if let Some(text) = edits.get(&e.id) {
+            if text.trim().is_empty() || !qa(engine, &e.text, text).errors.is_empty() {
+                return Err("Câu dịch không đạt QA.".into());
+            }
+            e.translation.clone_from(text);
+            rows.push(&*e);
+        }
+    }
+    if rows.len() != edits.len() {
+        return Err("Không tìm thấy câu trên bản gốc.".into());
+    }
+    let output = splice::patch(input, &rows)?;
+    let mut after = vec![];
+    script::collect(
+        name,
+        &serde_json::from_str(output.trim_start_matches('\u{feff}'))?,
+        &mut after,
+    )?;
+    if entries.len() != after.len()
+        || entries
+            .iter()
+            .zip(&after)
+            .any(|(a, b)| a.id != b.id || edits.get(&a.id).unwrap_or(&a.text) != &b.text)
+    {
+        return Err("Dữ liệu sau dịch không đúng.".into());
+    }
+    Ok(output.into_bytes())
+}

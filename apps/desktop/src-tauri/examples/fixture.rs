@@ -1,0 +1,204 @@
+//! Local browser test transport. Only synthetic data and a temporary SQLite DB.
+use kenrori_localize::{scan, Library};
+use localize_store::Result;
+use serde_json::{json, Value};
+use std::{
+    fs,
+    io::{self, BufRead},
+};
+
+fn main() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let db = temp.path().join("fixture.db");
+    let samples = temp.path().join("samples");
+    let game = samples.join("Trò chơi mẫu");
+    let mz = samples.join("Mẫu MZ");
+    fs::create_dir_all(mz.join("data"))?;
+    fs::create_dir_all(mz.join("js"))?;
+    fs::write(mz.join("js/rmmz_core.js"), "")?;
+    fs::write(mz.join("data/System.json"), r#"{"gameTitle":"Journey"}"#)?;
+    for folder in ["www/js", "www/data"] {
+        fs::create_dir_all(game.join(folder))?;
+    }
+    fs::write(
+        game.join("www/data/System.json"),
+        r#"{"gameTitle":"Adventure"}"#,
+    )?;
+    fs::write(game.join("www/js/rpg_core.js"), "")?;
+    let raw = serde_json::to_vec(
+        &json!({"engine":"rpgmaker_mv","root":"Game","source_lang":"ja","target_lang":"vi",
+   "entries":[{"id":"1","file":"data/System.json","text":"始める","translation":"Bắt đầu"},
+   {"id":"2","file":"data/Map001.json","text":"こんにちは！","translation":"Xin chào!"},
+   {"id":"3","file":"data/Map001.json","text":"さようなら","translation":""}]}),
+    )?;
+    if let Some(size) = std::env::args().nth(1) {
+        let n: usize = size.parse()?;
+        let mut app = Library::open(&db)?;
+        let entries:Vec<_>=(0..n).map(|i|json!({"id":i.to_string(),"file":"Map.json","text":format!("Câu mẫu {i}"),"speaker":"葵"})).collect();
+        let bytes = serde_json::to_vec(
+            &json!({"engine":"rpgmaker_mz","source_lang":"ja","target_lang":"vi","entries":entries}),
+        )?;
+        app.import(&bytes, "Benchmark", false)?;
+    }
+    {
+        let sample = samples.join("Truyện mẫu").join("game/script.rpy");
+        fs::create_dir_all(sample.parent().unwrap())?;
+        fs::write(
+            sample,
+            r##"label intro:
+    e "Welcome [name]""##,
+        )?;
+    }
+    {
+        let sample = samples.join("Lựa chọn mẫu").join("data/scenario/open.ks");
+        fs::create_dir_all(sample.parent().unwrap())?;
+        fs::write(
+            sample,
+            r##"#May
+Heal 100 HP[p]"##,
+        )?;
+    }
+    {
+        let sample = samples
+            .join("Game 3D mẫu")
+            .join("BepInEx/Translation/vi/Text/_capture.txt");
+        fs::create_dir_all(sample.parent().unwrap())?;
+        fs::write(sample, r##"Start game="##)?;
+    }
+    fs::create_dir_all(samples.join("Game 3D mẫu/Demo_Data"))?;
+    fs::write(
+        samples.join("Game 3D mẫu/Demo_Data/globalgamemanagers"),
+        "fixture",
+    )?;
+    let unity = kenrori_localize::UnityTools::default();
+    let mut next_font = 0;
+    let mut exchange = Vec::new();
+    for line in io::stdin().lock().lines() {
+        let q: Value = serde_json::from_str(&line?)?;
+        let (cmd, args) = (q[0].as_str().unwrap(), &q[1]);
+        let mut app = Library::open(&db)?;
+        let id = || args["id"].as_str().unwrap().parse().unwrap();
+        let response = match cmd {
+            "editor" => match app.editor(id(), serde_json::from_value(args["command"].clone())?) {
+                Ok(response) => response,
+                Err(e) => json!({"fixture_error":e.to_string()}),
+            },
+            "export_rows" => {
+                exchange = app.export_rows(id())?;
+                json!(true)
+            }
+            "import_rows" => app.exchange_preview(id(), &exchange)?,
+            "choose_font" => {
+                let path = if cfg!(windows) {
+                    std::path::PathBuf::from(std::env::var_os("WINDIR").unwrap())
+                        .join(["Fonts/arial.ttf", "Fonts/times.ttf"][next_font])
+                } else {
+                    std::path::PathBuf::from(
+                        [
+                            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                            "/usr/share/fonts/opentype/urw-base35/NimbusRoman-Regular.otf",
+                        ][next_font],
+                    )
+                };
+                next_font = 1 - next_font;
+                json!(kenrori_localize::read_font(&path)?)
+            }
+            "suggest" => {
+                let request = app.ai_request(
+                    id(),
+                    args["segment"].as_str().unwrap(),
+                    args["revision"].as_u64().unwrap(),
+                    args["provider"].as_str().unwrap(),
+                    args["model"].as_str().unwrap(),
+                )?;
+                json!(request.suggestion(&json!({"message":{"content":"Gợi ý thử!"}}))?)
+            }
+            "ready" => Value::Null,
+            "list_projects" => json!(app.list()?),
+            "choose_project" => {
+                json!({"name":"Game","token":"fixture","report":localize_store::inspect(&raw)?})
+            }
+            "import_project" => json!(app.import(&raw, "Game", args["copy"].as_bool().unwrap())?),
+            "extract_game" => json!(app.extract_game(
+                &scan(&samples)?[args["index"].as_u64().unwrap() as usize],
+                args["source"].as_str().unwrap(),
+                args["target"].as_str().unwrap(),
+            )?),
+            "unity_tools" => {
+                let root = samples.join("Game 3D mẫu").canonicalize()?;
+                let request: kenrori_localize::UnityAction =
+                    serde_json::from_value(args["request"].clone())?;
+                assert!(matches!(
+                    request.action.as_str(),
+                    "start" | "stop" | "status"
+                ));
+                unity.control(
+                    std::sync::Arc::new(std::sync::Mutex::new(Library::open(&db)?)),
+                    id(),
+                    &root,
+                    request,
+                    &[],
+                )?
+            }
+            "native_patch" => {
+                let project = app.list()?.into_iter().find(|p| p.id == id()).unwrap();
+                let root = std::path::PathBuf::from(project.root);
+                assert!(root.starts_with(samples.canonicalize()?));
+                app.native_patch(id(), &root, args["action"].as_str().unwrap(), None)?;
+                json!(true)
+            }
+            "history" => json!(app.history(id())?),
+            "restore" => {
+                app.restore(id(), args["snapshot"].as_str().unwrap().parse()?)?;
+                Value::Null
+            }
+            "preview_update" | "apply_update" => {
+                let is_mz = app
+                    .list()?
+                    .iter()
+                    .any(|p| p.id == id() && p.engine == "rpgmaker_mz");
+                let root = if is_mz { mz.clone() } else { game.join("www") }.canonicalize()?;
+                if cmd == "preview_update" {
+                    let title = if is_mz { "Journey" } else { "Adventure" };
+                    fs::write(
+                        root.join("data/System.json"),
+                        json!({"gameTitle":title,"terms":{"basic":["Level"]}}).to_string(),
+                    )?;
+                    json!(app.preview_update(id(), &root)?)
+                } else {
+                    app.apply_update(id(), &root, args["token"].as_str().unwrap())?;
+                    Value::Null
+                }
+            }
+            "build_trial" => {
+                let is_mz = app
+                    .list()?
+                    .iter()
+                    .any(|p| p.id == id() && p.engine == "rpgmaker_mz");
+                let root = if is_mz { mz.clone() } else { game.join("www") };
+                json!(app.build_trial(id(), &root, temp.path())?)
+            }
+            "scan_folder" => json!(scan(&samples)?),
+            "open_project" => json!(app.open_project(id())?),
+            "set_flags" => {
+                app.set_flags(
+                    id(),
+                    args["pinned"].as_bool().unwrap(),
+                    args["archived"].as_bool().unwrap(),
+                )?;
+                Value::Null
+            }
+            "resume" => {
+                app.resume(
+                    id(),
+                    args["file"].as_str().unwrap(),
+                    args["segment"].as_str().unwrap(),
+                )?;
+                Value::Null
+            }
+            _ => panic!("unexpected command"),
+        };
+        println!("{response}");
+    }
+    Ok(())
+}

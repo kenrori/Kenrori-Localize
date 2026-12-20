@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#19152a" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Kenrori Localize</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="manifest" href="app.webmanifest" />
+    <link rel="stylesheet" href="style.css" />
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <img src="icon.svg" width="38" height="38" alt="" /><strong
+          >Kenrori Localize</strong
+        >
+      </header>
+      <section>
+        <h1>Biên tập trên điện thoại</h1>
+        <p>
+          Chọn gói JSON từ mục <b>Xuất dịch</b> trên PC. Dữ liệu dịch chỉ lưu
+          trong trình duyệt này.
+        </p>
+        <label class="button"
+          >Mở gói dịch<input
+            type="file"
+            id="file"
+            accept=".json,application/json"
+        /></label>
+        <small id="offline"></small>
+        <p role="alert" id="error"></p>
+      </section>
+      <section id="editor" hidden>
+        <div class="line"><b id="langs"></b><span id="position"></span></div>
+        <progress id="progress"></progress>
+        <small id="identifier"></small>
+        <h2>Nguyên văn</h2>
+        <p id="original"></p>
+        <label for="draft">Bản dịch</label>
+        <textarea id="draft" rows="5" placeholder="Nhập bản dịch…"></textarea>
+        <small id="status" role="status"></small>
+        <div class="line">
+          <button id="back">← Trước</button><button id="next">Tiếp →</button>
+        </div>
+        <hr />
+        <button id="prepare" class="button">Tạo gói trả về PC</button>
+        <a id="save" hidden download="kenrori-localize-mobile.json"
+          >Tải xuống JSON</a
+        >
+        <p>
+          Chuyển tệp về máy tính rồi chọn <b>Nhập dịch</b> trong đúng dự án. PC
+          sẽ kiểm tra phiên bản và mã điều khiển.
+        </p>
+        <button id="clear">Xóa khỏi thiết bị</button>
+        <div id="confirm" hidden>
+          <p>Đã tải tệp cần giữ về chưa?</p>
+          <button id="erase">Xác nhận xóa</button>
+          <button id="cancel">Hủy</button>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
