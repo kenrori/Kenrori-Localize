@@ -12,9 +12,11 @@ fn capture_only_token_scope_repeat_manual_edit_and_shutdown() -> Result<()> {
     let root = tmp.path().canonicalize()?;
     fs::create_dir(root.join("Tiny_Data"))?;
     fs::write(root.join("Tiny_Data/globalgamemanagers"), "game")?;
+    fs::write(root.join("Tiny_Data/only.bundle"), b"UnityFS\0bad")?;
     let db = root.join("library.db");
     let mut app = Library::open(&db)?;
     let id = app.extract_game(&scan(tmp.path())?[0], "ja", "vi")?;
+    assert!(app.open_project(id)?.entries.is_empty());
     let app = Arc::new(Mutex::new(app));
     let mut bridge = Bridge::start(app.clone(), &root, id, None)?;
     let cfg = root.join("BepInEx/config/AutoTranslatorConfig.ini");

@@ -235,6 +235,8 @@ def main():
             hit = page.locator('[role="dialog"] article').filter(has_text=engine)
             hit.get_by_role("button", name="Trích xuất").click()
             page.get_by_role("dialog").wait_for(state="hidden")
+            if engine == "Unity":
+                page.locator("article").filter(has_text=game).get_by_text("Đã bỏ qua 1 tệp").wait_for()
             text(game).click()
             page.locator(".row.selected").filter(has_text=original).wait_for()
             editor.fill(tr)
@@ -255,6 +257,10 @@ def main():
                 text("Đóng quản lý").click()
             page.get_by_role("button", name="Thư viện").click()
             text(game).click()
+            if engine == "Unity":
+                text("Đã bỏ qua 1 tệp").click()
+                text("Demo_Data/bad.bundle").wait_for()
+                assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.locator(".row.selected").filter(has_text=tr).wait_for()
             page.get_by_role("button", name="Thư viện").click()
         assert not errors, errors

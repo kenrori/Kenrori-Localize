@@ -115,3 +115,95 @@ fn unity_backend_and_explicit_verified_packages() -> Result<()> {
     assert!(!root.join("BepInEx").exists());
     Ok(())
 }
+
+#[test]
+fn broken_bundle_does_not_discard_text_or_weaken_patch_checks() -> Result<()> {
+    let tmp = sample()?;
+    let root = tmp.path();
+    let before = extract(root, "unity", "ja", "vi")?;
+    assert!(!before.extra.contains_key("unity_scan"));
+    let name = "Story_Data/StreamingAssets/01.bundle";
+    let path = root.join(name);
+    let mut broken = b"UnityFS\0".to_vec();
+    // A raw fallback would incorrectly import this length-prefixed string.
+    let trap = "取り込まない";
+    broken.extend((trap.len() as u32).to_le_bytes());
+    broken.extend(trap.as_bytes());
+    fs::write(&path, &broken)?;
+    let txt = root.join("BepInEx/Translation/vi/Text");
+    fs::create_dir_all(&txt)?;
+    fs::write(txt.join("_capture.txt"), "終了=Thoát\n")?;
+    let p = extract(root, "unity", "ja", "vi")?;
+    assert_eq!(p.entries.len(), before.entries.len() + 1);
+    assert!(p.entries.iter().any(|e| e.text == "おはよう！"));
+    assert!(p.entries.iter().any(|e| e.text == "ありがとう！"));
+    assert!(p
+        .entries
+        .iter()
+        .any(|e| e.text == "終了" && e.translation == "Thoát"));
+    assert!(!p.entries.iter().any(|e| e.text == trap));
+    assert_eq!(p.extra["unity_scan"]["skipped"], 1);
+    assert_eq!(p.extra["unity_scan"]["details"][0]["file"], name);
+    assert!(p.extra["source_hashes"][name].is_string());
+    assert_ne!(before.extra["build_id"], p.extra["build_id"]);
+    let patch = create(&p, "hotfix", "Thử", true)?;
+    install(root, &patch)?;
+    fs::write(&path, b"UnityFS\0changed")?;
+    assert!(remove(root).is_err());
+    assert!(txt.join("KenroriLocalize.txt").exists());
+    fs::write(&path, &broken)?;
+    remove(root)?;
+    assert_eq!(fs::read(path)?, broken);
+    Ok(())
+}
+
+#[test]
+fn bounded_diagnostics_and_unreadable_dictionary() -> Result<()> {
+    let tmp = sample()?;
+    let root = tmp.path();
+    let txt = root.join("BepInEx/Translation/vi/Text");
+    fs::create_dir_all(&txt)?;
+    fs::write(txt.join("bad.txt"), [0xff])?;
+    fs::write(txt.join("good.txt"), "終了=Thoát\n")?;
+    let p = extract(root, "unity", "ja", "vi")?;
+    assert_eq!(
+        p.extra["unity_scan"]["details"][0]["file"],
+        "BepInEx/Translation/vi/Text/bad.txt"
+    );
+    assert!(p.entries.iter().any(|e| e.text == "終了"));
+    for n in 0..12 {
+        fs::write(root.join(format!("Story_Data/{n:02}.bundle")), b"UnityFS\0")?;
+    }
+    let p = extract(root, "unity", "ja", "vi")?;
+    let report = &p.extra["unity_scan"];
+    assert_eq!(report["skipped"], 13);
+    assert_eq!(report["details"].as_array().unwrap().len(), 10);
+    assert_eq!(report["details"][0]["file"], "Story_Data/00.bundle");
+    assert!(extract(root, "unity", "../", "vi").is_err());
+    fs::create_dir(root.join("Other_Data"))?;
+    fs::write(root.join("Other_Data/globalgamemanagers"), "2")?;
+    assert!(extract(root, "unity", "ja", "vi").is_err());
+    Ok(())
+}
+
+#[test]
+fn large_capture_is_skipped_before_reading() -> Result<()> {
+    let tmp = sample()?;
+    let txt = tmp.path().join("BepInEx/Translation/vi/Text");
+    fs::create_dir_all(&txt)?;
+    fs::File::create(txt.join("large.txt"))?.set_len((50 << 20) + 1)?;
+    let p = extract(tmp.path(), "unity", "ja", "vi")?;
+    assert_eq!(p.extra["unity_scan"]["skipped"], 1);
+    assert!(p.entries.iter().any(|e| e.text == "ありがとう！"));
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn unity_symlinks_remain_fatal() -> Result<()> {
+    let tmp = sample()?;
+    let data = tmp.path().join("Story_Data");
+    std::os::unix::fs::symlink(data.join("resources.assets"), data.join("bad.bundle"))?;
+    assert!(extract(tmp.path(), "unity", "ja", "vi").is_err());
+    Ok(())
+}
