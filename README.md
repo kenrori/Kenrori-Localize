@@ -2,12 +2,12 @@
 
 Ứng dụng biên tập chính cho Windows x64 dùng Rust, SQLite và Tauri 2. Bạn có thể dịch thủ công ngoại tuyến, dùng font cục bộ, quản lý nhiều dự án và trao đổi gói dịch với điện thoại. AI tắt mặc định trên desktop. Bản Beta hỗ trợ Windows 10/11 x64 với Microsoft Edge WebView2.
 
-**[Tải Kenrori Localize v0.4.0-beta.5 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.5)**
+**[Tải Kenrori Localize v0.4.0-beta.6 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.6)**
 
-Chọn `Kenrori-Localize-v0.4.0-beta.5-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
+Chọn `Kenrori-Localize-v0.4.0-beta.6-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
 
 ```powershell
-Get-FileHash .\Kenrori-Localize-v0.4.0-beta.5-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Kenrori-Localize-v0.4.0-beta.6-windows-x64.zip -Algorithm SHA256
 ```
 
 **Mới trong Beta 5** · [Quản lý thùng rác](apps/desktop/README.md#thùng-rác-và-dung-lượng). Xem dung lượng từng dự án, chọn nhiều để xóa hoặc khôi phục và xác nhận trước khi xóa vĩnh viễn. Đóng ứng dụng, sao lưu thư viện và đảm bảo đủ chỗ cho một bản sao SQLite trước khi nâng cấp.

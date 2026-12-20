@@ -1,0 +1,188 @@
+use crate::{editor::segment, Entry, Result, Store};
+use rusqlite::params;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use uuid::Uuid;
+
+pub const MIGRATION:&str="
+ALTER TABLE projects ADD COLUMN details TEXT NOT NULL DEFAULT '{}';
+ALTER TABLE projects ADD COLUMN studio TEXT NOT NULL DEFAULT '{}';
+CREATE TABLE common_terms(pair TEXT PRIMARY KEY, terms TEXT NOT NULL);
+CREATE TABLE queue(project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,ordinal INTEGER NOT NULL,segment TEXT NOT NULL, revision INTEGER NOT NULL,source TEXT NOT NULL,context TEXT NOT NULL,PRIMARY KEY(project_id,ordinal));
+PRAGMA user_version=6;";
+#[derive(Default, Serialize, Deserialize, Debug)]
+#[serde(default, deny_unknown_fields)]
+pub struct Details {
+    pub icon: String,
+    pub note: String,
+    pub platform: String,
+    pub version: String,
+}
+#[derive(Default, Serialize, Deserialize, Debug, Clone)]
+#[serde(default, deny_unknown_fields)]
+pub struct Studio {
+    pub references: Vec<Uuid>,
+    pub characters: BTreeMap<String, Character>,
+    pub prompt: String,
+    pub shared: BTreeMap<String, String>,
+}
+#[derive(Default, Serialize, Deserialize, Debug, Clone)]
+#[serde(default, deny_unknown_fields)]
+pub struct Character {
+    pub name: String,
+    pub gender: String,
+    pub personality: String,
+    pub relationship: String,
+    pub pronouns: String,
+    pub style: String,
+    pub portrait: String,
+}
+impl Store {
+    pub fn describe(&self, id: Uuid, name: &str, details: &Details) -> Result<()> {
+        let name = name.trim();
+        if name.is_empty()
+            || name.chars().count() > 160
+            || name.chars().any(char::is_control)
+            || details.note.len() > 8192
+            || details.icon.len() > 1500000
+            || details.version.len() > 160
+            || details.platform.len() > 120
+        {
+            return Err("Kiểm tra tên và thông tin dự án.".into());
+        }
+        if self.db.execute(
+            "UPDATE projects SET name=?,details=? WHERE id=? AND trash_token IS NULL",
+            params![name, serde_json::to_string(details)?, id.to_string()],
+        )? != 1
+        {
+            return Err("Dự án không còn ở thư viện.".into());
+        }
+        Ok(())
+    }
+    fn pair(&self, id: Uuid) -> Result<String> {
+        Ok(self.db.query_row("SELECT json_array(json_extract(metadata,'$.source_lang'),json_extract(metadata,'$.target_lang')) FROM live_projects WHERE id=?",[id.to_string()],|r|r.get(0))?)
+    }
+    pub fn studio(&self, id: Uuid) -> Result<Studio> {
+        let pair = self.pair(id)?;
+        let (s,t):(String,String)=self.db.query_row("SELECT studio,coalesce((SELECT terms FROM common_terms WHERE pair=?),'{}') FROM live_projects WHERE id=?",params![pair,id.to_string()],|r|Ok((r.get(0)?,r.get(1)?)))?;
+        let mut config: Studio = serde_json::from_str(&s)?;
+        config.shared = serde_json::from_str(&t)?;
+        Ok(config)
+    }
+    pub fn set_studio(&mut self, id: Uuid, mut config: Studio) -> Result<()> {
+        let pair = self.pair(id)?;
+        let terms = serde_json::to_string(&std::mem::take(&mut config.shared))?;
+        let data = serde_json::to_string(&config)?;
+        if config.references.len() > 5
+            || config.references.contains(&id)
+            || config.prompt.len() > 8192
+            || data.len() > 16 * 1024 * 1024
+            || terms.len() > 1024 * 1024
+        {
+            return Err("Kiểm tra giới hạn hồ sơ hoặc ngôn ngữ tham khảo.".into());
+        }
+        let tx = self.db.transaction()?;
+        tx.execute(
+            "INSERT OR REPLACE INTO common_terms VALUES(?,?)",
+            params![pair, terms],
+        )?;
+        tx.execute(
+            "UPDATE projects SET studio=? WHERE id=? AND trash_token IS NULL",
+            params![data, id.to_string()],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+    pub fn memory(&self, id: Uuid, key: &str) -> Result<Vec<String>> {
+        let e = segment(&self.db, id, key)?;
+        let mut result = self.suggestions(id, key)?;
+        let mut stmt=self.db.prepare("SELECT DISTINCT json_extract(data,'$.translation') FROM segments JOIN live_projects p ON p.id=project_id WHERE project_id<>? AND json_array(json_extract(metadata,'$.source_lang'),json_extract(metadata,'$.target_lang'))=? AND json_extract(data,'$.text')=? AND json_extract(data,'$.kind')=? AND json_extract(data,'$.reviewed') AND NOT json_extract(data,'$.skip') AND NOT json_extract(data,'$.needs_review') LIMIT 10")?;
+        let rows = stmt.query_map(
+            params![id.to_string(), self.pair(id)?, e.text, e.kind],
+            |r| r.get(0),
+        )?;
+        for s in rows {
+            let s = s?;
+            if !result.contains(&s) {
+                result.push(s)
+            }
+        }
+        Ok(result)
+    }
+    pub fn row(&self, id: Uuid, key: &str) -> Result<Entry> {
+        segment(&self.db, id, key)
+    }
+    pub fn neighbours(&self, id: Uuid, e: &Entry) -> Result<Vec<Entry>> {
+        let mut stmt=self.db.prepare("WITH here AS (SELECT ordinal n FROM segments WHERE project_id=?1 AND legacy_id=?2) SELECT data FROM segments,here WHERE project_id=?1 AND ordinal BETWEEN n-2 AND n+2 AND json_extract(data,'$.file')=?3 AND NOT json_extract(data,'$.skip') ORDER BY ordinal")?;
+        let rows = stmt.query_map(params![id.to_string(), e.id, e.file], |r| {
+            r.get::<_, String>(0)
+        })?;
+        rows.map(|r| Ok(serde_json::from_str(&r?)?)).collect()
+    }
+    pub fn queue(&mut self, id: Uuid, keys: &[String]) -> Result<usize> {
+        let pair = self.pair(id)?;
+        let tx = self.db.transaction()?;
+        let mut seen = std::collections::HashSet::new();
+        tx.execute("DELETE FROM queue WHERE project_id=?", [id.to_string()])?;
+        let mut n = 0;
+        for key in keys {
+            if !seen.insert(key) {
+                continue;
+            }
+            let e = segment(&tx, id, key)?;
+            if !e.skip && !e.reviewed && e.translation.trim().is_empty() {
+                tx.execute(
+                    "INSERT INTO queue VALUES(?,?,?,?,?,?)",
+                    params![
+                        id.to_string(),
+                        n,
+                        key,
+                        e.revision,
+                        serde_json::to_string(&e)?,
+                        pair
+                    ],
+                )?;
+                n += 1
+            }
+        }
+        tx.commit()?;
+        Ok(n)
+    }
+    pub fn next(&self, id: Uuid) -> Result<Option<Entry>> {
+        let pair = self.pair(id)?;
+        let row:Option<(String,String,String)>=rusqlite::OptionalExtension::optional(self.db.query_row("SELECT segment,source,context FROM queue WHERE project_id=? ORDER BY ordinal LIMIT 1",[id.to_string()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))))?;
+        if let Some((key, guard, ctx)) = row {
+            let e = segment(&self.db, id, &key)?;
+            if ctx != pair || serde_json::to_string(&e)? != guard {
+                return Err("Câu hoặc nguồn đã thay đổi. Hãy chọn lại hàng đợi.".into());
+            }
+            return Ok(Some(e));
+        }
+        Ok(None)
+    }
+    pub fn pending(&self, id: Uuid) -> Result<usize> {
+        Ok(self.db.query_row("SELECT count(*) FROM queue WHERE project_id=? AND project_id IN (SELECT id FROM live_projects)",[id.to_string()],|r|r.get(0))?)
+    }
+    pub fn complete(&mut self, id: Uuid, expected: &Entry, translation: &str) -> Result<Entry> {
+        if self.next(id)?.as_ref() != Some(expected) {
+            return Err("Đã thay đổi hàng đợi hoặc sửa tay.".into());
+        }
+        let row = self
+            .edit(
+                id,
+                &[crate::Edit {
+                    id: expected.id.clone(),
+                    revision: expected.revision,
+                    translation: translation.to_owned(),
+                    reviewed: false,
+                }],
+            )?
+            .remove(0);
+        Ok(row)
+    }
+}
+impl Store {
+    pub fn languages(&self, id: Uuid) -> Result<(String, String, String)> {
+        Ok(self.db.query_row("SELECT json_extract(metadata,'$.engine'),json_extract(metadata,'$.source_lang'),json_extract(metadata,'$.target_lang') FROM live_projects WHERE id=?",[id.to_string()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?)
+    }
+}

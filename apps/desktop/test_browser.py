@@ -251,6 +251,8 @@ def main():
         ):
             text("Quét game").click()
             hit=choose(name)
+            assert hit.get_by_label("Tên dự án").input_value()==source
+            hit.get_by_label("Tên dự án").fill(name)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             if engine == "MZ":
                 assert "Đã thử hội thoại trên MZ 1.8.1" in hit.inner_text()

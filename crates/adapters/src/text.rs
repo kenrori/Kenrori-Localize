@@ -16,7 +16,7 @@ fn scenario_dirs(root: &Path) -> Result<Vec<PathBuf>> {
     Ok(dirs)
 }
 pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
-    let mut hits = Vec::new();
+    let mut hits = extended::detect(root);
     let game = root.join("game");
     if game.is_dir() && !game.is_symlink() && game.canonicalize()? == game {
         let mut archive = false;
@@ -83,7 +83,14 @@ fn gather(root: &Path, dir: &Path, ext: &str, files: &mut Vec<PathBuf>) -> Resul
     }
     Ok(())
 }
-fn row(file: &str, line: usize, text: &str, kind: &str, speaker: &str, context: &str) -> Entry {
+pub(super) fn row(
+    file: &str,
+    line: usize,
+    text: &str,
+    kind: &str,
+    speaker: &str,
+    context: &str,
+) -> Entry {
     Entry {
         id: format!("{file}:{line}"),
         file: file.into(),
@@ -209,7 +216,9 @@ fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
 }
 
 pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {
-    if engine == "tyrano" && root.join(".kenrori-localize").try_exists()? {
+    if (engine == "tyrano" || extended::supports(engine))
+        && root.join(".kenrori-localize").try_exists()?
+    {
         return Err("Gỡ bản dịch trước khi trích xuất kịch bản.".into());
     }
     extract_originals(root, engine, src, tgt, &BTreeMap::new())
@@ -222,6 +231,9 @@ pub fn extract_originals(
     tgt: &str,
     originals: &BTreeMap<String, Vec<u8>>,
 ) -> Result<Project> {
+    if extended::supports(engine) {
+        return extended::extract(root, engine, src, tgt, originals);
+    }
     let (folder, ext) = match engine {
         "renpy" => ("game", "rpy"),
         "tyrano" => ("data/scenario", "ks"),

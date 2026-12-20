@@ -5,3 +5,4 @@ import "./workspace.css";
 import "./dialogs.css";
 import "./library.css";
 createRoot(document.getElementById("root")!).render(<App />);
+import "./studio.css";

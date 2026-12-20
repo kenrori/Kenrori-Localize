@@ -1,0 +1,156 @@
+use kenrori_localize::{cloud::Service, scan, Library};
+use localize_store::{Details, Result, Studio};
+use serde_json::{json, Value};
+use std::fs;
+#[test]
+fn steam_identity_rename_and_backup() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let steam = tmp.path().join("steamapps");
+    let root = steam.join("common/ISLAND/data/www");
+    fs::create_dir_all(root.join("data"))?;
+    fs::create_dir_all(root.join("js"))?;
+    fs::create_dir_all(root.join("icon"))?;
+    fs::write(
+        root.join("icon/icon.png"),
+        include_bytes!("../icons/icon.ico"),
+    )?;
+    fs::write(root.join("js/rpg_core.js"), "")?;
+    fs::write(root.join("data/System.json"), r#"{"gameTitle":"Via Game"}"#)?;
+    let hit = scan(&root)?.remove(0);
+    assert_eq!(hit.display_name(), "Via Game");
+    fs::write(
+        steam.join("appmanifest_101.acf"),
+        "\"installdir\" \"ISLAND\"\n\"name\" \"Steam Island\"\n\"buildid\" \"88\"",
+    )?;
+    assert_eq!(hit.display_name(), "Steam Island");
+    let mut app = Library::open(&tmp.path().join("library.sqlite"))?;
+    let id = app.extract_named(&hit, "en", "vi", Some("My island".into()))?;
+    let p = app.list()?.remove(0);
+    assert_eq!(p.name, "My island");
+    assert_eq!(p.details.version, "88");
+    assert!(!p.details.icon.is_empty());
+    let before = app.export_rows(id)?;
+    app.describe(
+        id,
+        "Đảo",
+        &Details {
+            note: "Note".into(),
+            ..p.details
+        },
+    )?;
+    assert_eq!(before, app.export_rows(id)?);
+    assert_eq!(app.list()?[0].name, "Đảo");
+    Ok(())
+}
+fn sample(src: &str, text: &str) -> Value {
+    json!({"engine":"rpgmaker_mv","root":"private/path","source_lang":src,"target_lang":"vi","entries":[{"id":"hero","loc":["/1/name"],"object_id":1,"text":text,"file":"data/Actors.json","kind":"db"},{"id":"farewell","text":"Bye","loc":["/1/1"],"file":"data/Actors.json","kind":"dialogue"}]})
+}
+#[test]
+fn references_queue_and_revision() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let file = tmp.path().join("db");
+    let mut app = Library::open(&file)?;
+    let id = app.import(&serde_json::to_vec(&sample("ja", "勇者"))?, "a", false)?;
+    let mut other = sample("en", "Hero");
+    other["entries"][1]["speaker"] = json!("Different");
+    let b = app.import(&serde_json::to_vec(&other)?, "b", false)?;
+    app.configure(
+        id,
+        Studio {
+            references: vec![b],
+            prompt: "Prefer glossary".into(),
+            shared: [("勇者".into(), "Anh hùng".into())].into(),
+            ..Default::default()
+        },
+    )?;
+    let v = app.open_project(id)?;
+    assert_eq!(v.studio["columns"][0]["rows"], json!({"hero":"Hero"}));
+    assert_eq!(
+        app.queue(id, vec!["hero".into(), "farewell".into(), "hero".into()])?,
+        2
+    );
+    drop(app);
+    let mut app = Library::open(&file)?;
+    let t = app.task(id, None, None, true)?;
+    assert_eq!(t.extra["references"]["en"], "Hero");
+    assert_eq!(t.extra["glossary"]["勇者"], "Anh hùng");
+    assert!(app.task(id, None, None, false)?.extra.is_null());
+    app.finish(id, &t.entry, "勇者")?;
+    assert_eq!(app.audit(id)?[0]["score"], 70);
+    let stale = app.task(id, None, None, false)?;
+    app.editor(id,serde_json::from_value(json!({"action":"save","edits":[{"id":"farewell","revision":0,"translation":"Chào","reviewed":true}]}))?)?;
+    assert!(app.finish(id, &stale.entry, "Khác").is_err());
+    assert_eq!(app.open_project(id)?.studio["pending"], 0);
+    assert_eq!(app.open_project(id)?.entries[1].translation, "Chào");
+    Ok(())
+}
+#[test]
+fn services_off_by_default_and_wire_formats() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut app = Library::open(&tmp.path().join("db"))?;
+    let id = app.import(
+        &serde_json::to_vec(&sample("en", "Heal 100"))?,
+        "game",
+        false,
+    )?;
+    let task = app.task(id, Some("hero"), Some(0), false)?;
+    for provider in [
+        "ollama",
+        "lmstudio",
+        "openai",
+        "claude",
+        "gemini",
+        "deepl",
+        "deepl-free",
+        "google",
+        "grok",
+        "qwen",
+        "mistral",
+        "groq",
+        "openrouter",
+        "deepseek",
+        "custom",
+    ] {
+        let mut s = Service {
+            provider: provider.into(),
+            model: "test".into(),
+            endpoint: "https://example.com/v1/chat/completions".into(),
+            ..Default::default()
+        };
+        if !matches!(provider, "ollama" | "lmstudio") {
+            assert!(s.address().is_err());
+            s.online = true;
+            assert!(s.address()?.starts_with("https://"))
+        }
+        let body = s.body(&task, None)?.to_string();
+        assert!(
+            body.contains("Heal 100") && !body.contains("private/path") && !body.contains("Bye")
+        );
+        let data = match provider {
+            "claude" => json!({"content":[{"text":"Hồi 100"}]}),
+            "gemini" => json!({"candidates":[{"content":{"parts":[{"text":"Hồi 100"}]}}]}),
+            "google" => json!({"data":{"translations":[{"translatedText":"Hồi 100"}]}}),
+            "deepl" | "deepl-free" => json!({"translations":[{"text":"Hồi 100"}]}),
+            "ollama" => json!({"message":{"content":"Hồi 100"}}),
+            _ => json!({"choices":[{"message":{"content":"Hồi 100"}}]}),
+        };
+        assert_eq!(s.parse(&task, &data)?, "Hồi 100");
+        assert!(s
+            .parse(
+                &task,
+                &serde_json::from_str(&data.to_string().replace("100", "200"))?
+            )
+            .is_err());
+        if provider == "custom" {
+            for url in [
+                "http://example.org/v1/chat/completions",
+                "https://127.0.0.1/chat/completions",
+                "https://user:key@example.org/chat/completions",
+            ] {
+                s.endpoint = url.into();
+                assert!(s.credential().is_err())
+            }
+        }
+    }
+    Ok(())
+}

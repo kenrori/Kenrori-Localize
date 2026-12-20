@@ -18,8 +18,7 @@ pub enum Command {
 pub fn redact(engine: &str, entries: &mut [Entry]) -> BTreeMap<String, Qa> {
     let mut notices = BTreeMap::new();
     for e in entries {
-        e.loc = Value::Null;
-        e.extra.clear();
+        crate::studio::annotate(e);
         if e.skip {
             continue;
         }
@@ -36,7 +35,7 @@ pub fn redact(engine: &str, entries: &mut [Entry]) -> BTreeMap<String, Qa> {
 impl Library {
     pub fn editor(&mut self, id: Uuid, command: Command) -> Result<Value> {
         let rows = match command {
-            Command::Memory { segment } => return Ok(json!(self.0.suggestions(id, &segment)?)),
+            Command::Memory { segment } => return Ok(json!(self.0.memory(id, &segment)?)),
             Command::Dictionary { dictionary } => {
                 self.0.set_dictionary(id, &dictionary)?;
                 return Ok(json!(dictionary));
@@ -80,7 +79,7 @@ impl Library {
         let rows = self.0.exchange(id, &bundle)?;
         self.changes(id, rows)
     }
-    fn changes(&self, id: Uuid, mut rows: Vec<Entry>) -> Result<Value> {
+    pub(crate) fn changes(&self, id: Uuid, mut rows: Vec<Entry>) -> Result<Value> {
         let notices = redact(&self.0.engine(id)?, &mut rows);
         Ok(json!({"rows":rows,"notices":notices}))
     }

@@ -48,7 +48,7 @@ pub struct Bundle {
     pub rows: Vec<Row>,
 }
 
-fn segment(db: &Connection, id: Uuid, key: &str) -> Result<Entry> {
+pub(crate) fn segment(db: &Connection, id: Uuid, key: &str) -> Result<Entry> {
     let data: String = db.query_row(
         "SELECT data FROM segments WHERE project_id=? AND legacy_id=? AND project_id IN (SELECT id FROM live_projects WHERE id=?1)",
         params![id.to_string(), key],
@@ -99,6 +99,10 @@ impl Store {
             e.needs_review = false;
             e.revision = e.revision.checked_add(1).ok_or("Vượt giới hạn phiên bản")?;
             write(&tx, id, &e)?;
+            tx.execute(
+                "DELETE FROM queue WHERE project_id=? AND segment=?",
+                params![id.to_string(), e.id],
+            )?;
             saved.push(e);
         }
         if !before.is_empty() {

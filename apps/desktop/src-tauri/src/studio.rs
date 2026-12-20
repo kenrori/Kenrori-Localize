@@ -1,0 +1,218 @@
+use super::*;
+use localize_store::Studio;
+use serde_json::{json, Value};
+
+fn compatible(a: &Entry, b: &Entry) -> bool {
+    !a.skip
+        && !b.skip
+        && a.id == b.id
+        && a.file == b.file
+        && a.kind == b.kind
+        && a.speaker == b.speaker
+        && a.loc == b.loc
+        && !a.loc.is_null()
+        && a.extra.get("context") == b.extra.get("context")
+        && a.extra.get("object_id") == b.extra.get("object_id")
+        && localize_core::qa("", &a.text, &b.text).errors.is_empty()
+}
+fn category(e: &Entry) -> &'static str {
+    let file = e.file.to_lowercase();
+    if e.skip {
+        return "Kỹ thuật";
+    }
+    if e.kind == "dialogue" {
+        return "Hội thoại";
+    }
+    if e.kind == "choice" {
+        return "Lựa chọn";
+    }
+    if e.kind == "description" || e.id.ends_with("/description") || e.id.ends_with("/profile") {
+        return "Mô tả";
+    }
+    if file.contains("actors.") || e.kind == "name" {
+        return "Nhân vật";
+    }
+    if file.contains("skill") {
+        return "Kỹ năng";
+    }
+    if file.contains("quest") || file.contains("mission") {
+        return "Nhiệm vụ";
+    }
+    if ["items.", "weapons.", "armors."]
+        .iter()
+        .any(|s| file.contains(s))
+    {
+        return "Vật phẩm";
+    }
+    "Giao diện"
+}
+pub fn annotate(e: &mut Entry) {
+    let category = category(e);
+    e.loc = Value::Null;
+    e.extra.clear();
+    e.extra.insert("category".into(), json!(category));
+}
+impl Library {
+    pub fn configure(&mut self, id: Uuid, config: Studio) -> Result<()> {
+        let engine = self.0.engine(id)?;
+        for r in &config.references {
+            if self.0.engine(*r)? != engine {
+                return Err("Cần bản tham khảo cùng engine.".into());
+            }
+        }
+        self.0.set_studio(id, config)
+    }
+    pub fn studio(&self, id: Uuid, entries: &[Entry]) -> Result<Value> {
+        let config = self.0.studio(id)?;
+        let mut refs = vec![];
+        for other in &config.references {
+            let Ok(p) = self.0.project(*other) else {
+                continue;
+            };
+            if p.engine != self.0.engine(id)? {
+                continue;
+            }
+            let by_id: BTreeMap<_, _> = p.entries.iter().map(|r| (&r.id, r)).collect();
+            let mut rows = BTreeMap::new();
+            for e in entries {
+                if let Some(b) = by_id.get(&e.id).filter(|b| compatible(e, b)) {
+                    rows.insert(&e.id, &b.text);
+                }
+            }
+            refs.push(json!({"language":p.source_lang,"id":other,"rows":rows}));
+        }
+        Ok(json!({"settings":config,"columns":refs,"pending":self.0.pending(id)?}))
+    }
+    pub fn queue(&mut self, id: Uuid, keys: Vec<String>) -> Result<usize> {
+        self.0.queue(id, &keys)
+    }
+    pub fn finish(&mut self, id: Uuid, e: &Entry, value: &str) -> Result<Value> {
+        let saved = self.0.complete(id, e, value)?;
+        self.changes(id, vec![saved])
+    }
+    pub fn task(
+        &self,
+        id: Uuid,
+        segment: Option<&str>,
+        revision: Option<u64>,
+        context: bool,
+    ) -> Result<crate::cloud::Task> {
+        let (engine, source, target) = self.0.languages(id)?;
+        let entry = match segment {
+            Some(key) => self.0.row(id, key)?,
+            None => self.0.next(id)?.ok_or("Hàng đợi trống.")?,
+        };
+        if entry.skip || segment.is_some() && revision != Some(entry.revision) {
+            return Err("Câu đã thay đổi.".into());
+        }
+        let mut extra = Value::Null;
+        if context {
+            let mut settings = self.0.studio(id)?;
+            let mut terms = settings.shared;
+            let dict = self.0.dictionary(id)?;
+            terms.extend(dict.terms);
+            terms.extend(dict.pronouns);
+            terms.retain(|k, _| entry.text.contains(k));
+            settings.characters.retain(|name, p| {
+                p.portrait.clear();
+                name == &entry.speaker || entry.text.contains(name)
+            });
+            let mut refs = BTreeMap::new();
+            for r in &settings.references {
+                if let Ok(b) = self.0.row(*r, &entry.id) {
+                    if compatible(&entry, &b) {
+                        let (other, lang, _) = self.0.languages(*r)?;
+                        if other == engine {
+                            refs.insert(lang, b.text);
+                        }
+                    }
+                }
+            }
+            let lines = self
+                .0
+                .neighbours(id, &entry)?
+                .into_iter()
+                .filter(|r| r.id != entry.id)
+                .map(|r| json!([r.speaker, r.text]))
+                .collect::<Vec<_>>();
+            extra = json!({"speaker":entry.speaker,"nearby":lines,"glossary":terms,"references":refs,"characters":settings.characters,"style":settings.prompt});
+            if extra.to_string().len() > 32768 {
+                return Err("Ngữ cảnh quá dài.".into());
+            }
+        }
+        Ok(crate::cloud::Task {
+            engine,
+            source,
+            target,
+            entry,
+            extra,
+        })
+    }
+}
+impl Library {
+    pub fn audit(&self, id: Uuid) -> Result<Value> {
+        let p = self.0.project(id)?;
+        let config = self.0.studio(id)?;
+        let mut terms = config.shared;
+        terms.extend(self.0.dictionary(id)?.terms);
+        terms.extend(
+            config
+                .characters
+                .into_iter()
+                .filter_map(|(k, c)| (!c.name.is_empty()).then_some((k, c.name))),
+        );
+        let mut names = BTreeMap::<&str, std::collections::BTreeSet<&str>>::new();
+        for e in &p.entries {
+            if category(e) == "Nhân vật" && !e.translation.is_empty() {
+                names.entry(&e.text).or_default().insert(&e.translation);
+            }
+        }
+        let mut report = vec![];
+        for e in &p.entries {
+            if e.skip || e.translation.is_empty() {
+                continue;
+            }
+            let qa = localize_core::qa(&p.engine, &e.text, &e.translation);
+            let mut warnings = qa.warnings;
+            if e.needs_review {
+                warnings.push("Cần xem lại".into())
+            }
+            if p.target_lang.starts_with("vi")
+                && e.translation
+                    .chars()
+                    .any(|c| matches!(c,'\u{3040}'..='\u{30ff}'|'\u{3400}'..='\u{9fff}'))
+            {
+                warnings.push("Còn chữ Nhật hoặc Trung".into())
+            }
+            let lower = e.translation.to_lowercase();
+            if [
+                "here is",
+                "here's",
+                "translation:",
+                "bản dịch:",
+                "ghi chú:",
+                "giải thích:",
+            ]
+            .iter()
+            .any(|v| lower.contains(v))
+            {
+                warnings.push("Có thể chứa lời dẫn của AI".into())
+            }
+            if names.get(e.text.as_str()).is_some_and(|set| set.len() > 1) {
+                warnings.push("Tên có nhiều bản dịch".into())
+            }
+            for (s, t) in &terms {
+                if !s.is_empty() && e.text.contains(s) && !e.translation.contains(t) {
+                    warnings.push(format!("Đối chiếu {s} → {t}"))
+                }
+            }
+            let score = 100_usize.saturating_sub(qa.errors.len() * 50 + warnings.len() * 15);
+            warnings.extend(qa.errors);
+            if !warnings.is_empty() {
+                report.push(json!({"id":e.id,"score":score,"warnings":warnings}))
+            }
+        }
+        report.sort_by_key(|row| row["score"].as_u64());
+        Ok(json!(report))
+    }
+}
