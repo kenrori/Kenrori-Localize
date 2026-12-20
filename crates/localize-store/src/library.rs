@@ -14,6 +14,8 @@ PRAGMA user_version=2;";
 
 #[derive(Debug, Serialize)]
 pub struct Summary {
+    pub details: crate::Details,
+    pub pending: usize,
     pub id: Uuid,
     pub name: String,
     pub engine: String,
@@ -62,7 +64,7 @@ impl Store {
                 octet_length(name)+octet_length(metadata)+octet_length(original)+octet_length(dictionary)
                 +COALESCE(s.bytes,0)
                 +COALESCE((SELECT SUM(octet_length(prior)) FROM changes WHERE project_id=p.id),0)
-                +COALESCE((SELECT SUM(octet_length(data)) FROM snapshots WHERE project=p.id),0)
+                +COALESCE((SELECT SUM(octet_length(data)) FROM snapshots WHERE project=p.id),0)+octet_length(details)+octet_length(studio)+COALESCE((SELECT SUM(octet_length(source)) FROM queue WHERE project_id=p.id),0),details,(SELECT count(*) FROM queue WHERE project_id=p.id)
             FROM projects p LEFT JOIN per_project s ON s.project_id=p.id
             ORDER BY trashed_at DESC, pinned DESC, opened DESC, p.rowid DESC")?;
         let mut rows = stmt.query([])?;
@@ -94,6 +96,8 @@ impl Store {
                     .map(|s| s.parse())
                     .transpose()?,
                 storage_bytes: r.get(13)?,
+                details: serde_json::from_str(&r.get::<_, String>(14)?)?,
+                pending: r.get(15)?,
                 unity_scan: meta
                     .get("unity_scan")
                     .filter(|scan| {

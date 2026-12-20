@@ -5,10 +5,10 @@ Mở kenrori-localize.exe để dịch. Không cần cài Python, Rust hoặc No
 Bản Beta chưa ký số. Chỉ dùng gói từ GitHub Releases của kenrori/Kenrori-Localize.
 Đối chiếu SHA-256 trước khi mở. SHA256SUMS.txt bên trong ZIP dùng để kiểm tra từng tệp.
 
-Nâng cấp từ Beta 4
+Nâng cấp từ Beta 4 hoặc Beta 5
 Đóng ứng dụng và sao lưu thư mục dữ liệu trước khi mở bản mới. Chừa đủ chỗ cho
-một bản sao thư viện. Beta 5 tạo bản .bak trước khi nâng cấp SQLite.
-Muốn quay lại Beta 4, dùng bản sao thư viện trước khi nâng cấp.
+một bản sao thư viện. Beta 6 tạo bản .bak trước khi nâng cấp SQLite.
+Muốn quay lại bản cũ, dùng bản sao thư viện trước khi nâng cấp.
 
 Bắt đầu
 1. Đóng game. Sao lưu game, save và dữ liệu dự án. Thử trước trên bản sao sạch.
@@ -66,3 +66,16 @@ Thùng rác và dung lượng
   Xác nhận xóa. Không thể hoàn tác. Game, save, tệp xuất và bản sao lưu vẫn còn.
 - Dung lượng hiển thị là ước tính dữ liệu dự án trong thư viện. SQLite có thể
   giữ lại chỗ trống để tái sử dụng.
+
+Công cụ Beta 6
+- Đổi tên và ảnh trong Thông tin dự án. Dùng Tham khảo để chọn các bản
+  ngôn ngữ cùng game, cùng phiên bản đã quét riêng. Kiểm tra từng câu ghép.
+- Dịch AI nằm trên thanh công cụ. Mặc định tắt gửi trực tuyến. Chỉ bật cho
+  văn bản bạn có quyền gửi. Soát dịch có thể gửi bản nháp sang dịch vụ khác.
+  Khóa lưu trong Windows Credential Manager. API có thể phát sinh phí.
+  Kiểm tra phạm vi rồi mới dịch. Chờ tạm dừng trước khi đóng.
+- Gỡ bản dịch bằng đúng công cụ đã cài. Tám engine bổ sung cần dữ liệu rời.
+  XP, VX, VX Ace dùng Ruby Marshal 4.8. KAG cần scenario/*.ks. WOLF và
+  LiveMaker bị giới hạn bởi CP932 với dữ liệu nhị phân. Godot và Unreal cần
+  nhập hoặc biên dịch lại tài nguyên bằng công cụ của engine.
+  https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA6.md

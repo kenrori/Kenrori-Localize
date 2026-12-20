@@ -211,6 +211,7 @@ fn switch(tx: &Connection, old: Project, mut new: Project) -> Result<()> {
         "UPDATE projects SET metadata=?,last_file='',last_id='' WHERE id=?",
         params![serde_json::to_string(&new)?, id],
     )?;
+    tx.execute("DELETE FROM queue WHERE project_id=?", [&id])?;
     tx.execute("DELETE FROM changes WHERE project_id=?", [&id])?;
     tx.execute("DELETE FROM segments WHERE project_id=?", [&id])?;
     let mut stmt =

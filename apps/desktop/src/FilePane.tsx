@@ -16,7 +16,7 @@ import type { Counts, Entry, Project, View } from "./App";
 
 export const number = new Intl.NumberFormat("vi-VN");
 export const fileName = (path: string) => path.split(/[\\/]/).pop();
-const percentage = (n: number, total: number) => Math.floor((100 * n) / total);
+import { percentText as percentage } from "./presentation";
 
 function Progress({ count, issues }: { count: Counts; issues: number }) {
   return (
@@ -176,7 +176,7 @@ export function FilePane({ project, view, files, active, select, disabled, close
                 </span>
               )}
               {first && (
-                <small className={progress === 100 ? "complete" : ""}>
+                <small className={progress === "100" ? "complete" : ""}>
                   {progress === null ? "—" : progress + "%"}
                 </small>
               )}

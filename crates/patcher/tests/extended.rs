@@ -1,0 +1,119 @@
+use localize_patcher::{create, install, remove, Result};
+use std::fs;
+fn check(
+    engine: &str,
+    marker: &str,
+    file: &str,
+    data: &[u8],
+    expected: &str,
+    dest: &str,
+) -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?;
+    let path = root.join(file);
+    fs::create_dir_all(path.parent().unwrap())?;
+    fs::write(root.join(marker), b"\x04\x080")?;
+    fs::write(&path, data)?;
+    let mut p = localize_adapters::text::extract(&root, engine, "en", "vi")?;
+    assert_eq!(p.entries.len(), 1);
+    assert_eq!(p.entries[0].text, expected);
+    p.entries[0].translation = dest.into();
+    let patch = create(&p, "test", "fixture", true)?;
+    install(&root, &patch)?;
+    let changed = fs::read(&path)?;
+    assert_ne!(changed, data);
+    if !matches!(engine, "wolf" | "livemaker") {
+        assert!(String::from_utf8_lossy(&changed).contains(dest))
+    }
+    install(&root, &patch)?;
+    fs::write(&path, b"other")?;
+    assert!(remove(&root).is_err());
+    assert_eq!(fs::read(&path)?, b"other");
+    fs::write(&path, changed)?;
+    remove(&root)?;
+    assert_eq!(fs::read(&path)?, data);
+    Ok(())
+}
+#[test]
+fn rgss_databases() -> Result<()> {
+    for (engine, ext) in [
+        ("rpgmaker_xp", "rxdata"),
+        ("rpgmaker_vx", "rvdata"),
+        ("rpgmaker_vxace", "rvdata2"),
+    ] {
+        let bytes=b"\x04\x08[\x070o:\x0fRPG::Actor\x07:\x0a@nameI\"\x09Hero\x06:\x06ET:\x14@character_name\"\x08NPC";
+        check(
+            engine,
+            &format!("Data/System.{ext}"),
+            &format!("Data/Actors.{ext}"),
+            bytes,
+            "Hero",
+            "Dũng sĩ",
+        )?;
+    }
+    Ok(())
+}
+#[test]
+fn catalogs_and_kag() -> Result<()> {
+    check(
+        "kirikiri",
+        "startup.tjs",
+        "scenario/main.ks",
+        b"*start\r\n[iscript]\ncode\n[endscript]\nHello[p]\n",
+        "Hello",
+        "Xin chào",
+    )?;
+    check(
+        "godot",
+        "project.godot",
+        "lang.csv",
+        b"keys,en,vi\r\nKEY,\"Hello, world\",\r\n",
+        "Hello, world",
+        "Chào, bạn",
+    )?;
+    check(
+        "unreal",
+        "Example.uproject",
+        "Content/Localization/Game/vi/Game.po",
+        b"msgctxt \"Story,Door\"\nmsgid \"Open\"\nmsgstr \"\"\n",
+        "Open",
+        "Mở",
+    )
+}
+#[test]
+fn map_and_glyphs() -> Result<()> {
+    let mut m = b"\0\0\0\0\0\0\0\0\0\0WOLFM\0\0\0\0\0d\0\0\0e\x01\0\0\0\0".to_vec();
+    m.extend([0; 12]);
+    m.extend([1, 0, 0, 0, 0x6f, 0x39, 0x30, 0, 0]);
+    m.extend([0; 4]);
+    m.extend([1, 0, 0, 0, 0]);
+    m.extend([0; 8]);
+    m.extend([1, 0, 0, 0, 0, 0, 0, 0, 0x79]);
+    m.extend([0; 4]);
+    m.extend([1, 0, 0, 0, 0]);
+    m.extend([0; 51]);
+    m.extend([
+        1, 0, 0, 0, 1, 101, 0, 0, 0, 0, 1, 3, 0, 0, 0, 72, 105, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0x7a,
+        0x70, 0x66,
+    ]);
+    check(
+        "wolf",
+        "Game.ini",
+        "Data/MapData/Map001.mps",
+        &m,
+        "Hi",
+        "Hello",
+    )?;
+    let mut l = b"\x2c\0\0\0TpWord105".to_vec();
+    l.extend([0; 12]);
+    l.extend([1, 0, 0, 0, 1]);
+    l.extend([0; 12]);
+    l.extend([65, 0, 0, 0, 0, 0]);
+    check("livemaker", "gamemain.lsb", "00000001.lsb", &l, "A", "B")
+}
+
+#[test]
+fn unreal_and_wolf_text_formats() -> Result<()> {
+    check("unreal","Game.uproject","Content/Localization/Game/vi/Game.archive",br#"{"FormatVersion":2,"Namespace":"","Children":[{"Key":"Door","Source":{"Text":"Open"},"Translation":{"Text":"Old"}}]}"#,"Open","Mở")?;
+    check("wolf","test.txt","texts/MapData/Island/Event_0001.txt",b"EVENT_ID=1\r\nEVENT_PAGE=1\r\n[101][0,1]<0>()(\"Hello\")\r\n[103][0,1]<0>()(\"Skip\")\r\n","Hello","Xin chào")
+}

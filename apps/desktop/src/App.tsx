@@ -30,6 +30,8 @@ import {
 
 export type Counts = { total: number; translated: number; reviewed: number };
 export type Project = Counts & {
+  details?: import("./ProjectDetails").Details;
+  pending?: number;
   id: string;
   name: string;
   root: string;
@@ -53,6 +55,7 @@ export type Project = Counts & {
   };
 };
 export type Entry = {
+  category?: string;
   revision: number;
   reviewed: boolean;
   skip: boolean;
@@ -65,6 +68,7 @@ export type Entry = {
   needs_review: boolean;
 };
 export type View = {
+  studio?: import("./Studio").StudioData;
   trial_available: boolean;
   native_patch?: boolean;
   dictionary: Dictionary;
@@ -156,9 +160,9 @@ export default function App() {
       }
     });
   }
-  function extract(index: number, source: string, target: string) {
+  function extract(index: number, source: string, target: string, name?: string) {
     void run(async () => {
-      await invoke("extract_game", { index, source, target });
+      await invoke("extract_game", { index, source, target, ...(name ? { name } : {}) });
       close();
       setQuery("");
       setShelf("projects");
@@ -220,6 +224,7 @@ export default function App() {
               Thư viện
             </button>
             <ChevronRight className="crumb" />
+            {p.details?.icon && <img className="mini-icon" src={p.details.icon} alt="" />}
             <strong className="game-title" title={p.name}>
               {p.name}
             </strong>
@@ -284,6 +289,7 @@ export default function App() {
           )}
           <Workspace
             key={p.id}
+            library={items}
             project={p}
             view={v}
             selection={selection}

@@ -90,6 +90,33 @@ Heal 100 HP[p]"##,
         let mut app = Library::open(&db)?;
         let id = || args["id"].as_str().unwrap().parse().unwrap();
         let response = match cmd {
+            "configure" => {
+                app.configure(id(), serde_json::from_value(args["config"].clone())?)?;
+                Value::Null
+            }
+            "audit" => app.audit(id())?,
+            "describe" => {
+                app.describe(
+                    id(),
+                    args["name"].as_str().unwrap(),
+                    &serde_json::from_value(args["details"].clone())?,
+                )?;
+                Value::Null
+            }
+            "queue" => json!(app.queue(id(), serde_json::from_value(args["keys"].clone())?)?),
+            "translate" => {
+                let task = app.task(
+                    id(),
+                    args["segment"].as_str(),
+                    args["revision"].as_u64(),
+                    true,
+                )?;
+                if args["segment"].is_null() {
+                    app.finish(id(), &task.entry, "Tạm biệt")?
+                } else {
+                    json!("Xin chào")
+                }
+            }
             "editor" => match app.editor(id(), serde_json::from_value(args["command"].clone())?) {
                 Ok(response) => response,
                 Err(e) => json!({"fixture_error":e.to_string()}),
@@ -143,10 +170,11 @@ Heal 100 HP[p]"##,
                 json!({"name":"Game","token":"fixture","report":localize_store::inspect(&raw)?})
             }
             "import_project" => json!(app.import(&raw, "Game", args["copy"].as_bool().unwrap())?),
-            "extract_game" => json!(app.extract_game(
+            "extract_game" => json!(app.extract_named(
                 &scan(&samples)?[args["index"].as_u64().unwrap() as usize],
                 args["source"].as_str().unwrap(),
                 args["target"].as_str().unwrap(),
+                args["name"].as_str().map(str::to_owned),
             )?),
             "unity_tools" => {
                 let root = samples.join("Game 3D mẫu").canonicalize()?;

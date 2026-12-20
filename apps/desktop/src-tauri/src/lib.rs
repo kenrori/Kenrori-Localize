@@ -1,3 +1,7 @@
+pub mod cloud;
+mod profile;
+mod studio;
+pub use profile::icon;
 mod bridge;
 pub use bridge::{Bridge, UnityAction, UnityTools};
 mod ai;
@@ -19,6 +23,7 @@ use uuid::Uuid;
 pub struct Library(Store);
 #[derive(Serialize)]
 pub struct View {
+    pub studio: serde_json::Value,
     pub trial_available: bool,
     pub native_patch: bool,
     pub dictionary: localize_store::Dictionary,
@@ -57,31 +62,7 @@ impl Library {
         self.0.import_bytes(bytes, name, copy)
     }
     pub fn extract_game(&mut self, hit: &Detection, source: &str, target: &str) -> Result<Uuid> {
-        if !hit.capabilities.extract || hit.root.canonicalize()? != hit.root {
-            return Err("Thư mục đã thay đổi, hãy quét lại.".into());
-        }
-        if !valid_language(source) || !valid_language(target) || source.eq_ignore_ascii_case(target)
-        {
-            return Err("Hãy chọn hai ngôn ngữ khác nhau.".into());
-        }
-        let project = if hit.capabilities.trial {
-            localize_adapters::clean_extract(&hit.root, &hit.engine, source.trim(), target.trim())?
-        } else {
-            localize_adapters::text::extract(&hit.root, &hit.engine, source, target)?
-        };
-        if project.entries.is_empty() && hit.engine != "unity" {
-            return Err("Không có câu nào trong các tệp được hỗ trợ.".into());
-        }
-        let base = if hit.root.ends_with("www") {
-            hit.root.parent().unwrap_or(&hit.root)
-        } else {
-            &hit.root
-        };
-        let name = base
-            .file_name()
-            .and_then(|v| v.to_str())
-            .unwrap_or(&hit.engine);
-        self.import(&serde_json::to_vec(&project)?, name, false)
+        self.extract_named(hit, source, target, None)
     }
     pub fn build_trial(&self, id: Uuid, root: &Path, parent: &Path) -> Result<PathBuf> {
         let project = self.0.project(id)?;
@@ -101,6 +82,7 @@ impl Library {
         let trial_available = trial_available(&project);
         let native_patch = can_patch(&project);
         let mut entries = project.entries;
+        let studio = self.studio(id, &entries)?;
         let tree = progress(&entries);
         let mut issues: BTreeMap<String, usize> = BTreeMap::new();
         let notices = editor::redact(&self.0.engine(id)?, &mut entries);
@@ -118,6 +100,7 @@ impl Library {
             }
         }
         Ok(View {
+            studio,
             trial_available,
             native_patch,
             notices,
@@ -147,11 +130,36 @@ pub struct Detection {
 }
 
 impl Detection {
+    fn read(&self, source: &str, target: &str) -> Result<localize_core::Project> {
+        if !self.capabilities.extract || self.root.canonicalize()? != self.root {
+            return Err("Thư mục đã thay đổi, hãy quét lại.".into());
+        }
+        if !valid_language(source) || !valid_language(target) || source.eq_ignore_ascii_case(target)
+        {
+            return Err("Hãy chọn hai ngôn ngữ khác nhau.".into());
+        }
+        let project = if self.capabilities.trial {
+            localize_adapters::clean_extract(
+                &self.root,
+                &self.engine,
+                source.trim(),
+                target.trim(),
+            )?
+        } else {
+            localize_adapters::text::extract(&self.root, &self.engine, source, target)?
+        };
+        if project.entries.is_empty() && self.engine != "unity" {
+            return Err("Không có câu nào trong các tệp được hỗ trợ.".into());
+        }
+        Ok(project)
+    }
     pub fn inspect_language(&self) -> Result<serde_json::Value> {
         if !self.capabilities.extract || self.root.canonicalize()? != self.root {
             return Err("Thư mục đã thay đổi, hãy quét lại.".into());
         }
-        localize_adapters::language::inspect(&self.root, &self.engine)
+        let mut out = localize_adapters::language::inspect(&self.root, &self.engine)?;
+        out["title"] = self.display_name().into();
+        Ok(out)
     }
 }
 #[derive(Clone, Serialize)]
@@ -289,7 +297,7 @@ impl Library {
 }
 
 fn supports_patch(engine: &str) -> bool {
-    matches!(engine, "renpy" | "tyrano" | "unity")
+    localize_adapters::extended::supports(engine) || matches!(engine, "renpy" | "tyrano" | "unity")
 }
 fn can_patch(p: &localize_core::Project) -> bool {
     supports_patch(&p.engine)

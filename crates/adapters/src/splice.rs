@@ -4,7 +4,11 @@ use localize_core::Entry;
 use serde_json::{value::RawValue, Value};
 use std::collections::BTreeMap;
 
-fn locate<'a>(node: &'a RawValue, path: &str, spans: &mut BTreeMap<String, &'a str>) -> Result<()> {
+pub(super) fn locate<'a>(
+    node: &'a RawValue,
+    path: &str,
+    spans: &mut BTreeMap<String, &'a str>,
+) -> Result<()> {
     let raw = node.get();
     match raw.as_bytes().first() {
         Some(b'{') => {

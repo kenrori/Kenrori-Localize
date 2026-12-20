@@ -61,12 +61,12 @@ impl Receipt {
                         .split('/')
                         .any(|v| v.eq_ignore_ascii_case("save") || v.eq_ignore_ascii_case("saves"))
             }
-            _ => false,
+            e => localize_adapters::extended::allowed(e, relative),
         }
     }
 }
 pub(super) fn handles(dir: &Path, op: &Op) -> bool {
-    matches!(op,Op::Install(p) if matches!(p.engine.as_str(),"renpy"|"tyrano"|"unity"))
+    matches!(op,Op::Install(p) if localize_adapters::extended::supports(&p.engine)||matches!(p.engine.as_str(),"renpy"|"tyrano"|"unity"))
         || dir.join("native.json").symlink_metadata().is_ok()
 }
 fn path(root: &Path, rel: &str) -> Result<PathBuf> {
@@ -237,6 +237,9 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
         desired = match p.engine.as_str() {
             "renpy" => renpy::prepare(&clean, p)?,
             "tyrano" => prepare_ks(root, &clean, &pristine, p)?,
+            e if localize_adapters::extended::supports(e) => {
+                prepare_ks(root, &clean, &pristine, p)?
+            }
             "unity" => unity::prepare(&pristine, p)?,
             _ => return Err(CONFLICT.into()),
         };
@@ -440,7 +443,13 @@ fn prepare_ks(root: &Path, clean: &Project, originals: &Files, p: &Patch) -> Res
         if clean.extra["source_hashes"][&file] != hash(&raw) {
             return Err(CONFLICT.into());
         }
-        let bytes = localize_adapters::text::render_ks(&file, &raw, &edits)?;
+        let bytes = if p.engine == "tyrano" {
+            localize_adapters::text::render_ks(&file, &raw, &edits)?
+        } else {
+            localize_adapters::extended::render(
+                &p.engine, &file, &raw, &p.source, &p.target, &edits,
+            )?
+        };
         result.insert(file, bytes);
     }
     Ok(result)

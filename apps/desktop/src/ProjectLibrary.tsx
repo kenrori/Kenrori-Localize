@@ -1,3 +1,4 @@
+import { ProjectDetails } from "./ProjectDetails";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -30,7 +31,7 @@ import {
 } from "lucide-react";
 import type { Counts, Project } from "./App";
 import { languages } from "./Language";
-import { engines, displayPath } from "./presentation";
+import { engines, displayPath, percentText } from "./presentation";
 import { Modal } from "./Modal";
 
 const tabs = {
@@ -132,7 +133,7 @@ function Meters({ count }: { count: Counts }) {
   return (
     <div className="meters">
       {(["translated", "reviewed"] as const).map((k) => {
-        const percent = Math.floor((count[k] * 100) / count.total);
+        const percent = percentText(count[k], count.total);
         return (
           <div key={k} className={k}>
             <span>
@@ -158,6 +159,7 @@ export function ProjectLibrary({
   open,
   correct,
 }: Props) {
+  const [detail, details] = useState<Project>();
   const [selection, select] = useState<Set<string> | null>(null);
   const [pending, confirm] = useState<Project[] | null>(null);
   const [message, notify] = useState<{ text: string; undo?: Project[] }>();
@@ -169,6 +171,8 @@ export function ProjectLibrary({
       section(p) === shelf &&
       [
         p.root,
+        p.details?.note,
+        p.details?.platform,
         p.name,
         p.engine,
         engines[p.engine],
@@ -342,6 +346,9 @@ export function ProjectLibrary({
           </div>
         )
       )}
+      {detail && (
+        <ProjectDetails p={detail} close={() => details(undefined)} refresh={refresh} />
+      )}
       {working && (
         <div className="trash-status" role="status">
           <LoaderCircle className="spin" />
@@ -360,7 +367,9 @@ export function ProjectLibrary({
               <div className="line">
                 <small className="engine">
                   <span className={"engine-mark " + p.engine}>
-                    {p.engine === "unity" ? (
+                    {p.details?.icon ? (
+                      <img className="mini-icon" alt="" src={p.details.icon} />
+                    ) : p.engine === "unity" ? (
                       <Boxes />
                     ) : p.engine === "renpy" ? (
                       <BookOpen />
@@ -394,6 +403,13 @@ export function ProjectLibrary({
                     <>
                       <button
                         disabled={busy}
+                        title="Thông tin dự án"
+                        onClick={() => details(p)}
+                      >
+                        <Info />
+                      </button>
+                      <button
+                        disabled={busy}
                         title={p.pinned ? "Bỏ ghim" : "Ghim"}
                         className={p.pinned ? "active" : ""}
                         onClick={() => flags(p, !p.pinned, p.archived)}
@@ -425,6 +441,11 @@ export function ProjectLibrary({
                 onClick={() => (selection ? toggle(p.id) : open(p))}
               >
                 <strong>{p.name}</strong>
+                {p.details?.platform && (
+                  <small>
+                    {p.details.platform} {p.details.version}
+                  </small>
+                )}
                 <small title={displayPath(p.root)}>
                   <Folder />
                   {displayPath(p.root) || "Thiếu đường dẫn game"}

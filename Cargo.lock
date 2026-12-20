@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "kenrori-localize"
-version = "0.4.0-beta.5"
+version = "0.4.0-beta.6"
 dependencies = [
  "base64 0.22.1",
  "form_urlencoded",
@@ -1988,7 +1988,9 @@ dependencies = [
  "tempfile",
  "ttf-parser",
  "ureq",
+ "url",
  "uuid",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2122,7 +2124,7 @@ dependencies = [
 
 [[package]]
 name = "localize-patcher"
-version = "0.4.0-beta.5"
+version = "0.4.0-beta.6"
 dependencies = [
  "base64 0.22.1",
  "fs2",

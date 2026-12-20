@@ -20,6 +20,7 @@ import { LanguageField, languages, validCode } from "./Language";
 import { type Scan, engines, displayPath, abilities } from "./presentation";
 
 type Profile = {
+  title?: string;
   code: string | null;
   kind: "likely" | "mixed" | "unknown";
   samples: string[];
@@ -28,6 +29,7 @@ type Profile = {
   counts?: Record<string, number>;
 };
 type Finding = {
+  name?: string;
   profile?: Profile;
   error?: string;
   source?: string;
@@ -36,7 +38,7 @@ type Finding = {
 };
 function name(game: Scan) {
   const path = displayPath(game.root).split(/[\\/]/).filter(Boolean);
-  if (path.length > 1 && path.at(-1) === "www") path.pop();
+  while (path.length > 1 && /^(www|data|resources|app)$/i.test(path.at(-1)!)) path.pop();
   return path.at(-1) || game.root;
 }
 const format = (n: number) => n.toLocaleString("vi-VN");
@@ -131,7 +133,7 @@ export function ScanDialog({
   games: Scan[];
   busy: boolean;
   close: () => void;
-  extract: (index: number, source: string, target: string) => void;
+  extract: (index: number, source: string, target: string, name?: string) => void;
   error: ReactNode;
 }) {
   const [index, select] = useState(0);
@@ -182,7 +184,7 @@ export function ScanDialog({
             <button
               disabled={disabled}
               className="primary"
-              onClick={() => extract(index, source, target)}
+              onClick={() => extract(index, source, target, result.name?.trim())}
             >
               {busy ? <LoaderCircle className="spin" /> : <FilePlus2 />}Trích xuất
             </button>
@@ -196,8 +198,7 @@ export function ScanDialog({
           <FolderSearch />
           <h3>Hãy kiểm tra lại thư mục</h3>
           <p>
-            Chọn thư mục cài game chứa dữ liệu RPG Maker MV/MZ, Ren’Py, TyranoScript hoặc
-            Unity.
+            Chọn thư mục cài game chứa dữ liệu RPG Maker, Ren’Py, TyranoScript, Unity, KAG, WOLF, LiveMaker, Godot hoặc Unreal. Kiểm tra tệp nguồn đã giải nén.
           </p>
         </div>
       ) : (
@@ -229,7 +230,7 @@ export function ScanDialog({
               </span>
               <div>
                 <div className="game-name">
-                  <h3>{name(game)}</h3>
+                  <h3>{result.profile?.title || name(game)}</h3>
                   <small className="engine-tag">{engines[game.engine]}</small>
                 </div>
                 <small>{displayPath(game.root)}</small>
@@ -237,6 +238,15 @@ export function ScanDialog({
             </div>
             {game.capabilities.extract ? (
               <>
+                <label className="scan-title">
+                  Tên dự án
+                  <input
+                    maxLength={160}
+                    disabled={busy}
+                    value={result.name ?? result.profile?.title ?? name(game)}
+                    onChange={(e) => remember(index, { name: e.target.value })}
+                  />
+                </label>
                 <Evidence
                   profile={result.profile}
                   problem={result.error}

@@ -45,7 +45,7 @@ type Props = {
   block: (locked: boolean) => void;
 };
 
-function apply(v: View, changes: Changes): View {
+export function apply(v: View, changes: Changes): View {
   const incoming = new Map(changes.rows.map((row) => [row.id, row]));
   const notices = { ...v.notices },
     issues = { ...v.issues },
@@ -86,7 +86,7 @@ const edit = (e: Entry, translation: string, reviewed = false) => ({
   translation,
   reviewed,
 });
-function decode(lines: string) {
+export function decode(lines: string) {
   const pairs = lines
     .split("\n")
     .filter((s) => s.trim())
@@ -100,7 +100,7 @@ function decode(lines: string) {
     throw Error("Có tên bị trùng");
   return Object.fromEntries(pairs);
 }
-function encode(terms: Record<string, string>) {
+export function encode(terms: Record<string, string>) {
   return Object.entries(terms)
     .map(([k, v]) => k + " = " + v)
     .join("\n");

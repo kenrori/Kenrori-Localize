@@ -198,6 +198,7 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
         let project = match engine {
             "rpgmaker_mv" | "rpgmaker_mz" => clean_extract(root, engine, "und", "vi")?,
             "renpy" | "tyrano" => text::extract(root, engine, "und", "vi")?,
+            e if crate::extended::supports(e) => text::extract(root, e, "und", "vi")?,
             _ => return Err("Engine chưa có bộ đọc văn bản.".into()),
         };
         for e in project.entries.iter().filter(|e| !e.skip) {

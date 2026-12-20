@@ -182,7 +182,15 @@ pub fn collect(name: &str, data: &Value, entries: &mut Vec<Entry>) -> Result<()>
     } else {
         for (i, item) in array(data).iter().enumerate() {
             for field in fields(name) {
-                reader.add(format!("/{i}/{field}"), "db", "", &format!("{name}/{i}"));
+                if let Some(index) =
+                    reader.add(format!("/{i}/{field}"), "db", "", &format!("{name}/{i}"))
+                {
+                    if let Some(id) = item["id"].as_u64() {
+                        reader.entries[index]
+                            .extra
+                            .insert("object_id".into(), json!(id));
+                    }
+                }
             }
             if name == "CommonEvents.json" {
                 reader.commands(format!("/{i}/list"), &item["list"])?;

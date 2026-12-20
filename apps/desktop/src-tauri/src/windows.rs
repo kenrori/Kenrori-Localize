@@ -133,6 +133,7 @@ async fn extract_game(
     index: usize,
     source: String,
     target: String,
+    name: Option<String>,
 ) -> Reply<Uuid> {
     let hit = state
         .scanned
@@ -145,7 +146,7 @@ async fn extract_game(
     let id = tauri::async_runtime::spawn_blocking(move || {
         lib.lock()
             .map_err(message)?
-            .extract_game(&hit, &source, &target)
+            .extract_named(&hit, &source, &target, name)
             .map_err(message)
     })
     .await
@@ -365,6 +366,13 @@ pub fn start() {
             inspect_language,
             correct_source,
             choose_font,
+            describe,
+            credential,
+            configure,
+            audit,
+            queue,
+            translate,
+            choose_icon,
             extract_game,
             build_trial,
             preview_update,
@@ -531,4 +539,148 @@ async fn unity_tools(
         .control(state.lib.clone(), id, &root, request, &files)
         .map(Some)
         .map_err(message)
+}
+
+#[tauri::command]
+fn describe(
+    state: State<'_, Session>,
+    id: Uuid,
+    name: String,
+    details: localize_store::Details,
+) -> Reply<()> {
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .describe(id, &name, &details)
+        .map_err(message)
+}
+#[tauri::command]
+fn choose_icon() -> Reply<Option<String>> {
+    rfd::FileDialog::new()
+        .add_filter("PNG / ICO", &["png", "ico"])
+        .pick_file()
+        .map(|p| kenrori_localize::icon(&p).map_err(message))
+        .transpose()
+}
+#[tauri::command]
+fn configure(state: State<'_, Session>, id: Uuid, config: localize_store::Studio) -> Reply<()> {
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .configure(id, config)
+        .map_err(message)
+}
+#[tauri::command]
+fn queue(state: State<'_, Session>, id: Uuid, keys: Vec<String>) -> Reply<usize> {
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .queue(id, keys)
+        .map_err(message)
+}
+use kenrori_localize::cloud::Service;
+use windows_sys::Win32::Security::Credentials::*;
+fn target(service: &Service) -> Reply<Vec<u16>> {
+    Ok(service
+        .credential()
+        .map_err(message)?
+        .encode_utf16()
+        .chain([0])
+        .collect())
+}
+#[tauri::command]
+fn credential(service: Service, mut key: String) -> Reply<()> {
+    let mut name = target(&service)?;
+    if key.len() > 2400 || !key.bytes().all(|b| b.is_ascii_graphic()) {
+        return Err("Khóa không hợp lệ.".into());
+    }
+    // The UTF-16 name and blob remain allocated for the synchronous Win32 call.
+    let ok = unsafe {
+        if key.is_empty() {
+            CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0)
+        } else {
+            let cred = CREDENTIALW {
+                Type: CRED_TYPE_GENERIC,
+                TargetName: name.as_mut_ptr(),
+                CredentialBlobSize: key.len() as u32,
+                CredentialBlob: key.as_mut_ptr(),
+                Persist: CRED_PERSIST_LOCAL_MACHINE,
+                ..Default::default()
+            };
+            CredWriteW(&cred, 0)
+        }
+    };
+    if ok == 0 {
+        return Err("Không cập nhật được Windows Credential Manager.".into());
+    }
+    Ok(())
+}
+fn secret(service: &Service) -> Reply<String> {
+    if matches!(service.provider.as_str(), "ollama" | "lmstudio") {
+        return Ok(String::new());
+    }
+    let name = target(service)?;
+    let mut cred = std::ptr::null_mut();
+    // CredReadW owns this allocation until CredFree. Never return the key via IPC.
+    unsafe {
+        if CredReadW(name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut cred) == 0 || cred.is_null() {
+            return Err("Chưa lưu khóa API cho dịch vụ này.".into());
+        }
+        let result = if (*cred).CredentialBlob.is_null() {
+            None
+        } else {
+            std::str::from_utf8(std::slice::from_raw_parts(
+                (*cred).CredentialBlob,
+                (*cred).CredentialBlobSize as usize,
+            ))
+            .ok()
+            .map(str::to_owned)
+        };
+        CredFree(cred.cast());
+        result.ok_or_else(|| "Khóa API không hợp lệ.".to_owned())
+    }
+}
+#[tauri::command]
+async fn translate(
+    state: State<'_, Session>,
+    id: Uuid,
+    service: Service,
+    segment: Option<String>,
+    revision: Option<u64>,
+    draft: Option<String>,
+) -> Reply<serde_json::Value> {
+    let lib = state.lib.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let task = lib
+            .lock()
+            .map_err(message)?
+            .task(id, segment.as_deref(), revision, service.context)
+            .map_err(message)?;
+        let value = service
+            .send(&task, draft.as_deref(), &secret(&service)?)
+            .map_err(message)?;
+        if segment.is_some() {
+            return Ok(serde_json::json!(value));
+        }
+        let mut db = lib.lock().map_err(message)?;
+        let current = db.task(id, None, None, false).map_err(message)?;
+        if current.source != task.source || current.target != task.target {
+            return Err("Ngôn ngữ đã đổi.".into());
+        }
+        db.finish(id, &task.entry, &value).map_err(message)
+    })
+    .await
+    .map_err(message)?
+}
+#[tauri::command]
+async fn audit(state: State<'_, Session>, id: Uuid) -> Reply<serde_json::Value> {
+    let lib = state.lib.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        lib.lock().map_err(message)?.audit(id).map_err(message)
+    })
+    .await
+    .map_err(message)?
 }

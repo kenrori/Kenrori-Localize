@@ -66,7 +66,7 @@ def measure(page, size):
           f"save={(saved-start_save)*1000:.0f}ms")
 
 
-def main():
+def main(studio=False):
     from playwright.sync_api import sync_playwright
 
     size = int(sys.argv[1]) if len(sys.argv)>1 else 0
@@ -123,6 +123,67 @@ def main():
             page.get_by_role("dialog").wait_for(state="hidden")
         page.locator(".project strong").filter(has_text="Game").nth(1).wait_for()
         assert page.locator(".project strong").filter(has_text="Game").count() == 2
+        if studio:
+            page.get_by_title("Thông tin dự án",exact=True).first.click()
+            page.get_by_label("Tên dự án").fill("Mùa xuân")
+            page.get_by_label("Ghi chú").fill("Nhánh một")
+            text("Lưu thông tin").click()
+            text("Mùa xuân").click()
+            dialog = page.get_by_role("dialog")
+            def panel(label):
+                page.locator(".studio-nav").get_by_role("button",name=label,exact=True).click()
+                dialog.wait_for()
+            def close_panel():
+                page.keyboard.press("Escape")
+                dialog.wait_for(state="hidden")
+            panel("Tham khảo")
+            dialog.get_by_role("checkbox").first.check()
+            dialog.locator("textarea").fill("Dùng cách xưng hô thân mật")
+            text("Lưu thiết lập").click()
+            page.locator(".ref-cell").first.wait_for()
+            panel("Nhân vật")
+            dialog.get_by_label("Tên gốc hoặc người nói").fill("Haru")
+            dialog.get_by_label("Tên Việt hóa").fill("Xuân")
+            text("Lưu thiết lập").click()
+            dialog.wait_for(state="hidden")
+            panel("Từ điển chung")
+            dialog.locator("textarea").fill("Haru = Xuân")
+            text("Lưu thiết lập").click()
+            dialog.wait_for(state="hidden")
+            for label in ["Hội thoại","Xem trước","Kiểm tra"]:
+                panel(label)
+                if label=="Xem trước":
+                    dialog.locator(".message-box").wait_for()
+                dialog.get_by_title("Đóng",exact=True).click()
+            panel("Dịch AI")
+            service=dialog.get_by_role("combobox",name="Dịch vụ chính")
+            service.select_option("claude")
+            dialog.get_by_label("Mô hình").fill("fixture")
+            assert text("Lấy bản dịch").is_disabled()
+            service.select_option("ollama")
+            dialog.get_by_label("Mô hình").fill("fixture")
+            text("Lấy bản dịch").click()
+            text("Thay bản nháp").wait_for()
+            text("So sánh và soát dịch").click()
+            dialog.get_by_role("combobox",name="Dịch vụ đối chiếu").select_option("lmstudio")
+            dialog.get_by_label("Mô hình").last.fill("fixture")
+            text("Soát bản đầu").click()
+            dialog.locator(".quote").filter(has_text="Soát dịch").wait_for()
+            dialog.get_by_label("Phạm vi").select_option("project")
+            text("Dịch 1 câu").click()
+            dialog.get_by_text("Hoàn thành",exact=False).wait_for()
+            close_panel()
+            page.get_by_role("button",name="Thư viện").click()
+            page.get_by_title("Thông tin dự án",exact=True).first.click()
+            assert page.get_by_label("Ghi chú").input_value()=="Nhánh một"
+            page.get_by_label("Tên dự án").fill("Game")
+            text("Lưu thông tin").click()
+            dialog.wait_for(state="hidden")
+            assert not errors, errors
+            browser.close()
+            process.stdin.close()
+            print("Studio, references, characters, preview, QA, offline AI and queue OK")
+            return
         page.get_by_title("Ghim", exact=True).first.click()
         page.get_by_title("Bỏ ghim").wait_for()
         page.get_by_title("Lưu trữ", exact=True).last.click()
@@ -251,6 +312,8 @@ def main():
         ):
             text("Quét game").click()
             hit=choose(name)
+            assert hit.get_by_label("Tên dự án").input_value()==source
+            hit.get_by_label("Tên dự án").fill(name)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             if engine == "MZ":
                 assert "Đã thử hội thoại trên MZ 1.8.1" in hit.inner_text()
@@ -452,3 +515,5 @@ def main():
 
 if __name__ == "__main__":
     main()
+    if len(sys.argv)==1:
+        main(studio=True)

@@ -16,6 +16,14 @@ export type Preview = {
 };
 export const engines: Record<string, string> = {
   rpgmaker_mv: "RPG Maker MV",
+  rpgmaker_xp: "RPG Maker XP",
+  rpgmaker_vx: "RPG Maker VX",
+  rpgmaker_vxace: "RPG Maker VX Ace",
+  kirikiri: "KiriKiri / KAG",
+  godot: "Godot",
+  unreal: "Unreal Engine",
+  wolf: "WOLF RPG Editor",
+  livemaker: "LiveMaker",
   rpgmaker_mz: "RPG Maker MZ",
   tyrano: "TyranoScript",
   renpy: "Ren’Py",
@@ -33,3 +41,9 @@ export const abilities: Record<string, string> = {
 export function displayPath(path: string) {
   return path?.replace(/^\\\\\?\\(?=[a-z]:\\)/i, "");
 }
+export const percentText = (n: number, total: number) =>
+  n > 0 && 100 * n < total
+    ? (100 * n) / total < 0.01
+      ? "<0,01"
+      : ((100 * n) / total).toLocaleString("vi-VN", { maximumFractionDigits: 2 })
+    : String(Math.floor((100 * n) / total));

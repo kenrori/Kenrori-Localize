@@ -6,6 +6,20 @@ Tìm theo tên, engine, ngôn ngữ, UUID hoặc đường dẫn. Khi hai tên g
 
 ![Thư viện với dữ liệu minh họa](library.png)
 
+## Beta 6 trên Windows
+
+Trước khi mở Beta 6, đóng các bản cũ và sao lưu toàn bộ thư mục %LOCALAPPDATA%\com.kenrori.localize. SQLite tạo thêm một bản .bak trước khi nâng cấp lên schema 6. Giữ bản sao đó để quay lại Beta 5. Các dự án cũ vẫn giữ nguyên tên và mã dự án.
+
+- Trong **Quét game**, sửa **Tên dự án** trước khi trích xuất. Ứng dụng tìm tên Steam trong tệp appmanifest của thư mục cài đặt khớp, sau đó thử gameTitle, window.title và tên thư mục. Với dự án đã lưu, bấm biểu tượng **Thông tin dự án** trên thẻ để sửa tên, icon PNG/ICO tối đa 1 MiB, nền tảng, phiên bản và ghi chú. Đổi tên giữ nguyên đường dẫn, UUID và lịch sử. Thông tin Steam chỉ đọc từ máy. Ảnh tự nhận lấy từ cấu hình hoặc các đường dẫn icon thông dụng của game.
+- Dùng **Tham khảo** để chọn tối đa 5 nguồn. Với các bản ngôn ngữ riêng, quét từng thư mục thành dự án cùng engine rồi chọn bản cùng game và phiên bản. CSV Godot có thể dùng ngay các cột ngôn ngữ khác. Bỏ chọn để ẩn. Mỗi cột hiện nguyên văn theo vị trí, trường, loại, người nói, ngữ cảnh và mã điều khiển khi có. Dấu gạch ngang báo thiếu hoặc khác dữ liệu. Khớp vị trí vẫn có thể sai khi cốt truyện đổi hoặc dữ liệu ít ngữ cảnh. Luôn kiểm tra trước khi dùng. Đổi mã nguồn trong thư viện chỉ sửa nhãn ngôn ngữ.
+- **Nhân vật** gợi ý tên từ người nói và dữ liệu Actors. Thêm chân dung từ máy, tên Việt hóa, cách nói và quan hệ. **Hội thoại** hiển thị tối đa năm câu trước và sau trong tệp. **Xem trước** mô phỏng khung thoại, mã màu RPG, biến, độ dài và font tự chọn. Hình ảnh và ngắt dòng thực tế phụ thuộc engine.
+- **Từ điển chung** dùng cùng cặp ngôn ngữ trên máy và tồn tại sau khi xóa dự án. Xóa nội dung rồi lưu để dọn. **Bộ nhớ** gợi ý thêm câu đã duyệt ở các dự án còn trong thư viện. **Kiểm tra** rà các bản dịch theo mã, độ dài, chữ Nhật/Trung còn sót trong tiếng Việt, tên, thuật ngữ và dấu hiệu lời dẫn AI. Điểm giúp sắp xếp cảnh báo. Không tự duyệt. Lọc loại nội dung trong danh sách trạng thái.
+- **Dịch AI** nằm trên thanh công cụ phía trên. Chọn Ollama hoặc LM Studio để dùng mô hình đã cài. Dịch vụ trực tuyến gồm OpenAI GPT, Claude, Gemini, DeepSeek, Grok, Qwen, Mistral, Groq, OpenRouter, Google Translate, DeepL và API tương thích OpenAI qua HTTPS. Tên mô hình, ngôn ngữ hỗ trợ và chi phí do nhà cung cấp quy định. Gói trò chuyện cá nhân có thể cần tài khoản API riêng. Dùng máy chủ tin cậy. Khóa lưu trong Windows Credential Manager theo dịch vụ hoặc URL tùy chỉnh. Dùng **Xóa khóa** ở đúng dịch vụ trước khi bỏ cấu hình.
+- Mỗi lần mở bảng, xác nhận riêng quyền gửi văn bản tới dịch vụ trực tuyến. Chỉ gửi nội dung được phép. Bật ngữ cảnh để kèm các câu gần đó, hồ sơ liên quan, chỉ dẫn từ **Tham khảo**, từ điển và bản đối chiếu. Dịch máy Google và DeepL dùng nguyên văn. **So sánh và soát dịch** cho phép dịch độc lập hoặc nhờ mô hình thứ hai sửa bản đầu. Bản nháp có thể được gửi tới dịch vụ thứ hai khi chọn soát.
+- Với nhiều câu, dùng **Chọn** trên danh sách rồi chuyển phạm vi sang các câu đã đánh dấu, tệp hoặc cả game. Hàng đợi chỉ lấy câu trống chưa duyệt. Đơn giá ước tính dùng USD trên một triệu token gộp. Con số hiển thị là ước lượng theo độ dài, không phải hạn mức chi tiêu. Mỗi lần dịch lại có thể phát sinh phí. Giữ bảng mở trong lúc chạy, bấm tạm dừng rồi đợi câu hiện tại. Mở lại dự án và chọn dịch vụ để tiếp tục phần còn lại. Khi mất kết nối, kiểm tra câu cuối. Máy chủ trả 429/503 được thử lại tối đa hai lần nếu thời gian chờ phù hợp. Kết quả sai QA dừng hàng đợi. Sửa tay câu lỗi trước khi tiếp tục. Đổi phiên bản game sẽ xóa hàng đợi của phiên bản trước.
+
+Xem [định dạng và mẫu thử](../../docs/localize/BETA6.md) trước khi cài. Hãy thao tác trên bản sao.
+
 ## Thùng rác và dung lượng
 
 - Trong **Dự án** hoặc **Lưu trữ**, bấm biểu tượng thùng rác trên thẻ để xóa khỏi danh sách. Bấm **Hoàn tác** ngay sau đó hoặc vào **Thùng rác → Khôi phục** sau này. Dự án trở về đúng mục cũ với trạng thái ghim, bản dịch, từ điển, lịch sử và vị trí đang làm. Thùng rác không tự dọn.
@@ -60,6 +74,12 @@ Các cột ghi, font, đóng gói và gỡ nói về thao tác trên bản cài 
 | Ren’Py | game có .rpy, .rpa hoặc .rpyc | .rpy nguồn, lời thoại, menu và giao diện | Bộ lọc .rpy | TTF, OTF | Patcher | Ứng dụng hoặc Patcher |
 | TyranoScript | data/scenario, gồm www và resources/app | .ks UTF-8 hoặc CP932, lời thoại và lựa chọn | Thay .ks có backup | Chưa | Patcher | Ứng dụng hoặc Patcher |
 | Unity | một thư mục `*_Data` có dấu hiệu runtime | Asset, bundle hỗ trợ, StreamingAssets, XUnity, thu khi chơi | Từ điển XUnity và cấu hình | Chưa | Patcher | Ứng dụng hoặc Patcher |
+| RPG Maker XP / VX / VX Ace | Data/System | rxdata, rvdata, rvdata2 | Tệp dữ liệu | Chưa | Patcher | Có |
+| KiriKiri / KAG | scenario và startup.tjs hoặc Config.tjs | .ks | Kịch bản | Chưa | Patcher | Có |
+| Godot | project.godot | CSV, PO | Nguồn dịch | Chưa | Patcher | Có |
+| Unreal Engine | Content/Localization | PO, archive v2 | Nguồn dịch | Chưa | Patcher | Có |
+| WOLF RPG Editor | MapData | MPS cổ điển, TXT sự kiện | Map hoặc nguồn dịch | Chưa | Patcher | Có |
+| LiveMaker | gamemain.lsb | TpWord105 | Chuỗi bằng số ký tự | Chưa | Patcher | Có |
 
 Với ba engine sau, chọn **Quét game** rồi **Trích xuất**. Sửa câu và chờ tự lưu. Đóng game, sao lưu và thử trên bản sao trước khi chọn **Quản lý bản dịch**. Xem [từng bước, phiên bản plugin và giới hạn đã kiểm thử](../../docs/localize/NATIVE.md). Cả ứng dụng và Patcher chạy độc lập với công cụ Python. Dựng bản thử, snapshot và chuyển build tự động hiện dành cho MV/MZ.
 
@@ -67,7 +87,7 @@ Giữ các dự án cũ riêng để đối chiếu. Gỡ bản cài cũ bằng 
 
 ## Gợi ý AI trên máy
 
-Chọn câu, mở **Gợi ý AI**, chọn Ollama hoặc LM Studio, nhập tên mô hình đang chạy cục bộ và bấm **Lấy gợi ý**. Chỉ dùng dịch vụ đáng tin và mô hình đã tải về. Dịch vụ riêng của bạn có thể có cài đặt mạng hoặc lưu lịch sử. Máy nhận yêu cầu ở 127.0.0.1, cổng 11434 hoặc 1234. Không cần khóa API. Kiểm tra câu gợi ý rồi bấm **Dùng bản nháp** để đưa vào trình sửa. Việc duyệt vẫn làm riêng. Đóng bảng để trở về mặc định tắt. Danh sách dịch vụ đám mây trong hướng dẫn Python thuộc công cụ tương thích.
+Chọn câu, mở **Gợi ý AI**, chọn Ollama hoặc LM Studio, nhập tên mô hình đang chạy cục bộ và bấm **Lấy gợi ý**. Chỉ dùng dịch vụ đáng tin và mô hình đã tải về. Dịch vụ riêng của bạn có thể có cài đặt mạng hoặc lưu lịch sử. Máy nhận yêu cầu ở 127.0.0.1, cổng 11434 hoặc 1234. Không cần khóa API. Kiểm tra câu gợi ý rồi bấm **Dùng bản nháp** để đưa vào trình sửa. Việc duyệt vẫn làm riêng. Đóng bảng để trở về mặc định tắt. Bấm **Dịch AI** trên thanh công cụ để mở các dịch vụ trực tuyến.
 
 ## Dựng và kiểm tra
 

@@ -1,0 +1,299 @@
+//! Additional loose game resources. Never look inside executable archives.
+mod binary;
+mod catalog;
+mod marshal;
+use super::*;
+use std::{collections::BTreeSet, ops::Range};
+
+const RPG: [(&str, &str); 3] = [
+    ("rpgmaker_xp", "rxdata"),
+    ("rpgmaker_vx", "rvdata"),
+    ("rpgmaker_vxace", "rvdata2"),
+];
+pub fn supports(engine: &str) -> bool {
+    RPG.iter().any(|(e, _)| *e == engine)
+        || matches!(
+            engine,
+            "godot" | "unreal" | "kirikiri" | "wolf" | "livemaker"
+        )
+}
+pub fn allowed(engine: &str, file: &str) -> bool {
+    if file.split('/').any(|p| {
+        p.is_empty()
+            || p.starts_with('.')
+            || p.contains([':', '\\'])
+            || matches!(&*p.to_ascii_lowercase(), "saves" | "save")
+    }) {
+        return false;
+    }
+    if let Some((_, ext)) = RPG.iter().find(|(e, _)| *e == engine) {
+        return file
+            .strip_prefix("Data/")
+            .and_then(|s| s.rsplit_once('.'))
+            .is_some_and(|(stem, s)| s == *ext && script::supported(&format!("{stem}.json")));
+    }
+    match engine {
+        "kirikiri" => file.starts_with("scenario/") && file.ends_with(".ks"),
+        "unreal" => {
+            file.starts_with("Content/Localization/")
+                && (file.ends_with(".po") || file.ends_with(".archive"))
+        }
+        "godot" => file.ends_with(".po") || file.ends_with(".csv"),
+        "wolf" => {
+            file.starts_with("Data/MapData/") && file.ends_with(".mps")
+                || file.starts_with("texts/MapData/")
+                    && file
+                        .rsplit('/')
+                        .next()
+                        .is_some_and(|s| s.starts_with("Event_") && s.ends_with(".txt"))
+        }
+        "livemaker" => !file.contains('/') && file.ends_with(".lsb"),
+        _ => false,
+    }
+}
+pub fn detect(root: &Path) -> Vec<(&'static str, String, bool)> {
+    let mut list = vec![];
+    let valid = |rel: &str| {
+        let p = root.join(rel);
+        p.canonicalize().is_ok_and(|c| c == p) && !p.is_symlink()
+    };
+    for (engine, ext) in RPG {
+        let marker = format!("Data/System.{ext}");
+        if valid(&marker) {
+            list.push((engine, marker, true));
+        }
+    }
+    if valid("texts/MapData") && !valid("Data/MapData") {
+        list.push(("wolf", "texts/MapData".into(), true))
+    }
+    for (engine, marker) in [
+        ("godot", "project.godot"),
+        ("unreal", "Content/Localization"),
+        ("wolf", "Data/MapData"),
+        ("livemaker", "gamemain.lsb"),
+        ("kirikiri", "scenario"),
+    ] {
+        if valid(marker)
+            && (engine != "kirikiri" || valid("startup.tjs") || valid("system/Config.tjs"))
+        {
+            list.push((engine, marker.into(), true))
+        }
+    }
+    list
+}
+struct Span {
+    key: String,
+    text: String,
+    range: Range<usize>,
+    kind: &'static str,
+    parallel: BTreeMap<String, String>,
+}
+impl Span {
+    fn new(key: &str, text: &str, range: Range<usize>, kind: &'static str) -> Self {
+        Self {
+            key: key.into(),
+            text: text.into(),
+            range,
+            kind,
+            parallel: BTreeMap::new(),
+        }
+    }
+}
+fn parse(engine: &str, file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> {
+    if !allowed(engine, file) || raw.len() > 64 * 1024 * 1024 {
+        return Err("Tệp ngoài phạm vi.".into());
+    }
+    let spans = match engine {
+        "wolf" if file.ends_with(".txt") => catalog::wolf_events(raw)?,
+        "wolf" => binary::wolf(raw)?,
+        "unreal" if file.ends_with(".archive") => catalog::archive(raw)?,
+        "livemaker" => binary::live(raw)?,
+        "kirikiri" | "unreal" | "godot" => catalog::parse(file, raw, src, tgt)?,
+        _ => marshal::parse(raw, engine == "rpgmaker_xp")?,
+    };
+    let mut seen = BTreeSet::new();
+    if spans.iter().any(|s| !seen.insert(&s.key)) {
+        return Err("Trùng vị trí câu.".into());
+    }
+    Ok(spans)
+}
+pub fn render(
+    engine: &str,
+    file: &str,
+    raw: &[u8],
+    src: &str,
+    tgt: &str,
+    edits: &BTreeMap<String, String>,
+) -> Result<Vec<u8>> {
+    let encoding = if engine == "kirikiri" {
+        catalog::decode(raw)?.1
+    } else {
+        0
+    };
+    let spans = parse(engine, file, raw, src, tgt)?;
+    let mut output = Vec::new();
+    let mut offset = 0;
+    let mut count = 0;
+    for s in &spans {
+        let Some(value) = edits.get(&format!("{file}:{}", s.key)) else {
+            continue;
+        };
+        if value.trim().is_empty() || !qa(engine, &s.text, value).errors.is_empty() {
+            return Err("Câu không đạt QA.".into());
+        }
+        output.extend_from_slice(raw.get(offset..s.range.start).ok_or("Câu trùng vị trí")?);
+        let bytes = match engine {
+            "wolf" if file.ends_with(".txt") => {
+                if value.contains(['"', '\n', '\r']) {
+                    return Err(
+                        "Chuỗi WOLF không được chứa dấu nháy kép hoặc xuống dòng thật.".into(),
+                    );
+                }
+                value.as_bytes().to_vec()
+            }
+            "unreal" if file.ends_with(".archive") => serde_json::to_vec(value)?,
+            "wolf" | "livemaker" => binary::encode(engine, value, &raw[s.range.clone()])?,
+            "kirikiri" | "godot" | "unreal" => catalog::encode(file, value, encoding)?,
+            _ => {
+                let mut bytes = marshal::length(value.len())?;
+                bytes.extend_from_slice(value.as_bytes());
+                bytes
+            }
+        };
+        output.extend(bytes);
+        offset = s.range.end;
+        count += 1;
+    }
+    if count != edits.len() {
+        return Err("Sai khóa bản dịch.".into());
+    }
+    output.extend_from_slice(&raw[offset..]);
+    let after = parse(engine, file, &output, src, tgt)?;
+    if after.len() != spans.len()
+        || after.iter().zip(&spans).any(|(a, b)| {
+            a.key != b.key
+                || a.kind != b.kind
+                || a.text
+                    != if file.ends_with(".po")
+                        || file.ends_with(".archive")
+                        || file.ends_with(".csv")
+                    {
+                        &b.text
+                    } else {
+                        edits.get(&format!("{file}:{}", b.key)).unwrap_or(&b.text)
+                    }
+                    .as_str()
+        })
+    {
+        return Err("Cấu trúc hoặc nội dung thay đổi ngoài dự kiến.".into());
+    }
+    Ok(output)
+}
+pub fn extract(
+    root: &Path,
+    engine: &str,
+    src: &str,
+    tgt: &str,
+    originals: &BTreeMap<String, Vec<u8>>,
+) -> Result<Project> {
+    let root = root.canonicalize()?;
+    if !detect(&root).iter().any(|(e, _, _)| *e == engine) {
+        return Err("Thiếu dấu hiệu game.".into());
+    }
+    let folder = match engine {
+        "wolf" if !root.join("Data/MapData").exists() => "texts/MapData",
+        "wolf" => "Data/MapData",
+        "unreal" => "Content/Localization",
+        "kirikiri" => "scenario",
+        "godot" | "livemaker" => "",
+        _ => "Data",
+    };
+    let mut dirs = vec![root.join(folder)];
+    let mut hashes = BTreeMap::new();
+    let mut entries = vec![];
+    let mut seen = 0;
+    while let Some(dir) = dirs.pop() {
+        if dir.canonicalize()? != dir {
+            return Err("Liên kết không được hỗ trợ.".into());
+        }
+        for item in fs::read_dir(dir)? {
+            seen += 1;
+            if seen > 50000 {
+                return Err("Quá nhiều tệp.".into());
+            }
+            let p = item?.path();
+            let file = p
+                .strip_prefix(&root)?
+                .to_str()
+                .ok_or("Tên tệp")?
+                .replace('\\', "/");
+            if file
+                .split('/')
+                .any(|s| s.starts_with('.') || matches!(&*s.to_ascii_lowercase(), "save" | "saves"))
+            {
+                continue;
+            }
+            if p.is_symlink() || p.canonicalize()? != p {
+                return Err("Liên kết không được hỗ trợ.".into());
+            }
+            if p.is_dir() && matches!(engine, "kirikiri" | "unreal" | "godot" | "wolf") {
+                dirs.push(p);
+                continue;
+            }
+            if !p.is_file() || !allowed(engine, &file) {
+                continue;
+            }
+            if file.ends_with(".po") || file.ends_with(".archive") {
+                let locale = if engine == "godot" {
+                    p.file_stem()
+                } else {
+                    p.parent().and_then(Path::file_name)
+                }
+                .and_then(|s| s.to_str())
+                .unwrap_or("");
+                if !locale.replace('_', "-").eq_ignore_ascii_case(tgt)
+                    && !(engine == "godot"
+                        && locale
+                            .to_ascii_lowercase()
+                            .ends_with(&format!("_{}", tgt.to_lowercase().replace('-', "_"))))
+                {
+                    continue;
+                }
+            }
+            if p.metadata()?.len() > 64 * 1024 * 1024 {
+                return Err("Tệp quá lớn.".into());
+            }
+            let raw = match originals.get(&file) {
+                Some(b) => b.clone(),
+                None => fs::read(p)?,
+            };
+            let spans =
+                parse(engine, &file, &raw, src, tgt).map_err(|e| format!("{file} · {e}"))?;
+            hashes.insert(file.clone(), format!("{:x}", Sha256::digest(&raw)));
+            for span in spans {
+                let mut e = text::row(&file, 0, &span.text, span.kind, "", &span.key);
+                e.id = format!("{file}:{}", span.key);
+                e.loc = json!([span.key]);
+                if !span.parallel.is_empty() {
+                    e.extra.insert("parallel".into(), json!(span.parallel));
+                }
+                entries.push(e);
+            }
+        }
+    }
+    entries.sort_by(|a, b| a.file.cmp(&b.file));
+    let build = format!("{:x}", Sha256::digest(serde_json::to_vec(&hashes)?));
+    Ok(Project {
+        project_id: Some(Uuid::new_v4()),
+        engine: engine.into(),
+        root: root.to_string_lossy().into(),
+        source_lang: src.into(),
+        target_lang: tgt.into(),
+        entries,
+        extra: BTreeMap::from([
+            ("adapter".into(), json!("extended-v1")),
+            ("source_hashes".into(), json!(hashes)),
+            ("build_id".into(), json!(build)),
+        ]),
+    })
+}
