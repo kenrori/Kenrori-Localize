@@ -1,0 +1,56 @@
+use kenrori_localize::{scan, Library};
+use serde_json::{json, Value};
+use std::{fs, path::Path};
+
+fn lifecycle(root: &Path, engine: &str, text: &str, tr: &str, count: usize) {
+    let hit = scan(root)
+        .unwrap()
+        .into_iter()
+        .find(|h| h.engine == engine)
+        .unwrap();
+    assert!(hit.capabilities.detect && hit.capabilities.extract);
+    assert!(!hit.capabilities.write && !hit.capabilities.remove && !hit.capabilities.patch);
+    let db = root.join("library.db");
+    let mut app = Library::open(&db).unwrap();
+    let id = app.extract_game(&hit, "en", "vi").unwrap();
+    let data = app.export_rows(id).unwrap();
+    let mut v: Value = serde_json::from_slice(&data).unwrap();
+    assert_eq!(v["rows"].as_array().unwrap().len(), count);
+    assert_eq!(v["rows"][0]["text"], text);
+    v["rows"][0]["translation"] = json!(tr);
+    app.import_rows(id, &serde_json::to_vec(&v).unwrap())
+        .unwrap();
+    assert!(app.import_rows(id, &data).is_err());
+    drop(app);
+    let app = Library::open(&db).unwrap();
+    let view = app.open_project(id).unwrap();
+    assert_eq!(view.entries[0].translation, tr);
+    assert!(!view.trial_available);
+    if count > 1 {
+        assert!(view.entries[1].translation.is_empty());
+    }
+    assert_eq!(app.list().unwrap()[0].translated, 1);
+}
+#[test]
+fn renpy_plain_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("game/tl/vi")).unwrap();
+    fs::write(root.join("game/tl/vi/old.rpy"), r#""Ignored""#).unwrap();
+    let source = r#"init python:
+    "Ignored"
+label start:
+    e "Welcome [name]"
+    b "Welcome [name]"
+    play music "sound.ogg"
+    menu:
+        "Leave":
+            return
+"#;
+    fs::write(root.join("game/script.rpy"), source).unwrap();
+    lifecycle(root, "renpy", "Welcome [name]", "Xin chào [name]", 3);
+    assert_eq!(
+        fs::read_to_string(root.join("game/script.rpy")).unwrap(),
+        source
+    );
+}
