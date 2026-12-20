@@ -224,3 +224,7 @@ Kết quả 33/0/0 Rust, 6/0/0 Vitest, 98/0/0 Python. Kiểm tra lại riêng 39
 | [Python tương thích](https://github.com/kenrori/Kenrori-Localize/actions/runs/50606680660/artifacts/17358233082) | 618773c28206439be1e0771d94ea006066f0725d51e182383d4be365f1bc0c14 |
 
 Các đường dẫn có thời hạn theo chính sách Actions. Đây là mã băm của gói tải, không dùng để so trực tiếp với EXE đã giải nén.
+
+## Tiếp tục sau R8
+
+Ren’Py PASSED ở 60a572a. [Hồ sơ chuyển các engine sang Rust](NATIVE.md) ghi mẫu, phạm vi, kiểm thử và cách hoàn tác.
