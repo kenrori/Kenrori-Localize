@@ -80,24 +80,42 @@ it("switches theme, shows scan evidence and marks unsupported writes", async () 
 
 it("keeps the editor beside the list and supports long files without printing internal keys", async () => {
   const p = {
-    id: "test", name: "Demo", engine: "unity", source: "ja", target: "vi",
-    total: 102, translated: 0, reviewed: 0, archived: false, root: "Game",
+    id: "test",
+    name: "Demo",
+    engine: "unity",
+    source: "ja",
+    target: "vi",
+    total: 102,
+    translated: 0,
+    reviewed: 0,
+    archived: false,
+    root: "Game",
   };
   const file = "Demo_Data/sharedassets1.assets";
-  const entries = Array.from({length: 102}, (_, i) => ({
-    id: "u" + i.toString().padStart(64, "0"), file, kind:"ui",
-    revision: 0, speaker: "", text: "Line " + (i+1), translation: "", reviewed: false,
+  const entries = Array.from({ length: 102 }, (_, i) => ({
+    id: "u" + i.toString().padStart(64, "0"),
+    file,
+    kind: "ui",
+    revision: 0,
+    speaker: "",
+    text: "Line " + (i + 1),
+    translation: "",
+    reviewed: false,
   }));
   call.mockImplementation(async (cmd) => {
     if (cmd === "list_projects") return [p];
-    if (cmd === "open_project") return {
-      tree: { "": p, Demo_Data: p, [file]: p }, issues: {}, notices: {}, entries,
-    };
+    if (cmd === "open_project")
+      return {
+        tree: { "": p, Demo_Data: p, [file]: p },
+        issues: {},
+        notices: {},
+        entries,
+      };
   });
   render(<App />);
   fireEvent.click(await screen.findByText("Demo"));
-  const sheet = await screen.findByRole("region", {name:"Danh sách câu"});
-  const editor = screen.getByRole("region", {name:"Biên tập câu"});
+  const sheet = await screen.findByRole("region", { name: "Danh sách câu" });
+  const editor = screen.getByRole("region", { name: "Biên tập câu" });
   expect(sheet.contains(editor)).toBe(false);
   expect(sheet.textContent).not.toContain(entries[0].id);
   expect(editor.textContent).not.toContain(entries[0].id);
@@ -107,14 +125,82 @@ it("keeps the editor beside the list and supports long files without printing in
   fireEvent.click(screen.getByTitle("Tăng cỡ chữ"));
   expect(localStorage.getItem("textSize")).toBe("19");
   const jump = screen.getByLabelText("Đến câu số");
-  fireEvent.change(jump, {target:{value:"100"}});
-  fireEvent.keyDown(jump,{key:"Enter"});
+  fireEvent.change(jump, { target: { value: "100" } });
+  fireEvent.keyDown(jump, { key: "Enter" });
   expect(editor.textContent).toContain("Line 100");
-  fireEvent.keyDown(window, {altKey:true, key:"ArrowDown"});
+  fireEvent.keyDown(window, { altKey: true, key: "ArrowDown" });
   expect(editor.textContent).toContain("Line 101");
-  expect(sheet.querySelector(".row.selected")?.textContent).toContain("Line 101");
-  fireEvent.change(screen.getByLabelText("Tìm trong tệp"),{target:{value:entries[2].id}});
+  expect(sheet.querySelector(".row.selected")?.textContent).toContain(
+    "Line 101",
+  );
+  fireEvent.change(screen.getByLabelText("Tìm trong tệp"), {
+    target: { value: entries[2].id },
+  });
   expect(sheet.querySelectorAll(".row")).toHaveLength(1);
-  fireEvent.change(screen.getByLabelText("Tìm tệp"),{target:{value:"missing"}});
+  fireEvent.change(screen.getByLabelText("Tìm tệp"), {
+    target: { value: "missing" },
+  });
   expect(screen.getByText("Không tìm thấy tệp")).toBeTruthy();
+});
+
+it("keeps typing and the correct revision during a slow autosave", async () => {
+  const p = {
+    id: "P",
+    name: "Rain",
+    engine: "unity",
+    source: "en",
+    target: "vi",
+    total: 1,
+    translated: 0,
+    reviewed: 0,
+    archived: false,
+    root: "Demo",
+  };
+  const e = {
+    id: "r1",
+    file: "story",
+    text: "Rain",
+    translation: "",
+    revision: 0,
+  };
+  const writes: { translation: string; revision: number }[] = [];
+  let release!: () => void;
+  const delayed = new Promise<void>((ready) => {
+    release = ready;
+  });
+  call.mockImplementation(async (cmd, args) => {
+    if (cmd === "list_projects") return [p];
+    if (cmd === "open_project")
+      return {
+        tree: { "": p, story: p },
+        entries: [e],
+        issues: {},
+        notices: {},
+      };
+    if (cmd === "editor") {
+      const edit = (args as { command: { edits: typeof writes } }).command
+        .edits[0];
+      writes.push(edit);
+      if (writes.length === 1) await delayed;
+      return {
+        rows: [{ ...e, ...edit, revision: edit.revision + 1 }],
+        notices: {},
+      };
+    }
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByText("Rain"));
+  const field =
+    await screen.findByLabelText<HTMLTextAreaElement>("Sửa bản dịch");
+  fireEvent.change(field, { target: { value: "Mưa" } });
+  await screen.findByText(/Đang (lưu|xử lý)/);
+  expect(field.readOnly).toBe(false);
+  fireEvent.change(field, { target: { value: "Mưa đêm" } });
+  release();
+  await screen.findByText("Đã lưu · 1 câu", {}, { timeout: 2500 });
+  expect(field.value).toBe("Mưa đêm");
+  expect(writes.map((w) => [w.revision, w.translation])).toEqual([
+    [0, "Mưa"],
+    [1, "Mưa đêm"],
+  ]);
 });
