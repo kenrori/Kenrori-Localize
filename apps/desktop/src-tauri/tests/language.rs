@@ -94,3 +94,68 @@ fn mixed_or_shared_han_is_not_a_japanese_default() -> Result<()> {
     assert_eq!(lib.open_project(id)?.entries.len(), 2);
     Ok(())
 }
+
+#[test]
+fn engine_labels_are_not_a_script_and_captures_are_not_source_evidence() -> Result<()> {
+    let tmp = game()?;
+    let hit = scan(tmp.path())?.remove(0);
+    let file = tmp.path().join("Demo_Data/StreamingAssets/story.txt");
+    let capture = tmp.path().join("BepInEx/Translation/vi/Text");
+    fs::create_dir_all(&capture)?;
+    fs::write(
+        capture.join("old.txt"),
+        "はじめまして=Chào bạn\nお元気ですか=Khỏe không",
+    )?;
+    fs::write(
+        &file,
+        format!(
+            "{}\nStart\nOptions",
+            (0..100)
+                .map(|i| format!("Prefab{i}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        ),
+    )?;
+    let result = hit.inspect_language()?;
+    assert_eq!(result["code"], serde_json::Value::Null);
+    assert_eq!(result["counts"]["ja"], 0);
+    fs::write(&file, "Where are you?\nWelcome to the port!")?;
+    assert_eq!(hit.inspect_language()?["code"], "en");
+    Ok(())
+}
+
+#[test]
+fn source_scan_reads_each_supported_script_engine() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    for (name, file, content) in [
+        ("mv", "js/rpg_core.js", ""),
+        ("mz", "js/rmmz_core.js", ""),
+        (
+            "mv",
+            "data/System.json",
+            r#"{"gameTitle":"欢迎回来","terms":{"commands":["开始游戏","读取存档"]}}"#,
+        ),
+        (
+            "mz",
+            "data/System.json",
+            r#"{"gameTitle":"欢迎回来","terms":{"commands":["开始游戏","读取存档"]}}"#,
+        ),
+        (
+            "novel",
+            "game/script.rpy",
+            "label start:\n    e \"你好！\"\n    e \"欢迎回来\"",
+        ),
+        ("scene", "data/scenario/open.ks", "你好！[p]\n欢迎回来[p]"),
+    ] {
+        let path = tmp.path().join(name).join(file);
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(path, content)?;
+    }
+    let hits = scan(tmp.path())?;
+    assert_eq!(hits.len(), 4);
+    for hit in hits {
+        let profile = hit.inspect_language()?;
+        assert_eq!(profile["code"], "zh-CN", "{} {profile}", hit.engine);
+    }
+    Ok(())
+}
