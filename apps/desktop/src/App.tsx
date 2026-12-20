@@ -1,3 +1,7 @@
+import { ScanDialog } from "./ScanDialog";
+import { Modal } from "./Modal";
+import { CorrectSource, languages } from "./Language";
+import { engines, displayPath, type Scan, type Preview } from "./presentation";
 import { NativePatch } from "./NativePatch";
 import { Updates } from "./Updates";
 import { FontPreview } from "./FontPreview";
@@ -10,7 +14,17 @@ import {
   ArchiveRestore,
   ArrowLeft,
   BookOpen,
-  Check,
+  Clock3,
+  Languages,
+  TriangleAlert,
+  ShieldCheck,
+  FileStack,
+  PencilLine,
+  Folder,
+  Boxes,
+  Gamepad2,
+  ScrollText,
+  LoaderCircle,
   ChevronRight,
   FileJson,
   Box,
@@ -69,41 +83,6 @@ export type View = {
   tree: Record<string, Counts>;
   issues: Record<string, number>;
 };
-type Scan = {
-  engine: string;
-  root: string;
-  evidence: string[];
-  capabilities: Record<string, boolean>;
-};
-type Preview = {
-  name: string;
-  token: string;
-  report: {
-    total: number;
-    missing_root: boolean;
-    unknown: string[];
-    duplicates: string[];
-  };
-};
-const engines: Record<string, string> = {
-  rpgmaker_mv: "RPG Maker MV",
-  rpgmaker_mz: "RPG Maker MZ",
-  tyrano: "TyranoScript",
-  renpy: "Ren’Py",
-  unity: "Unity",
-};
-const abilities: Record<string, string> = {
-  detect: "Nhận diện",
-  extract: "Trích xuất",
-  trial: "Dựng bản thử",
-  write: "Ghi vào game gốc",
-  font: "Font",
-  patch: "Tạo bản vá",
-  remove: "Gỡ",
-};
-function displayPath(path: string) {
-  return path?.replace(/^\\\\\?\\(?=[a-z]:\\)/i, "");
-}
 function Meters({ count }: { count: Counts }) {
   if (!count.total) return <small>Không có câu cần dịch</small>;
   return (
@@ -124,8 +103,8 @@ function Meters({ count }: { count: Counts }) {
 }
 export default function App() {
   const [theme, setTheme] = useState(localStorage.getItem("theme") || "dark");
-  const [source, setSource] = useState("ja");
-  const [target, setTarget] = useState("vi");
+  const [correcting, correct] = useState<Project>();
+  const [scanning, setScanning] = useState(false);
   const [fontOpen, showFonts] = useState(false);
   const [trial, setTrial] = useState("");
   const [items, setItems] = useState<Project[]>([]);
@@ -167,7 +146,16 @@ export default function App() {
   const projects = items.filter(
     (p) =>
       p.archived === archived &&
-      [p.root, p.name, p.engine, engines[p.engine]]
+      [
+        p.root,
+        p.name,
+        p.engine,
+        engines[p.engine],
+        p.source,
+        p.target,
+        languages[p.source],
+        p.id,
+      ]
         .join(" ")
         .toLowerCase()
         .includes(query.toLowerCase().trim()),
@@ -189,8 +177,7 @@ export default function App() {
     void run(async () => {
       const v = await invoke<View>("open_project", { id: p.id });
       const e =
-        v.entries.find((t) => t.file === p.last_file && t.id === p.last_id) ??
-        v.entries[0];
+        v.entries.find((t) => t.file === p.last_file && t.id === p.last_id) ?? v.entries[0];
       setCurrent({ p, v });
       select(e);
       if (e) await invoke("resume", { id: p.id, file: e.file, segment: e.id });
@@ -205,6 +192,40 @@ export default function App() {
       await refresh();
     });
   }
+  function close() {
+    setDialog(null);
+    correct(undefined);
+    setError("");
+  }
+  function scan() {
+    void run(async () => {
+      setScanning(true);
+      try {
+        setDialog(await invoke<Scan[] | null>("scan_folder"));
+      } finally {
+        setScanning(false);
+      }
+    });
+  }
+  function extract(index: number, source: string, target: string) {
+    void run(async () => {
+      await invoke("extract_game", { index, source, target });
+      close();
+      setQuery("");
+      setArchive(false);
+      await refresh();
+    });
+  }
+  function saveSource(source: string) {
+    if (!correcting) return;
+    const { id, source: expected } = correcting;
+    void run(async () => {
+      await invoke("correct_source", { id, expected, source });
+      setCurrent((prev) => (prev?.p.id === id ? { ...prev, p: { ...prev.p, source } } : prev));
+      close();
+      await refresh();
+    });
+  }
   const { p, v } = current ?? {};
   const alert = error && (
     <div role="alert">
@@ -215,11 +236,7 @@ export default function App() {
     </div>
   );
   return (
-    <div
-      className={p ? "app in-project" : "app"}
-      data-theme={theme}
-      aria-busy={busy}
-    >
+    <div className={p ? "app in-project" : "app"} data-theme={theme} aria-busy={busy}>
       <header>
         <div className="brand">
           <span className="mark" aria-hidden="true">
@@ -233,6 +250,11 @@ export default function App() {
           </span>
           <span>Kenrori Localize</span>
         </div>
+        {!p && (
+          <small className="local-mode">
+            <ShieldCheck /> Dữ liệu trên máy
+          </small>
+        )}
         {p && v && (
           <>
             <button
@@ -257,10 +279,7 @@ export default function App() {
               {engines[p.engine] || p.engine}
             </span>
             <div className="project-actions">
-              <button
-                disabled={busy || blocked}
-                onClick={() => showFonts(true)}
-              >
+              <button disabled={busy || blocked} onClick={() => showFonts(true)}>
                 <Type /> So sánh font
               </button>
               {fontOpen && (
@@ -270,18 +289,10 @@ export default function App() {
                 />
               )}
               {v.native_patch && (
-                <NativePatch
-                  id={p.id}
-                  engine={p.engine}
-                  disabled={busy || blocked}
-                />
+                <NativePatch id={p.id} engine={p.engine} disabled={busy || blocked} />
               )}
               {v.trial_available && (
-                <Updates
-                  id={p.id}
-                  disabled={blocked || busy}
-                  reload={() => open(p)}
-                />
+                <Updates id={p.id} disabled={blocked || busy} reload={() => open(p)} />
               )}
               {v.trial_available && (
                 <button
@@ -311,7 +322,7 @@ export default function App() {
           {theme === "dark" ? <Sun /> : <Moon />}
         </button>
       </header>
-      {!dialog && alert}
+      {!dialog && !correcting && alert}
       {p && v ? (
         <>
           {trial && (
@@ -327,6 +338,7 @@ export default function App() {
             project={p}
             view={v}
             selection={selection}
+            correct={() => correct(p)}
             blocked={blocked}
             block={block}
             onSelect={(e) => focus(p, e)}
@@ -337,31 +349,21 @@ export default function App() {
           />
         </>
       ) : (
-        <main>
+        <main className="library">
           <div className="hero">
             <div>
               <small className="eyebrow">KHÔNG GIAN DỊCH</small>
               <h1>Thư viện dự án</h1>
             </div>
             <div className="line">
-              <button
-                disabled={busy}
-                className="primary"
-                onClick={() =>
-                  run(async () =>
-                    setDialog(await invoke<Scan[] | null>("scan_folder")),
-                  )
-                }
-              >
-                <ScanSearch />
-                Quét game
+              <button disabled={busy} className="primary" onClick={scan}>
+                {scanning ? <LoaderCircle className="spin" /> : <ScanSearch />}
+                {scanning ? "Đang quét…" : "Quét game"}
               </button>
               <button
                 disabled={busy}
                 onClick={() =>
-                  run(async () =>
-                    setDialog(await invoke<Preview | null>("choose_project")),
-                  )
+                  run(async () => setDialog(await invoke<Preview | null>("choose_project")))
                 }
               >
                 <Import />
@@ -374,6 +376,7 @@ export default function App() {
               {[false, true].map((a) => (
                 <button
                   className={a === archived ? "active" : ""}
+                  aria-pressed={a === archived}
                   key={String(a)}
                   onClick={() => setArchive(a)}
                 >
@@ -388,7 +391,7 @@ export default function App() {
               <input
                 type="search"
                 value={query}
-                placeholder="Tìm tên, engine hoặc thư mục"
+                placeholder="Tìm dự án, ngôn ngữ hoặc engine"
                 aria-label="Tìm dự án"
                 onChange={(e) => setQuery(e.target.value)}
               />
@@ -399,14 +402,25 @@ export default function App() {
           ) : projects.length ? (
             <section className="grid">
               {projects.map((p) => (
-                <article key={p.id}>
+                <article className="project-card" key={p.id}>
                   <div className="line">
                     <small className="engine">
-                      <BookOpen />
+                      <span className={"engine-mark " + p.engine}>
+                        {p.engine === "unity" ? (
+                          <Boxes />
+                        ) : p.engine === "renpy" ? (
+                          <BookOpen />
+                        ) : p.engine === "tyrano" ? (
+                          <ScrollText />
+                        ) : (
+                          <Gamepad2 />
+                        )}
+                      </span>
                       {engines[p.engine] || p.engine}
                     </small>
                     <div className="tools">
                       <button
+                        disabled={busy}
                         title={p.pinned ? "Bỏ ghim" : "Ghim"}
                         className={p.pinned ? "active" : ""}
                         onClick={() => flags(p, !p.pinned, p.archived)}
@@ -414,6 +428,7 @@ export default function App() {
                         <Pin />
                       </button>
                       <button
+                        disabled={busy}
                         title={archived ? "Khôi phục" : "Lưu trữ"}
                         onClick={() => flags(p, p.pinned, !p.archived)}
                       >
@@ -421,25 +436,43 @@ export default function App() {
                       </button>
                     </div>
                   </div>
-                  <button className="project" onClick={() => open(p)}>
+                  <button disabled={busy} className="project" onClick={() => open(p)}>
                     <strong>{p.name}</strong>
-                    <small>
-                      {displayPath(p.root) || "Thiếu đường dẫn game"} ·{" "}
-                      <span title={p.id}>{p.id.slice(0, 8)}</span>
+                    <small title={displayPath(p.root)}>
+                      <Folder />
+                      {displayPath(p.root) || "Thiếu đường dẫn game"}
                     </small>
                   </button>
+                  <div className="meta">
+                    <button
+                      disabled={busy}
+                      title="Sửa ngôn ngữ nguồn"
+                      onClick={() => correct(p)}
+                    >
+                      <Languages />
+                      {p.source} → {p.target}
+                      <PencilLine />
+                    </button>
+                    <small>{p.total.toLocaleString("vi-VN")} câu</small>
+                    <small title={p.id}>#{p.id.slice(0, 8)}</small>
+                  </div>
+                  {(p.build || p.patch) && (
+                    <small className="versions" title={[p.build, p.patch].join(" · ")}>
+                      Game {p.build || "—"} · Bản dịch {p.patch || "—"}
+                    </small>
+                  )}
                   {p.missing_root && (
-                    <div className="warning">Thiếu thư mục game</div>
+                    <div className="warning">
+                      <TriangleAlert />
+                      Thiếu thư mục game
+                    </div>
                   )}
                   {p.unity_scan && (
                     <div className="warning">
+                      <TriangleAlert />
                       Đã bỏ qua {p.unity_scan.skipped} tệp
                     </div>
                   )}
-                  <small>
-                    {p.source} → {p.target} · {p.total} câu · Game{" "}
-                    {p.build || "—"} · Bản dịch {p.patch || "—"}
-                  </small>
                   {p.engine === "unity" && !p.total ? (
                     <small>Chưa tìm thấy câu phù hợp</small>
                   ) : (
@@ -447,11 +480,12 @@ export default function App() {
                   )}
                   <footer>
                     <small>
+                      <Clock3 />{" "}
                       {p.opened
                         ? new Date(p.opened * 1000).toLocaleString("vi-VN")
                         : "Chưa mở"}
                     </small>
-                    <button onClick={() => open(p)}>
+                    <button disabled={busy} onClick={() => open(p)}>
                       {p.last_id ? "Mở tiếp" : "Mở dự án"}
                       <ChevronRight />
                     </button>
@@ -461,7 +495,15 @@ export default function App() {
             </section>
           ) : (
             <div className="empty">
-              <FolderOpen />
+              <div className="empty-art">
+                <span>
+                  <Languages />
+                </span>
+                <FolderOpen />
+                <span>
+                  <FileJson />
+                </span>
+              </div>
               <h2>
                 {query
                   ? "Không tìm thấy dự án"
@@ -474,151 +516,80 @@ export default function App() {
                   ? "Thử đổi từ khóa tìm kiếm."
                   : archived
                     ? "Dự án lưu trữ sẽ xuất hiện ở đây."
-                    : "Quét game hoặc nhập dự án JSON đã lưu."}
+                    : "Chọn “Quét game” để đọc thư mục cài đặt hoặc nhập dự án JSON đã lưu."}
               </p>
+              {query && (
+                <button className="link" onClick={() => setQuery("")}>
+                  Xóa tìm kiếm
+                </button>
+              )}
             </div>
           )}
         </main>
       )}
-      {dialog && (
-        <div className="shade">
-          <section className="modal" role="dialog" aria-modal="true">
-            <div className="line">
-              <h2>
-                {Array.isArray(dialog)
-                  ? "Kết quả quét"
-                  : "Kiểm tra trước khi nhập"}
-              </h2>
-              <button
-                title="Đóng"
-                disabled={busy}
-                onClick={() => {
-                  setDialog(null);
-                  setError("");
-                }}
-              >
-                <X />
-              </button>
-            </div>
-            {alert}
-            {Array.isArray(dialog) ? (
-              dialog.length ? (
+      {correcting && (
+        <CorrectSource
+          project={correcting}
+          busy={busy}
+          close={close}
+          save={saveSource}
+          error={alert}
+        />
+      )}
+      {Array.isArray(dialog) ? (
+        <ScanDialog games={dialog} busy={busy} close={close} extract={extract} error={alert} />
+      ) : (
+        dialog && (
+          <Modal
+            icon={FileJson}
+            title="Kiểm tra trước khi nhập"
+            subtitle="Nhập dự án JSON"
+            close={close}
+            busy={busy}
+            footer={
+              !dialog.report.duplicates.length && (
                 <>
-                  <p>
-                    Chọn mã ngôn ngữ nguồn và đích. Mỗi lần trích xuất sẽ tạo
-                    một dự án mới.
-                  </p>
-                  <div className="line">
-                    <label>
-                      Nguồn
-                      <input
-                        maxLength={24}
-                        disabled={busy}
-                        value={source}
-                        onChange={(e) => setSource(e.target.value)}
-                      />
-                    </label>
-                    <label>
-                      Đích
-                      <input
-                        maxLength={24}
-                        disabled={busy}
-                        value={target}
-                        onChange={(e) => setTarget(e.target.value)}
-                      />
-                    </label>
-                  </div>
-                  {busy && <p role="status">Đang trích xuất dữ liệu…</p>}
-                  {dialog.map((d, index) => (
-                    <article key={d.root + d.engine}>
-                      <b>{engines[d.engine]}</b>
-                      {d.engine === "rpgmaker_mz" && (
-                        <p className="warning">
-                          Đã thử hội thoại trên MZ 1.8.1. Hãy kiểm tra plugin
-                          riêng.
-                        </p>
-                      )}
-                      <p>{displayPath(d.root)}</p>
-                      <small>{d.evidence.join(" · ")}</small>
-                      <div className="chips">
-                        {Object.entries(d.capabilities).map(([key, yes]) => (
-                          <span key={key}>
-                            {yes && <Check />}
-                            {abilities[key]} · {yes ? "Có" : "Chưa hỗ trợ"}
-                          </span>
-                        ))}
-                      </div>
-                      {d.capabilities.extract && (
-                        <button
-                          className="primary"
-                          disabled={
-                            busy ||
-                            !source.trim() ||
-                            !target.trim() ||
-                            source.trim().toLowerCase() ===
-                              target.trim().toLowerCase()
-                          }
-                          onClick={() =>
-                            run(async () => {
-                              await invoke("extract_game", {
-                                index,
-                                source,
-                                target,
-                              });
-                              setDialog(null);
-                              setQuery("");
-                              setArchive(false);
-                              await refresh();
-                            })
-                          }
-                        >
-                          Trích xuất
-                        </button>
-                      )}
-                    </article>
-                  ))}
+                  <button disabled={busy} onClick={() => commit(dialog, true)}>
+                    <FileStack />
+                    Nhập bản sao
+                  </button>
+                  <button
+                    className="primary"
+                    disabled={busy}
+                    onClick={() => commit(dialog, false)}
+                  >
+                    <Import />
+                    Nhập dự án
+                  </button>
                 </>
-              ) : (
-                <p>
-                  Chưa nhận diện được RPG Maker MV/MZ, Ren’Py, TyranoScript hoặc
-                  Unity.
-                </p>
               )
-            ) : (
-              <>
-                <h3>
-                  <FileJson />
-                  {dialog.name} · {dialog.report.total} câu
-                </h3>
-                {dialog.report.missing_root && (
-                  <p>Không tìm thấy thư mục game. Vẫn có thể đọc bản dịch.</p>
-                )}
-                {!!dialog.report.unknown.length && (
-                  <p>Trường giữ nguyên · {dialog.report.unknown.join(", ")}</p>
-                )}
-                {dialog.report.duplicates.length ? (
-                  <p>Trùng ID · {dialog.report.duplicates.join(", ")}</p>
-                ) : (
-                  <div className="line">
-                    <button
-                      disabled={busy}
-                      onClick={() => commit(dialog, true)}
-                    >
-                      Nhập bản sao
-                    </button>
-                    <button
-                      className="primary"
-                      disabled={busy}
-                      onClick={() => commit(dialog, false)}
-                    >
-                      Nhập dự án
-                    </button>
-                  </div>
-                )}
-              </>
+            }
+          >
+            {alert}
+            <div className="import-title">
+              <FileJson />
+              <b>{dialog.name}</b>
+              <span>{dialog.report.total.toLocaleString("vi-VN")} câu</span>
+            </div>
+            {dialog.report.missing_root && (
+              <div className="notice">
+                <TriangleAlert />
+                Không tìm thấy thư mục game. Vẫn có thể đọc bản dịch.
+              </div>
             )}
-          </section>
-        </div>
+            {!!dialog.report.unknown.length && (
+              <p>Trường giữ nguyên · {dialog.report.unknown.join(", ")}</p>
+            )}
+            {dialog.report.duplicates.length ? (
+              <div role="alert">Trùng ID · {dialog.report.duplicates.join(", ")}</div>
+            ) : (
+              <p>
+                Chọn “Nhập bản sao” để tạo dự án riêng nếu bạn đã nhập tệp này. Tệp JSON ban
+                đầu được giữ nguyên.
+              </p>
+            )}
+          </Modal>
+        )
       )}
     </div>
   );

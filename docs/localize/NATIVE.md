@@ -43,6 +43,9 @@ Thao tác quét, tự lưu, **Quản lý bản dịch** và đóng gói như tr�
 
 ## Unity
 
+Từ Beta 4, kiểm tra ngôn ngữ gợi ý và mẫu văn bản trước khi trích xuất. [Sửa nguồn cho dự án cũ](../../apps/desktop/README.md#sửa-dự-án-cũ) nếu cần. Trong **Quản lý bản dịch**, chọn **Plugin và thu câu** để kiểm tra XUnity, cài plugin hoặc điều khiển phiên. Trở lại **Bản dịch** để cài, sửa chữa hoặc gỡ bản dịch.
+
+
 **Chuẩn bị.** Chọn game cho phép dùng mod và bản sao ngoại tuyến, đóng game và sao lưu trước khi thao tác. Chọn **Quét game**, chỉ đến thư mục chứa đúng một thư mục `*_Data`. Dùng mã nguồn, đích của XUnity, chẳng hạn `es` và `vi`. Chọn **Trích xuất**. Có thể mở dự án rỗng để thu khi chơi. Quét lại tạo dự án riêng, vì vậy giữ đúng UUID của dự án có câu thu được.
 
 - Reader Rust dò chuỗi UTF-8 có tiền tố độ dài trong level, .assets và gói Unity thông dụng. Đọc thêm văn bản trong StreamingAssets, gồm JSON, CSV, TSV và script dạng văn bản. Hỗ trợ UnityFS không nén, LZ4, LZ4HC và LZMA có giới hạn. Cũng có bộ đọc UnityRaw và UnityWeb đời cũ. Không gỡ bảo vệ, không sửa asset, không nạp đối tượng hoặc thực thi game khi quét. Giới hạn một tệp văn bản 50 MiB, một tệp nhị phân hoặc dữ liệu bundle sau giải nén 512 MiB và 500.000 mục. Gói lạ, quá lớn hoặc sai cấu trúc có thể bị từ chối.

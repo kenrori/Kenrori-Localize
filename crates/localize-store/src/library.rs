@@ -82,6 +82,20 @@ impl Store {
         Ok(result)
     }
 
+    /// Correct a mislabeled source without re-keying any segment or changing the original import.
+    pub fn correct_source(&self, id: Uuid, expected: &str, source: &str) -> Result<()> {
+        if self.db.execute(
+            "UPDATE projects SET metadata=json_set(metadata,'$.source_lang',?1)
+            WHERE id=?2 AND json_extract(metadata,'$.source_lang')=?3
+            AND lower(json_extract(metadata,'$.target_lang'))<>lower(?1)",
+            params![source, id.to_string(), expected],
+        )? != 1
+        {
+            return Err("Dự án đã thay đổi hoặc ngôn ngữ nguồn trùng với đích.".into());
+        }
+        Ok(())
+    }
+
     pub fn set_flags(&self, id: Uuid, pinned: bool, archived: bool) -> Result<()> {
         if self.db.execute(
             "UPDATE projects SET pinned=?,archived=? WHERE id=?",

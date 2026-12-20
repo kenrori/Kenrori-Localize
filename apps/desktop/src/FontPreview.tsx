@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { Type, FileType2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { alphabet, measureLines, missing, type Range } from "./font";
@@ -31,12 +33,7 @@ function Frame({
   const family = font.face.family;
   const ctx = document.createElement("canvas").getContext("2d")!;
   ctx.font = size + "px " + family;
-  const measure = measureLines(
-    text,
-    (s) => ctx.measureText(s).width,
-    width,
-    count,
-  );
+  const measure = measureLines(text, (s) => ctx.measureText(s).width, width, count);
   const inventory = missing(alphabet.join(""), font.ranges);
   const absent = missing(text, font.ranges);
   const lineHeight = Math.ceil(size * 1.4);
@@ -48,18 +45,15 @@ function Frame({
         {glyphNames(inventory) || "Đủ bộ chữ dựng sẵn"}
       </details>
       <p className={absent.length ? "warning" : ""}>
-        {absent.length
-          ? "Thiếu trong câu · " + glyphNames(absent)
-          : "Đủ ký tự trong câu"}
+        {absent.length ? "Thiếu trong câu · " + glyphNames(absent) : "Đủ ký tự trong câu"}
       </p>
       <small>
-        Thiếu khi chuẩn hóa · NFC{" "}
-        {missing(text.normalize("NFC"), font.ranges).length} · NFD{" "}
+        Thiếu khi chuẩn hóa · NFC {missing(text.normalize("NFC"), font.ranges).length} · NFD{" "}
         {missing(text.normalize("NFD"), font.ranges).length}
       </small>
       <p className={measure.vertical || measure.horizontal ? "warning" : ""}>
-        {measure.lines.length}/{count} dòng ·{" "}
-        {Math.ceil(Math.max(...measure.widths))}/{width} px
+        {measure.lines.length}/{count} dòng · {Math.ceil(Math.max(...measure.widths))}/{width}{" "}
+        px
         {measure.horizontal ? " · Tràn ngang" : ""}
         {measure.vertical ? " · Tràn dòng" : ""}
       </p>
@@ -80,20 +74,13 @@ function Frame({
       </div>
       {absent.length > 0 && (
         <small>
-          Phần xem trước có thể dùng chữ thay thế. Số liệu thiếu chữ lấy từ bảng
-          cmap của tệp.
+          Phần xem trước có thể dùng chữ thay thế. Số liệu thiếu chữ lấy từ bảng cmap của tệp.
         </small>
       )}
     </>
   );
 }
-export function FontPreview({
-  initial,
-  close,
-}: {
-  initial: string;
-  close: () => void;
-}) {
+export function FontPreview({ initial, close }: { initial: string; close: () => void }) {
   const [text, setText] = useState(initial || "Chọn một hướng đi.");
   const [size, setSize] = useState(26),
     [width, setWidth] = useState(360),
@@ -138,100 +125,92 @@ export function FontPreview({
     }
   }
   return (
-    <div className="shade">
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label="So sánh font"
-        className="modal font-panel"
-      >
-        <div className="line">
-          <h2>So sánh font</h2>
-          <button disabled={busy} onClick={close}>
-            Đóng so sánh
+    <Modal
+      title="So sánh font"
+      icon={Type}
+      close={close}
+      busy={busy}
+      closeLabel="Đóng so sánh"
+      className="font-panel"
+      subtitle="Mô phỏng khung thoại · TTF hoặc OTF trên máy, tối đa 16 MiB mỗi tệp"
+    >
+      <h3>Nội dung xem thử</h3>
+      <textarea
+        aria-label="Câu thử"
+        maxLength={4096}
+        rows={2}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="line font-settings">
+        <label>
+          Cỡ chữ
+          <input
+            type="number"
+            min={8}
+            max={96}
+            value={size}
+            onChange={(e) => setSize(+e.target.value)}
+          />
+        </label>
+        <label>
+          Rộng (px)
+          <input
+            type="number"
+            min={64}
+            max={2048}
+            value={width}
+            onChange={(e) => setWidth(+e.target.value)}
+          />
+        </label>
+        <label>
+          Số dòng
+          <input
+            type="number"
+            min={1}
+            max={12}
+            value={count}
+            onChange={(e) => setCount(+e.target.value)}
+          />
+        </label>
+      </div>
+      <div className="line font-choices">
+        {["A", "B"].map((l, i) => (
+          <button
+            key={l}
+            className={selected === i ? "primary" : ""}
+            disabled={busy}
+            onClick={() => void choose(i)}
+          >
+            <FileType2 /> Chọn font {l}
           </button>
-        </div>
-        <small>
-          Mô phỏng khung thoại · TTF hoặc OTF cục bộ, tối đa 16 MiB mỗi tệp
-        </small>
-        <textarea
-          aria-label="Câu thử"
-          maxLength={4096}
-          rows={2}
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-        />
-        <div className="line font-settings">
-          <label>
-            Cỡ chữ
-            <input
-              type="number"
-              min={8}
-              max={96}
-              value={size}
-              onChange={(e) => setSize(+e.target.value)}
-            />
-          </label>
-          <label>
-            Rộng (px)
-            <input
-              type="number"
-              min={64}
-              max={2048}
-              value={width}
-              onChange={(e) => setWidth(+e.target.value)}
-            />
-          </label>
-          <label>
-            Số dòng
-            <input
-              type="number"
-              min={1}
-              max={12}
-              value={count}
-              onChange={(e) => setCount(+e.target.value)}
-            />
-          </label>
-        </div>
-        <div className="line">
-          {["A", "B"].map((l, i) => (
-            <button
-              key={l}
-              className={selected === i ? "primary" : ""}
-              disabled={busy}
-              onClick={() => void choose(i)}
-            >
-              Chọn font {l}
-            </button>
-          ))}
-          <button disabled={busy} onClick={() => select(1 - selected)}>
-            Xem {selected ? "A" : "B"}
-          </button>
-        </div>
-        {error && <p role="alert">{error}</p>}
-        <div className="font-grid">
-          {fonts.map((font, i) => (
-            <article
-              key={i}
-              className={selected === i ? "current" : ""}
-              data-slot={i}
-            >
-              <b>Font {i ? "B" : "A"}</b>
-              {font ? (
-                <Frame
-                  font={font}
-                  text={text}
-                  size={Math.min(96, Math.max(8, Math.round(size)))}
-                  width={Math.min(2048, Math.max(64, Math.round(width)))}
-                  count={Math.min(12, Math.max(1, Math.round(count)))}
-                />
-              ) : (
-                <p>Chưa chọn tệp</p>
-              )}
-            </article>
-          ))}
-        </div>
-      </section>
-    </div>
+        ))}
+        <button disabled={busy} onClick={() => select(1 - selected)}>
+          Xem {selected ? "A" : "B"}
+        </button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      <div className="font-grid">
+        {fonts.map((font, i) => (
+          <article key={i} className={selected === i ? "current" : ""} data-slot={i}>
+            <b>Font {i ? "B" : "A"}</b>
+            {font ? (
+              <Frame
+                font={font}
+                text={text}
+                size={Math.min(96, Math.max(8, Math.round(size)))}
+                width={Math.min(2048, Math.max(64, Math.round(width)))}
+                count={Math.min(12, Math.max(1, Math.round(count)))}
+              />
+            ) : (
+              <div className="blank-font">
+                <Type />
+                <p>Chọn font {i ? "B" : "A"} để kiểm tra dấu tiếng Việt và độ rộng dòng.</p>
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    </Modal>
   );
 }

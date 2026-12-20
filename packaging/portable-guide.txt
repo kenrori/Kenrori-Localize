@@ -7,7 +7,9 @@ Bản Beta chưa ký số. Chỉ dùng gói từ GitHub Releases của kenrori/K
 
 Bắt đầu
 1. Đóng game. Sao lưu game, save và dữ liệu dự án. Thử trước trên bản sao sạch.
-2. Chọn Quét game rồi chọn thư mục, engine, ngôn ngữ nguồn và đích. Bấm Trích xuất.
+2. Chọn Quét game, mở thư mục và chọn game. Đọc mẫu câu, kiểm tra nguồn và đích
+   trước khi bấm Trích xuất. Tiếng Trung giản thể dùng zh-CN, phồn thể dùng zh-TW.
+   Nếu thiếu dữ liệu hoặc game có nhiều ngôn ngữ, hãy tự chọn nguồn.
 3. Chọn một câu, dịch, giữ nguyên số và mã điều khiển. Đợi tự lưu và kiểm tra QA.
 4. Với RPG Maker MV/MZ, chọn Dựng bản thử. Với Ren’Py, TyranoScript hoặc Unity,
    chọn Quản lý bản dịch. Dùng lại đúng thư mục đã quét.
@@ -42,3 +44,10 @@ plugin rồi Bật thu câu trước khi mở game. Đóng game, Dừng thu câu
 Hướng dẫn
 https://github.com/kenrori/Kenrori-Localize/blob/v{version}/apps/desktop/README.md
 https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/NATIVE.md
+
+Sửa ngôn ngữ nguồn
+- Dừng phiên Unity, đóng game và gỡ bản dịch đã cài trước khi đổi nguồn.
+- Bấm cặp ngôn ngữ trên thẻ dự án hoặc mã bên cạnh Nguyên văn trong trình dịch.
+  Chọn nguồn đúng rồi bấm Lưu thay đổi. Các câu, bản dịch và vị trí được giữ lại.
+  Thao tác này không trích xuất lại. Hãy xuất lại gói trao đổi và bản vá.
+- Quản lý bản dịch có mục Plugin và thu câu cho Unity.

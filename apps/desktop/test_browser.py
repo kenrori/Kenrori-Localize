@@ -97,14 +97,29 @@ def main():
         text("Chưa có dự án").wait_for()
         assert page.title() == "Kenrori Localize"
         text("Quét game").click()
-        text("RPG Maker MV").wait_for()
+        def choose(name,source="en",target="vi"):
+            dialog = page.get_by_role("dialog")
+            dialog.get_by_role("button",name="Chọn "+name,exact=True).click()
+            dialog.locator(".evidence").wait_for()
+            if source:
+                dialog.get_by_label("Nguồn",exact=True).select_option(source)
+            dialog.get_by_label("Đích",exact=True).select_option(target)
+            assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth && el.querySelector('.modal-body').scrollWidth<=el.querySelector('.modal-body').clientWidth")
+            return dialog
+
+        choose("Cảng đêm",None)
+        assert page.get_by_label("Nguồn",exact=True).input_value()=="zh-CN"
+        text("开始游戏").wait_for()
+        choose("Trò chơi mẫu",None)
+        assert page.get_by_label("Nguồn",exact=True).input_value()==""
+        assert text("Trích xuất").is_disabled()
         page.get_by_title("Đóng", exact=True).click()
         for action in ("Nhập dự án", "Nhập bản sao"):
             text("Nhập JSON").click()
             text(action).click()
             page.get_by_role("dialog").wait_for(state="hidden")
-        text("Game").nth(1).wait_for()
-        assert text("Game").count() == 2
+        page.locator(".project strong").filter(has_text="Game").nth(1).wait_for()
+        assert page.locator(".project strong").filter(has_text="Game").count() == 2
         page.get_by_title("Ghim", exact=True).first.click()
         page.get_by_title("Bỏ ghim").wait_for()
         page.get_by_title("Lưu trữ", exact=True).last.click()
@@ -115,7 +130,7 @@ def main():
         page.get_by_role("searchbox").fill("Other")
         text("Không tìm thấy dự án").wait_for()
         page.get_by_role("searchbox").clear()
-        text("Game").first.click()
+        page.locator(".project strong").filter(has_text="Game").first.click()
         text("Map001.json").click()
         page.locator(".row").filter(has_text="Xin chào!").click()
         page.locator(".row.selected").filter(has_text="Xin chào!").wait_for()
@@ -223,7 +238,7 @@ def main():
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         page.set_viewport_size({"width": 1200, "height": 760})
         assert first.is_visible() and second.is_visible()
-        text("Đóng so sánh").click()
+        page.get_by_title("Đóng so sánh").click()
         page.get_by_role("button", name="Thư viện").click()
         page.set_viewport_size({"width": 360, "height": 740})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
@@ -232,9 +247,8 @@ def main():
             ("MZ", "Mẫu MZ", "Journey", "Hành trình"),
         ):
             text("Quét game").click()
-            page.get_by_label("Nguồn").fill("en")
+            hit=choose(name)
             assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
-            hit = page.locator('[role="dialog"] article').filter(has_text=f"RPG Maker {engine}")
             if engine == "MZ":
                 assert "Đã thử hội thoại trên MZ 1.8.1" in hit.inner_text()
             hit.get_by_role("button", name="Trích xuất").click()
@@ -274,8 +288,7 @@ def main():
             ('Ren’Py', 'Truyện mẫu', 'Welcome [name]', 'Chào [name]'),
         ):
             text("Quét game").click()
-            page.get_by_label("Nguồn").fill("en")
-            hit = page.locator('[role="dialog"] article').filter(has_text=engine)
+            hit=choose(game)
             hit.get_by_role("button", name="Trích xuất").click()
             page.get_by_role("dialog").wait_for(state="hidden")
             if engine == "Unity":
@@ -288,16 +301,18 @@ def main():
             if engine in ("Ren’Py","TyranoScript","Unity"):
                 text("Quản lý bản dịch").click()
                 if engine == 'Unity':
+                    text("Plugin và thu câu").click()
                     text("Kiểm tra plugin").click()
                     page.locator(".unity-status").filter(has_text="Đã dừng").wait_for()
                     text("Bật thu câu").click()
                     page.locator(".unity-status").filter(has_text="Đang thu").wait_for()
                     text("Dừng thu câu").click()
                     page.locator(".unity-status").filter(has_text="Đã dừng").wait_for()
+                    page.get_by_role("dialog").get_by_role("button",name="Bản dịch",exact=True).click()
                 for label in ["Cài hoặc cập nhật", "Sửa chữa", "Gỡ bản dịch"]:
                     text(label).click()
                     text("Đã xác minh · "+label).wait_for()
-                text("Đóng quản lý").click()
+                page.get_by_title("Đóng quản lý").click()
             page.get_by_role("button", name="Thư viện").click()
             text(game).click()
             if engine == "Unity":
@@ -306,10 +321,35 @@ def main():
                 assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
             page.locator(".row.selected").filter(has_text=tr).wait_for()
             page.get_by_role("button", name="Thư viện").click()
+        # Reproduce a mislabeled existing project. Correct only metadata and reopen.
+        page.set_viewport_size({"width":1366,"height":768})
+        text("Quét game").click()
+        hit = choose("Cảng đêm", "ja")
+        hit.get_by_role("button", name="Trích xuất").click()
+        page.get_by_role("dialog").wait_for(state="hidden")
+        text("Cảng đêm").click()
+        editor.fill("Khởi hành")
+        page.locator(".row.selected").filter(has_text="Khởi hành").wait_for()
+        page.get_by_title("Sửa ngôn ngữ nguồn").click()
+        page.get_by_label("Nguồn",exact=True).select_option("vi")
+        assert text("Lưu thay đổi").is_disabled()
+        page.get_by_label("Nguồn",exact=True).select_option("zh-CN")
+        text("Lưu thay đổi").click()
+        page.locator(".langs button").filter(has_text="zh-CN").wait_for()
+        assert editor.input_value()=="Khởi hành"
+        page.reload()
+        card=page.locator("article").filter(has_text="Cảng đêm")
+        card.filter(has_text="zh-CN → vi").wait_for()
+        card.get_by_title("Sửa ngôn ngữ nguồn").click()
+        page.keyboard.press("Escape")
+        page.get_by_role("dialog").wait_for(state="hidden")
+        text("Cảng đêm").click()
+        page.locator(".row.selected").filter(has_text="Khởi hành").wait_for()
+        page.get_by_role("button", name="Thư viện").click()
+        page.set_viewport_size({"width":360,"height":740})
         # No matching dictionary for the new target. Keep an empty project usable.
         text("Quét game").click()
-        page.get_by_label("Đích").fill("fr")
-        hit = page.locator('[role="dialog"] article').filter(has_text="Unity")
+        hit = choose("Game 3D mẫu","en","fr")
         hit.get_by_role("button", name="Trích xuất").click()
         page.get_by_role("dialog").wait_for(state="hidden")
         card = page.locator("article").filter(has_text="Game 3D mẫu").filter(has_text="→ fr")
@@ -322,7 +362,7 @@ def main():
         assert not errors, errors
         browser.close()
         process.stdin.close()
-        print("Chromium + SQLite + RPG trial + partial Unity OK")
+        print("Chromium + SQLite + RPG trial + partial Unity + Chinese detection and correction OK")
 
 
 if __name__ == "__main__":

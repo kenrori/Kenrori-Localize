@@ -23,6 +23,16 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     page.reload()
     pc=json.loads((directory/"pc.json").read_bytes())
     page.evaluate((root/"tests/flow.js").read_text(encoding="utf8").strip().rstrip(";"),pc)
+    page.locator("#jump").fill("2")
+    page.locator("#jump").press("Enter")
+    page.get_by_text("Exit",exact=True).wait_for()
+    page.locator("#back").click()
+    assert page.locator("#original").get_attribute("lang")==pc["source"]
+    assert page.locator("#draft").get_attribute("lang")==pc["target"]
+    assert not page.locator("#identifier").is_visible()
+    page.locator("summary").click()
+    assert pc["rows"][0]["id"] in page.locator("#identifier").inner_text()
+    page.emulate_media(color_scheme="light")
     page.context.set_offline(True)
     page.reload()
     page.get_by_text("Heal 100 HP",exact=True).wait_for()
@@ -32,6 +42,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     with page.expect_download() as saved:
         page.locator("#save").click()
     saved.value.save_as(directory/"out.json")
+    assert json.loads((directory/"out.json").read_bytes())["rows"][1]==pc["rows"][1]
     subprocess.run([exe,directory,directory/"out.json"],check=True)
     bad=pc.copy()
     bad["rows"]=[pc["rows"][0],pc["rows"][0]]

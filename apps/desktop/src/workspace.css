@@ -1203,3 +1203,13 @@ kbd svg {
     margin-block: 6px;
   }
 }
+.langs .edit-code{gap:4px;color:var(--accent);border:1px solid var(--border);background:var(--tint);padding:2px 7px}
+.edit-code svg{width:14px;height:14px}
+.tray h3,.tray>b{display:block;font-size:15px;color:var(--ink);margin-bottom:12px}
+.tray{padding:17px;border-radius:12px}
+.tray p{font-size:14px}
+.tray .replacement,.tray article p:nth-child(odd){padding:10px 12px;background:var(--layer);border-radius:7px;color:var(--ink);margin-bottom:10px}
+.tray article small{display:block;color:var(--accent);margin-bottom:12px}
+.tray article p{margin-bottom:5px}
+.tray label:focus-within{outline:none}
+.tray :is(input,textarea,select):focus-visible{outline:2px solid var(--active)}

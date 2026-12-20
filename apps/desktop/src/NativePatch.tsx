@@ -1,4 +1,6 @@
-import { Package } from "lucide-react";
+import { Modal } from "./Modal";
+import { engines } from "./presentation";
+import { Package, Plug, ShieldCheck, Download, Wrench, Trash2 } from "lucide-react";
 import { UnityTools } from "./UnityTools";
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
@@ -16,6 +18,7 @@ export function NativePatch({
   engine: string;
   disabled: boolean;
 }) {
+  const [tools, showTools] = useState(false);
   const [open, setOpen] = useState(false);
   const [withFont, font] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -43,72 +46,115 @@ export function NativePatch({
         onClick={() => {
           setError("");
           setStatus("");
+          showTools(false);
           setOpen(true);
         }}
       >
         <Package /> Quản lý bản dịch
       </button>
       {open && (
-        <div className="shade">
-          <section
-            className="modal updates"
-            role="dialog"
-            aria-label="Quản lý bản dịch"
-          >
-            <div className="line">
-              <strong>Kenrori Localize</strong>
-              <button disabled={busy} onClick={() => setOpen(false)}>
-                Đóng quản lý
-              </button>
+        <Modal
+          title="Quản lý bản dịch"
+          icon={Package}
+          subtitle={engines[engine]}
+          className="patch-panel"
+          busy={busy}
+          closeLabel="Đóng quản lý"
+          close={() => setOpen(false)}
+          footer={
+            (busy || status || error) && (
+              <>
+                {error ? (
+                  <div role="alert">{error}</div>
+                ) : (
+                  <div role="status">
+                    <ShieldCheck />
+                    {busy ? "Đang xác minh…" : status}
+                  </div>
+                )}
+              </>
+            )
+          }
+        >
+          {engine === "unity" && (
+            <nav className="switcher">
+              {[false, true].map((t) => (
+                <button
+                  key={String(t)}
+                  disabled={busy}
+                  aria-pressed={tools === t}
+                  onClick={() => {
+                    showTools(t);
+                    setError("");
+                    setStatus("");
+                  }}
+                >
+                  {t ? <Plug /> : <Package />}
+                  {t ? "Plugin và thu câu" : "Bản dịch"}
+                </button>
+              ))}
+            </nav>
+          )}
+          {engine === "unity" && (
+            <div hidden={!tools}>
+              <UnityTools id={id} busy={busy} setBusy={setBusy} report={setError} />
             </div>
-            <p>
-              Đóng game và sao lưu trước khi chọn lại thư mục. Thao tác cài áp
-              dụng mọi câu đã dịch đạt QA, kể cả bản nháp. Hãy gỡ trước khi đổi
-              build game.
-            </p>
-            {engine === "unity" && (
-              <UnityTools
-                id={id}
-                busy={busy}
-                setBusy={setBusy}
-                report={setError}
-              />
-            )}
+          )}
+          <div hidden={tools}>
+            <div className="notice">
+              <ShieldCheck />
+              Đóng game và sao lưu trước khi chọn lại thư mục. Gỡ bản dịch trước khi đổi phiên
+              bản game.
+            </div>
             {engine === "renpy" && (
-              <p>
-                <label>
-                  <input
-                    type="checkbox"
-                    disabled={busy}
-                    checked={withFont}
-                    onChange={(e) => font(e.target.checked)}
-                  />{" "}
-                  Chọn font TTF hoặc OTF khi cài
-                </label>
-              </p>
+              <label className="with-font">
+                <input
+                  type="checkbox"
+                  disabled={busy}
+                  checked={withFont}
+                  onChange={(e) => font(e.target.checked)}
+                />
+                Chọn thêm font TTF hoặc OTF khi cài
+              </label>
             )}
-            <div className="line">
-              {(Object.keys(actions) as Array<keyof typeof actions>).map(
-                (key) => (
-                  <button
-                    key={key}
-                    disabled={busy}
-                    className={key === "install" ? "primary" : ""}
-                    onClick={() => run(key)}
-                  >
-                    {actions[key]}
-                  </button>
-                ),
-              )}
-            </div>
-            {error && <p role="alert">{error}</p>}
-            <p role="status">{busy ? "Đang xác minh…" : status}</p>
-            <small>
-              Chọn Sửa chữa nếu lần ghi trước bị ngắt. Không dùng tệp .bak bên
-              ngoài.
-            </small>
-          </section>
-        </div>
+            {(["install", "repair", "remove"] as const).map((key) => (
+              <div key={key} className="patch-action">
+                <div>
+                  {key === "install" ? (
+                    <>
+                      <b>Áp dụng bản dịch</b>
+                      <p>Cài những câu đã dịch đạt QA, kể cả bản nháp.</p>
+                    </>
+                  ) : key === "repair" ? (
+                    <>
+                      <b>Khắc phục gián đoạn</b>
+                      <p>Dùng khi lần ghi trước bị ngắt.</p>
+                    </>
+                  ) : (
+                    <>
+                      <b>Khôi phục tệp gốc</b>
+                      <p>Chỉ gỡ phần đã cài bằng Kenrori Localize.</p>
+                    </>
+                  )}
+                </div>
+                <button
+                  disabled={busy}
+                  className={key === "install" ? "primary" : key === "remove" ? "danger" : ""}
+                  onClick={() => run(key)}
+                >
+                  {key === "install" ? (
+                    <Download />
+                  ) : key === "repair" ? (
+                    <Wrench />
+                  ) : (
+                    <Trash2 />
+                  )}
+                  {actions[key]}
+                </button>
+              </div>
+            ))}
+          </div>
+        </Modal>
       )}
     </>
   );

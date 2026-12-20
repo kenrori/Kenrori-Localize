@@ -130,9 +130,7 @@ it("keeps the editor beside the list and supports long files without printing in
   expect(editor.textContent).toContain("Line 100");
   fireEvent.keyDown(window, { altKey: true, key: "ArrowDown" });
   expect(editor.textContent).toContain("Line 101");
-  expect(sheet.querySelector(".row.selected")?.textContent).toContain(
-    "Line 101",
-  );
+  expect(sheet.querySelector(".row.selected")?.textContent).toContain("Line 101");
   fireEvent.change(screen.getByLabelText("Tìm trong tệp"), {
     target: { value: entries[2].id },
   });
@@ -178,8 +176,7 @@ it("keeps typing and the correct revision during a slow autosave", async () => {
         notices: {},
       };
     if (cmd === "editor") {
-      const edit = (args as { command: { edits: typeof writes } }).command
-        .edits[0];
+      const edit = (args as { command: { edits: typeof writes } }).command.edits[0];
       writes.push(edit);
       if (writes.length === 1) await delayed;
       return {
@@ -190,8 +187,7 @@ it("keeps typing and the correct revision during a slow autosave", async () => {
   });
   render(<App />);
   fireEvent.click(await screen.findByText("Rain"));
-  const field =
-    await screen.findByLabelText<HTMLTextAreaElement>("Sửa bản dịch");
+  const field = await screen.findByLabelText<HTMLTextAreaElement>("Sửa bản dịch");
   fireEvent.change(field, { target: { value: "Mưa" } });
   await screen.findByText(/Đang (lưu|xử lý)/);
   expect(field.readOnly).toBe(false);
@@ -203,4 +199,96 @@ it("keeps typing and the correct revision during a slow autosave", async () => {
     [0, "Mưa"],
     [1, "Mưa đêm"],
   ]);
+});
+
+it("suggests Chinese from game content, supports correction and never defaults to Japanese", async () => {
+  const games = ["Harbor", "Unknown"].map((root) => ({
+    engine: "unity",
+    root,
+    evidence: ["*_Data"],
+    capabilities: { detect: true, extract: true },
+  }));
+  call.mockImplementation(async (cmd, args) => {
+    if (cmd === "scan_folder") return games;
+    if (cmd === "inspect_language") {
+      const index = (args as { index: number }).index;
+      return {
+        code: index ? null : "zh-CN",
+        kind: index ? "unknown" : "likely",
+        samples: index ? [] : ["开始游戏", "读取进度"],
+        checked: index ? 0 : 3,
+        skipped: 0,
+      };
+    }
+    return [];
+  });
+  render(<App />);
+  await screen.findByText("Chưa có dự án");
+  fireEvent.click(screen.getByText("Quét game"));
+  await screen.findByText("开始游戏");
+  const source = () => screen.getByLabelText<HTMLSelectElement>("Nguồn");
+  expect(source().value).toBe("zh-CN");
+  fireEvent.change(source(), { target: { value: "zh-TW" } });
+  fireEvent.click(screen.getByText("Unknown"));
+  await screen.findByText("Chưa đủ dữ liệu");
+  expect(source().value).toBe("");
+  expect(screen.getByRole<HTMLButtonElement>("button", { name: "Trích xuất" }).disabled).toBe(
+    true,
+  );
+  fireEvent.click(screen.getByText("Harbor"));
+  expect(source().value).toBe("zh-TW");
+  fireEvent.click(screen.getByText("Trích xuất"));
+  expect(call).toHaveBeenCalledWith("extract_game", {
+    index: 0,
+    source: "zh-TW",
+    target: "vi",
+  });
+  await screen.findByText("Chưa có dự án");
+});
+
+it("keeps late scan results separate and lets users retry or enter a custom language", async () => {
+  let done!: (result: unknown) => void;
+  const slow = new Promise((resolve) => {
+    done = resolve;
+  });
+  let retries = 0;
+  const result = {
+    code: "zh-CN",
+    kind: "likely",
+    samples: ["出发！"],
+    checked: 5,
+    skipped: 0,
+  };
+  call.mockImplementation(async (cmd, args) => {
+    if (cmd === "scan_folder")
+      return ["One", "Two"].map((root) => ({
+        engine: "unity",
+        root,
+        capabilities: { extract: true },
+        evidence: [],
+      }));
+    if (cmd === "inspect_language") {
+      if ((args as { index: number }).index === 0) return slow;
+      if (!retries++) throw Error("Tệp chưa sẵn sàng");
+      return { ...result, code: "ko", samples: ["계속하기"] };
+    }
+    return [];
+  });
+  render(<App />);
+  await screen.findByText("Chưa có dự án");
+  fireEvent.click(screen.getByText("Quét game"));
+  await screen.findByText(/Đang phân tích/);
+  fireEvent.click(screen.getByText("Two"));
+  fireEvent.click(await screen.findByText("Thử lại"));
+  done(result);
+  await screen.findByText("계속하기");
+  const source = () => screen.getByLabelText<HTMLSelectElement>("Nguồn");
+  expect(source().value).toBe("ko");
+  fireEvent.change(source(), { target: { value: "custom" } });
+  fireEvent.change(screen.getByLabelText("Mã Nguồn"), { target: { value: "pt-BR" } });
+  fireEvent.click(screen.getByText(/Dùng lại gợi ý/));
+  expect(source().value).toBe("ko");
+  fireEvent.click(screen.getByText("One"));
+  await screen.findByText("出发！");
+  expect(source().value).toBe("zh-CN");
 });

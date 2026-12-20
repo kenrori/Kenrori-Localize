@@ -471,13 +471,13 @@ export function Editor({
             </p>
             {conflicts.slice(0, 50).map((c, i) => (
               <article key={i}>
-                <small>{c.id}</small>
+                <small title={c.id}>Câu {i+1} · {c.id.slice(0,12)}</small>
                 <p>
-                  PC · {c.revision} · {c.original}
+                  <b>PC</b> · {c.revision} · {c.original}
                 </p>
                 <p>{c.pc}</p>
                 <p>
-                  Gói nhập · {c.old} · {c.external}
+                  <b>Gói nhập</b> · {c.old} · {c.external}
                 </p>
                 <p>{c.incoming}</p>
               </article>
@@ -492,7 +492,7 @@ export function Editor({
         )}
         {tools === "dictionary" && (
           <div className="tray">
-            <p>Mỗi dòng một cặp, ví dụ Save = Lưu hoặc Ken = tớ/cậu.</p>
+            <h3>Từ điển dự án</h3><p>Mỗi dòng một cặp, ví dụ Save = Lưu hoặc Ken = tớ/cậu.</p>
             <label>
               Thuật ngữ
               <textarea
@@ -532,6 +532,7 @@ export function Editor({
         )}
         {tools === "memory" && (
           <div className="tray">
+            <h3>Bộ nhớ dịch</h3>
             {memory.length
               ? memory.map((t) => (
                   <button key={t} onClick={() => change(t)}>
@@ -542,7 +543,7 @@ export function Editor({
           </div>
         )}
         {tools === "replace" && (
-          <div className="tray">
+          <div className="tray"><h3>Tìm và thay thế</h3>
             <label>
               Tìm trong bản dịch
               <input
@@ -564,7 +565,7 @@ export function Editor({
               đổi cần duyệt lại.
             </p>
             {preview.slice(0, 20).map((row) => (
-              <p key={row.id}>
+              <p className="replacement" key={row.id}>
                 {rows.find((e) => e.id === row.id)?.translation} →{" "}
                 {row.translation}
               </p>

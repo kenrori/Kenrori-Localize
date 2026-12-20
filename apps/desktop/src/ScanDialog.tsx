@@ -1,0 +1,310 @@
+import { useEffect, useState, useRef, type ReactNode } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import {
+  ScanSearch,
+  CheckCircle2,
+  CircleMinus,
+  Languages,
+  Box,
+  ArrowRight,
+  FilePlus2,
+  ShieldCheck,
+  LoaderCircle,
+  RefreshCw,
+  TriangleAlert,
+  FileSearch,
+  FolderSearch,
+} from "lucide-react";
+import { Modal } from "./Modal";
+import { LanguageField, languages, validCode } from "./Language";
+import { type Scan, engines, displayPath, abilities } from "./presentation";
+
+type Profile = {
+  code: string | null;
+  kind: "likely" | "mixed" | "unknown";
+  samples: string[];
+  checked: number;
+  skipped: number;
+  counts?: Record<string, number>;
+};
+type Finding = {
+  profile?: Profile;
+  error?: string;
+  source?: string;
+  target?: string;
+  reset?: number;
+};
+function name(game: Scan) {
+  const path = displayPath(game.root).split(/[\\/]/).filter(Boolean);
+  if (path.length > 1 && path.at(-1) === "www") path.pop();
+  return path.at(-1) || game.root;
+}
+const format = (n: number) => n.toLocaleString("vi-VN");
+function Evidence({
+  profile,
+  problem,
+  retry,
+  busy,
+}: {
+  profile?: Profile;
+  problem?: string;
+  retry: () => void;
+  busy: boolean;
+}) {
+  if (problem)
+    return (
+      <div className="notice">
+        <TriangleAlert />
+        <div>
+          Không thể đọc văn bản. {problem}
+          <br />
+          Bạn có thể tự chọn ngôn ngữ.
+        </div>
+        <button disabled={busy} onClick={retry}>
+          <RefreshCw />
+          Thử lại
+        </button>
+      </div>
+    );
+  if (!profile)
+    return (
+      <div role="status" className="inspecting">
+        <LoaderCircle className="spin" />
+        Đang phân tích văn bản trong game…
+      </div>
+    );
+  const { code, samples, checked, skipped, kind, counts } = profile;
+  return (
+    <div className="evidence" aria-live="polite">
+      <div className="finding">
+        <Languages />
+        <div>
+          <small>{code ? "Gợi ý từ nội dung" : "Cần chọn nguồn"}</small>
+          <strong>
+            {code ? languages[code] : kind === "mixed" ? "Nhiều ngôn ngữ" : "Chưa đủ dữ liệu"}
+          </strong>
+        </div>
+        <span>{format(checked)} chuỗi đã kiểm tra</span>
+      </div>
+      {Boolean(samples.length) && (
+        <div className="samples">
+          {samples.map((s, i) => (
+            <div key={i} lang={code || undefined} dir="auto">
+              {s}
+            </div>
+          ))}
+        </div>
+      )}
+      {!code && (
+        <p>
+          {kind === "mixed"
+            ? "Có nhiều ngôn ngữ trong cùng bản game. Hãy chọn ngôn ngữ của phần bạn muốn dịch."
+            : "Chưa thể xác định ngôn ngữ từ văn bản đọc được. Hãy chọn nguồn bên dưới."}
+        </p>
+      )}
+      {counts && (
+        <div className="signals">
+          {["zh", "ja", "ko", "en", "han"]
+            .filter((k) => counts[k] > 0)
+            .map((k) => (
+              <small key={k}>
+                {languages[k] || "Chữ Hán dùng chung"} · {format(counts[k])}
+              </small>
+            ))}
+        </div>
+      )}
+      {skipped > 0 && (
+        <small className="warning">
+          <TriangleAlert /> Đã bỏ qua {format(skipped)} tệp khi phân tích.
+        </small>
+      )}
+    </div>
+  );
+}
+export function ScanDialog({
+  games,
+  busy,
+  close,
+  extract,
+  error,
+}: {
+  games: Scan[];
+  busy: boolean;
+  close: () => void;
+  extract: (index: number, source: string, target: string) => void;
+  error: ReactNode;
+}) {
+  const [index, select] = useState(0);
+  const [results, update] = useState<Record<number, Finding>>({});
+  const pending = useRef(new Set<number>());
+  const game = games[index];
+  const result = results[index] || {};
+  function remember(i: number, data: Finding) {
+    update((prev) => ({ ...prev, [i]: { ...prev[i], ...data } }));
+  }
+  function inspect(i: number) {
+    if (pending.current.has(i)) return;
+    pending.current.add(i);
+    remember(i, { error: undefined });
+    void invoke<Profile>("inspect_language", { index: i })
+      .then((profile) => remember(i, { profile }))
+      .catch((e) => remember(i, { error: String(e) }))
+      .finally(() => pending.current.delete(i));
+  }
+  useEffect(() => {
+    if (game?.capabilities.extract && !results[index]?.profile && !results[index]?.error)
+      inspect(index);
+  }, [index]);
+  const source = result.source ?? result.profile?.code ?? "";
+  const target = result.target ?? "vi";
+  const same = !!source && source.toLowerCase() === target.toLowerCase();
+  const waiting = game?.capabilities.extract && !result.profile && !result.error;
+  const disabled = busy || waiting || !validCode(source) || !validCode(target) || same;
+  return (
+    <Modal
+      title="Kết quả quét"
+      icon={ScanSearch}
+      close={close}
+      busy={busy}
+      className={"scan-modal" + (games.length > 1 ? " multi" : "")}
+      subtitle={
+        games.length
+          ? "Tìm thấy " + games.length + " game · Phân tích ngoại tuyến"
+          : "Không tìm thấy game được hỗ trợ"
+      }
+      footer={
+        game?.capabilities.extract && (
+          <>
+            <small role="status">
+              <ShieldCheck />
+              {busy ? "Đang trích xuất dữ liệu…" : "Tạo dự án mới và giữ nguyên tệp game."}
+            </small>
+            <button
+              disabled={disabled}
+              className="primary"
+              onClick={() => extract(index, source, target)}
+            >
+              {busy ? <LoaderCircle className="spin" /> : <FilePlus2 />}Trích xuất
+            </button>
+          </>
+        )
+      }
+    >
+      {error}
+      {!game ? (
+        <div className="no-results">
+          <FolderSearch />
+          <h3>Hãy kiểm tra lại thư mục</h3>
+          <p>
+            Chọn thư mục cài game chứa dữ liệu RPG Maker MV/MZ, Ren’Py, TyranoScript hoặc
+            Unity.
+          </p>
+        </div>
+      ) : (
+        <div className="scan-layout">
+          {games.length > 1 && (
+            <div className="game-list" aria-label="Game tìm thấy">
+              {games.map((g, i) => (
+                <button
+                  key={i}
+                  title={displayPath(g.root)}
+                  aria-label={"Chọn " + name(g)}
+                  aria-pressed={i === index}
+                  disabled={busy}
+                  onClick={() => select(i)}
+                >
+                  <Box />
+                  <span>
+                    <b>{name(g)}</b>
+                    <small>{engines[g.engine] || g.engine}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="scan-summary" key={index}>
+            <div className="identity">
+              <span className="symbol">
+                <Box />
+              </span>
+              <div>
+                <div className="game-name">
+                  <h3>{name(game)}</h3>
+                  <small className="engine-tag">{engines[game.engine]}</small>
+                </div>
+                <small>{displayPath(game.root)}</small>
+              </div>
+            </div>
+            {game.capabilities.extract ? (
+              <>
+                <Evidence
+                  profile={result.profile}
+                  problem={result.error}
+                  busy={busy}
+                  retry={() => inspect(index)}
+                />
+                <div className="pair">
+                  <LanguageField
+                    key={result.reset ?? 0}
+                    label="Nguồn"
+                    code={source}
+                    disabled={busy || waiting}
+                    change={(source) => remember(index, { source })}
+                  />
+                  <ArrowRight />
+                  <LanguageField
+                    label="Đích"
+                    code={target}
+                    disabled={busy}
+                    change={(target) => remember(index, { target })}
+                  />
+                </div>
+                {same && <small className="warning">Nguồn và đích phải khác nhau.</small>}
+                {result.source !== undefined &&
+                  result.profile?.code &&
+                  result.source !== result.profile.code && (
+                    <button
+                      className="link"
+                      disabled={busy}
+                      onClick={() =>
+                        remember(index, { source: undefined, reset: (result.reset ?? 0) + 1 })
+                      }
+                    >
+                      Dùng lại gợi ý · {result.profile.code}
+                    </button>
+                  )}
+              </>
+            ) : (
+              <div className="notice">
+                <TriangleAlert />
+                Chưa thể trích xuất phiên bản game này.
+              </div>
+            )}
+            {game.engine === "rpgmaker_mz" && (
+              <small className="warning">
+                Đã thử hội thoại trên MZ 1.8.1. Hãy kiểm tra plugin riêng.
+              </small>
+            )}
+            <div className="support">
+              <div className="line">
+                <b>
+                  <FileSearch /> Dữ liệu nhận diện
+                </b>
+                <small>{game.evidence.join(" · ")}</small>
+              </div>
+              <div className="abilities">
+                {Object.entries(game.capabilities).map(([k, yes]) => (
+                  <span key={k} className={yes ? "supported" : ""}>
+                    {yes ? <CheckCircle2 /> : <CircleMinus />}
+                    {abilities[k]}
+                    {yes ? "" : " · Chưa hỗ trợ"}
+                  </span>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </Modal>
+  );
+}

@@ -238,6 +238,21 @@ impl UnityTools {
             }
         }
     }
+    pub fn correct_source(
+        &self,
+        lib: Shared,
+        id: Uuid,
+        expected: &str,
+        source: &str,
+    ) -> Result<()> {
+        let active = self.0.lock().map_err(|_| "Đang quản lý phiên.")?;
+        if active.as_ref().is_some_and(|b| b.id == id) {
+            return Err("Dừng phiên Unity trước khi đổi ngôn ngữ nguồn.".into());
+        }
+        lib.lock()
+            .map_err(|_| "Thư viện bận.")?
+            .correct_source(id, expected, source)
+    }
     pub fn control(
         &self,
         lib: Shared,

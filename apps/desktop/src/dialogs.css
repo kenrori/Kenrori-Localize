@@ -1,0 +1,681 @@
+/* Native dialogs keep keyboard focus in the active task. Only the body scrolls. */
+body:has(dialog[open]) {
+  overflow: hidden;
+}
+.modal {
+  --pad: clamp(18px, 2.2vw, 32px);
+  width: min(680px, calc(100vw - 40px));
+  max-width: none;
+  min-width: 0;
+  max-height: calc(100dvh - 48px);
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--border);
+  border-radius: 19px;
+  box-shadow: 0 28px 100px #05061559;
+  font: inherit;
+  letter-spacing: normal;
+  text-align: left;
+}
+.modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+.modal::backdrop {
+  background: #070916ab;
+  backdrop-filter: blur(4px);
+}
+.modal-heading,
+.modal-footer,
+.game-name,
+.identity,
+.finding,
+.signals,
+.notice,
+.support b,
+.inspecting,
+.patch-action,
+.switcher,
+.unity-status,
+.modal [role="status"],
+.modal-footer small {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.modal-heading,
+.modal-footer {
+  flex: none;
+  padding: 20px var(--pad);
+}
+.modal-heading {
+  border-bottom: 1px solid var(--border);
+}
+.modal .symbol {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+}
+.modal-heading .symbol svg {
+  width: 25px;
+  height: 25px;
+}
+.modal h2 {
+  font-size: 23px;
+  letter-spacing: -0.55px;
+}
+.modal h3 {
+  font-size: 17px;
+  letter-spacing: -0.25px;
+}
+.modal h3 svg,
+.support b svg {
+  color: var(--accent);
+  margin-right: 5px;
+}
+.modal p,
+.modal small {
+  font-size: 14px;
+}
+.modal-heading small {
+  display: block;
+  margin-top: 3px;
+}
+.modal button:not(.primary, .link, .dismiss) {
+  background: var(--layer);
+  border: 1px solid var(--border);
+  font-size: 14px;
+}
+.modal button:not(.primary, .link):hover:enabled {
+  background: var(--tint);
+  color: var(--accent);
+}
+.modal .dismiss {
+  margin-left: auto;
+  padding: 9px;
+  color: var(--muted);
+  flex: none;
+  border: 1px solid var(--border);
+}
+.modal-body {
+  padding: var(--pad);
+  overflow: auto;
+  min-width: 0;
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+.modal-body > :first-child,
+.modal-body > div > p:first-child {
+  margin-top: 0;
+}
+.modal-body > :last-child {
+  margin-bottom: 0;
+}
+.modal-body article {
+  border-radius: 12px;
+  padding: 18px 20px;
+  background: var(--field);
+  margin-block: 14px;
+}
+.modal-footer {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  border-top: 1px solid var(--border);
+  background: var(--field);
+  padding-block: 16px;
+}
+.modal-footer small {
+  margin-right: auto;
+  gap: 8px;
+}
+.modal-footer svg {
+  color: var(--green);
+}
+.modal-footer button svg {
+  color: inherit;
+}
+.modal-footer button {
+  min-height: 44px;
+  padding-inline: 21px;
+}
+.modal textarea,
+.modal select,
+.modal input:not([type="checkbox"]) {
+  color: var(--ink);
+  background: var(--field);
+  font: inherit;
+  border-radius: 9px;
+  padding: 11px 13px;
+  border: 1px solid var(--border);
+  max-width: 100%;
+  min-width: 0;
+}
+.modal textarea {
+  width: 100%;
+  resize: vertical;
+}
+.modal :is(input, textarea, select):focus-visible {
+  outline: 2px solid var(--active);
+  outline-offset: 1px;
+}
+.modal select {
+  cursor: pointer;
+}
+.modal select:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.notice,
+.modal [role="alert"],
+.inspecting {
+  padding: 14px 17px;
+  border-radius: 10px;
+  background: var(--gold-bg);
+  color: var(--amber);
+  font-size: 14px;
+  align-items: flex-start;
+  margin: 0 0 18px;
+}
+.notice > svg {
+  margin-top: 2px;
+}
+.modal [role="alert"] {
+  background: color-mix(in srgb, var(--error) 9%, transparent);
+  color: var(--error);
+}
+.import-title {
+  padding: 18px;
+  margin-bottom: 18px;
+  gap: 12px;
+  background: var(--field);
+  border-radius: 12px;
+  flex-wrap: wrap;
+}
+.import-title svg {
+  color: var(--accent);
+}
+.import-title span {
+  margin-left: auto;
+  color: var(--muted);
+}
+.modal .warning {
+  display: flex;
+}
+.scan-modal {
+  width: min(920px, calc(100vw - 40px));
+}
+.scan-modal.multi {
+  width: min(1180px, calc(100vw - 40px));
+}
+.scan-modal .modal-body {
+  padding: 0;
+}
+.scan-modal .modal-body > [role="alert"] {
+  margin: 15px;
+}
+.scan-layout {
+  display: flex;
+  align-items: stretch;
+}
+.game-list {
+  flex: 0 0 24%;
+  min-width: 0;
+  background: var(--field);
+  padding: 16px 12px;
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  max-height: calc(100dvh - 225px);
+  position: sticky;
+  top: 0;
+}
+.modal .game-list button:not(.primary) {
+  background: transparent;
+  border: 1px solid transparent;
+  justify-content: flex-start;
+  width: 100%;
+  text-align: left;
+  padding: 12px;
+  margin: 2px 0;
+}
+.modal .game-list button[aria-pressed="true"]:not(.primary),
+.modal .switcher button[aria-pressed="true"]:not(.primary) {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--active) 34%, transparent);
+}
+.game-list span {
+  min-width: 0;
+}
+.game-list b {
+  font-size: 15px;
+  display: block;
+}
+.game-list button small {
+  font-size: 13px;
+  font-weight: 400;
+}
+.scan-summary {
+  min-width: 0;
+  flex: 1;
+  padding: var(--pad);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.game-name {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.game-name h3 {
+  font-size: 21px;
+  letter-spacing: -0.45px;
+}
+.game-name .engine-tag {
+  display: inline-block;
+  font-size: 13px;
+}
+.identity .symbol {
+  background: var(--layer);
+  color: var(--muted);
+}
+.identity > div > small {
+  display: block;
+  margin-top: 4px;
+  user-select: text;
+}
+.evidence,
+.inspecting {
+  border: 1px solid var(--border);
+  border-radius: 13px;
+  background: var(--field);
+  padding: 18px 21px;
+}
+.finding > svg {
+  color: var(--accent);
+  width: 26px;
+  height: 26px;
+}
+.finding small {
+  font-size: 13px;
+  display: block;
+}
+.finding strong {
+  font-size: 18px;
+  color: var(--ink);
+}
+.finding > span {
+  color: var(--muted);
+  font-size: 14px;
+  margin-left: auto;
+}
+.samples {
+  display: flex;
+  gap: 8px 24px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 17px;
+  user-select: text;
+}
+.samples > div {
+  min-width: 0;
+  white-space: pre-line;
+}
+.signals {
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin-top: 10px;
+}
+.signals small {
+  font-size: 13px;
+}
+.evidence p {
+  margin-bottom: 0;
+}
+.inspecting {
+  color: var(--accent);
+  justify-content: center;
+  margin: 0;
+  min-height: 110px;
+}
+.spin {
+  animation: rotate 1.3s linear infinite;
+}
+@keyframes rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation: none;
+  }
+}
+.pair {
+  display: grid;
+  align-items: start;
+  grid-template-columns: minmax(0, 1fr) 22px minmax(0, 1fr);
+  gap: 13px;
+}
+.language-field {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.language-field span,
+.support b {
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.language-field select {
+  width: 100%;
+  height: 48px;
+}
+.pair > svg {
+  margin-top: 44px;
+  color: var(--soft);
+}
+.support {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+}
+.support b {
+  gap: 4px;
+}
+.support .line small {
+  font-size: 13px;
+}
+.abilities {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 22px;
+  margin-top: 12px;
+}
+.abilities span {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+  color: var(--muted);
+}
+.abilities .supported {
+  color: var(--ink);
+}
+.abilities svg {
+  width: 16px;
+  height: 16px;
+}
+.supported svg {
+  color: var(--green);
+}
+.no-results {
+  text-align: center;
+  padding: 48px 24px;
+}
+.no-results > svg {
+  width: 46px;
+  height: 46px;
+  color: var(--accent);
+  margin-bottom: 16px;
+}
+.no-results p {
+  max-width: 440px;
+  margin: 8px auto;
+}
+.patch-panel,
+.updates {
+  width: min(900px, calc(100vw - 40px));
+}
+.switcher {
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 22px;
+}
+.patch-action {
+  justify-content: space-between;
+  padding: 19px 0;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.patch-action + .patch-action,
+.capture {
+  border-top: 1px solid var(--border);
+}
+.patch-action p {
+  margin: 4px 0 0;
+}
+.patch-action button {
+  min-width: 180px;
+}
+.danger {
+  color: var(--error);
+}
+.with-font {
+  justify-content: flex-start;
+}
+.with-font input {
+  flex: none;
+  accent-color: var(--active);
+  width: 18px;
+  height: 18px;
+}
+.unity-tools .line {
+  justify-content: flex-start;
+  gap: 10px;
+}
+.plugin h3 {
+  margin-right: auto;
+}
+.unity-status {
+  flex-wrap: wrap;
+  background: var(--field);
+  border-radius: 9px;
+  font-size: 14px;
+  margin-top: 16px;
+  padding: 13px;
+  color: var(--muted);
+}
+.unity-status b,
+.patch-panel [role="status"] {
+  color: var(--green);
+}
+.capture {
+  margin-top: 22px;
+  padding-top: 22px;
+}
+.capture input,
+.capture select {
+  flex: 1 1 180px;
+}
+.modal-footer [role="alert"] {
+  margin: 0;
+  width: 100%;
+}
+.updates h3 {
+  margin: 24px 0 10px;
+}
+.updates del {
+  color: var(--error);
+}
+.updates article p {
+  color: var(--ink);
+  margin: 6px 0;
+}
+.font-panel {
+  width: min(1160px, calc(100vw - 40px));
+}
+.font-panel textarea {
+  margin: 12px 0;
+}
+.font-panel .font-settings input {
+  padding: 6px 8px;
+}
+.font-panel .font-choices {
+  justify-content: flex-start;
+  margin-top: 20px;
+}
+.font-grid {
+  margin-top: 14px;
+  gap: 20px;
+}
+.font-panel .font-grid article {
+  margin: 0;
+}
+.font-grid article > b {
+  color: var(--accent);
+}
+.font-grid h3 {
+  margin: 9px 0;
+}
+.font-grid summary {
+  cursor: pointer;
+  color: var(--green);
+}
+.blank-font {
+  padding: 32px 16px;
+  text-align: center;
+}
+.blank-font > svg {
+  width: 36px;
+  height: 36px;
+  color: var(--soft);
+}
+@media (max-width: 880px) {
+  .scan-layout {
+    display: block;
+  }
+  .game-list {
+    display: flex;
+    gap: 6px;
+    overflow: auto;
+    border: 0;
+    border-bottom: 1px solid var(--border);
+    position: static;
+    padding: 9px 12px;
+  }
+  .modal .game-list button:not(.primary) {
+    flex: 0 0 auto;
+    width: auto;
+    max-width: 190px;
+    padding: 8px 10px;
+  }
+  .game-list b,
+  .modal .game-list small {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    display: block;
+  }
+}
+@media (max-width: 690px) {
+  .modal {
+    width: calc(100vw - 20px);
+    max-height: calc(100dvh - 20px);
+    --pad: 16px;
+    border-radius: 14px;
+  }
+  .modal-heading,
+  .modal-footer {
+    gap: 10px;
+    padding: 14px;
+  }
+  .modal-heading small,
+  .modal-footer small,
+  .finding > span {
+    font-size: 12px;
+  }
+  .modal-heading h2 {
+    font-size: 19px;
+  }
+  .modal .symbol {
+    width: 38px;
+    height: 38px;
+  }
+  .modal-heading .symbol {
+    display: none;
+  }
+  .modal-footer button,
+  .patch-action button {
+    flex: 1;
+    padding: 9px 10px;
+    font-size: 14px;
+    line-height: 1.25;
+  }
+  .scan-summary {
+    gap: 16px;
+  }
+  .finding {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .finding > span {
+    margin-left: 0;
+  }
+  .finding strong {
+    font-size: 16px;
+  }
+  .evidence {
+    padding: 14px;
+  }
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .pair > svg {
+    display: none;
+  }
+  .scan-modal .modal-footer small {
+    width: 100%;
+  }
+  .modal .switcher button:not(.primary) {
+    padding: 9px;
+    font-size: 13px;
+    flex: auto;
+  }
+  .abilities {
+    gap: 8px 14px;
+  }
+  .abilities span {
+    font-size: 13px;
+  }
+  .modal .font-settings input {
+    width: 100%;
+  }
+  .modal-body article {
+    padding: 16px;
+  }
+  .modal .font-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .modal .font-choices button:not(.link) {
+    padding: 8px;
+    gap: 4px;
+    font-size: 13px;
+  }
+}
+@media (max-height: 520px) {
+  .modal-heading small,
+  .modal-footer small {
+    display: none;
+  }
+  .modal-footer,
+  .modal-heading {
+    padding-block: 8px;
+  }
+}
+@media (min-width: 881px) and (max-height: 800px) {
+  .scan-modal {
+    --pad: 22px;
+  }
+  .scan-modal .modal-heading {
+    padding-block: 16px;
+  }
+  .scan-summary {
+    gap: 16px;
+  }
+}

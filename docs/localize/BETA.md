@@ -1,13 +1,13 @@
 # Kenrori Localize · Beta Windows x64
 
-[Tải bản Beta](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.3) · [Hướng dẫn desktop](../../apps/desktop/README.md) · [Giới hạn theo engine](NATIVE.md)
+[Tải bản Beta](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.4) · [Hướng dẫn desktop](../../apps/desktop/README.md) · [Giới hạn theo engine](NATIVE.md)
 
 Bản Beta dùng hai tệp EXE Rust. Số phiên bản ở apps/desktop/package.json, package-lock.json, Cargo.toml của ứng dụng và Patcher cùng Cargo.lock phải khớp. Giữ phiên bản Python riêng. Không gộp dữ liệu người dùng, mẫu game, từ điển hoặc plugin vào ZIP.
 
 ## Xác minh trước khi phát hành
 
 - Chạy `node --test tools/beta.test.mjs`, kiểm thử workspace và CI của PR. Xem [beta.yml](../../.github/workflows/beta.yml). PR chỉ kiểm tra và tạo tệp tạm. Bước đăng công khai chỉ áp dụng cho tag Beta trùng phiên bản, trỏ đúng commit hiện tại trên main.
-- Trên Windows, dùng Node 24, Rust stable MSVC, Windows SDK, WebView2 và Python cho bài kiểm thử. Dựng frontend bằng npm ci, npm run typecheck, npm test và npm run build trong apps/desktop. Trở về thư mục gốc. Dùng `cargo build --locked --release -p kenrori-localize -p localize-patcher --bins --example package_fixture` rồi `node tools/beta.mjs v0.4.0-beta.3`. Chỉ đưa năm tệp được liệt kê trong workflow vào ZIP. Mở lại ZIP vào target/verified, đối chiếu băm, kiến trúc, phiên bản và thử `target/verified/kenrori-localize.exe --smoke-test` cùng `python tools/check_patcher.py --portable`.
+- Trên Windows, dùng Node 24, Rust stable MSVC, Windows SDK, WebView2 và Python cho bài kiểm thử. Dựng frontend bằng npm ci, npm run typecheck, npm test và npm run build trong apps/desktop. Trở về thư mục gốc. Dùng `cargo build --locked --release -p kenrori-localize -p localize-patcher --bins --example package_fixture` rồi `node tools/beta.mjs v0.4.0-beta.4`. Chỉ đưa năm tệp được liệt kê trong workflow vào ZIP. Mở lại ZIP vào target/verified, đối chiếu băm, kiến trúc, phiên bản và thử `target/verified/kenrori-localize.exe --smoke-test` cùng `python tools/check_patcher.py --portable`.
 - Thông báo phụ thuộc lấy từ phiên bản khóa trong Cargo và npm. Tệp giấy phép còn thiếu trong bản đóng gói upstream được đối chiếu từ [alloc-stdlib](https://github.com/dropbox/rust-alloc-no-stdlib/blob/0a81fd6928ea3b33c8cd484aa4575d50ffb98012/LICENSE) và [webview2-rs](https://github.com/wravery/webview2-rs/blob/edc2caf886175ccaebe86078c9cfe1ae2a187328/LICENSE). MPL-2.0 dùng toàn văn giấy phép cùng phiên bản từ cssparser. THIRD-PARTY.txt có liên kết đến nguồn gốc từng thành phần.
 - Sau khi merge, chỉ tạo tag khi đã được phép phát hành. Bản Beta có cờ prerelease, không đổi bản ổn định mới nhất. Đối chiếu lại SHA-256 của tệp tải thực tế và SHA256SUMS.txt. SHA-256 kiểm tra tính toàn vẹn, không xác nhận danh tính nhà phát hành. Bản Beta chưa ký Authenticode.
 
