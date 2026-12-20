@@ -148,3 +148,34 @@ fn lz4_end_metadata_and_limits() {
     raw[24] = 255;
     assert!(unpack(&raw).is_err());
 }
+
+#[test]
+fn unityfs_v6_before_and_after_2019_header_alignment() {
+    let payload = b"Unity dialogue";
+    let mut metadata = vec![0; 16];
+    metadata.extend(1u32.to_be_bytes());
+    metadata.extend((payload.len() as u32).to_be_bytes().repeat(2));
+    metadata.extend(0u16.to_be_bytes());
+    metadata.extend(0u32.to_be_bytes());
+    let packed = lz4_flex::block::compress(&metadata);
+    for (revision, aligned) in [("2019.4.9f1", false), ("2019.4.15f1", true)] {
+        let mut raw = b"UnityFS\0\0\0\0\x065.x.x\0".to_vec();
+        raw.extend(revision.as_bytes());
+        raw.push(0);
+        let header = raw.len() + 20;
+        let offset = if aligned {
+            header.next_multiple_of(16)
+        } else {
+            header
+        };
+        let size = offset + packed.len() + payload.len();
+        raw.extend((size as u64).to_be_bytes());
+        raw.extend((packed.len() as u32).to_be_bytes());
+        raw.extend((metadata.len() as u32).to_be_bytes());
+        raw.extend(0x42u32.to_be_bytes());
+        raw.resize(offset, 0);
+        raw.extend(&packed);
+        raw.extend(payload);
+        assert_eq!(unpack(&raw).unwrap().unwrap(), payload, "{revision}");
+    }
+}
