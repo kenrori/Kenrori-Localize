@@ -26,3 +26,7 @@ Trên điện thoại, mở http://127.0.0.1:8765/ bằng Chrome. Chờ **Sẵn 
 ## Kiểm tra
 
 Từ gốc repo, dựng `cargo build --locked --example exchange_fixture`, cài Playwright và Chromium cho môi trường Python thử nghiệm, rồi chạy `python apps/web/tests/browser.py`. Workflow android-exchange kiểm tra bản web với Android WebView bằng máy ảo và SQLite tạm. APK kiểm thử chỉ chạy trong CI với dữ liệu tổng hợp, không phát hành.
+
+### Chuyển câu trên điện thoại
+
+Giao diện dùng chế độ sáng hoặc tối của thiết bị. Trong gói đang mở, nhập số vào ô giữa **Trước** và **Tiếp** rồi nhấn Enter để chuyển câu. Bấm **Thông tin câu** để kiểm tra ID và phiên bản. Nếu đã đổi ngôn ngữ nguồn trên PC, hãy xuất lại gói đúng cặp ngôn ngữ. Tải bản đang làm về trước khi mở gói khác.

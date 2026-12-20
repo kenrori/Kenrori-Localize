@@ -49,13 +49,17 @@ function persist() {
     localStorage.setItem(storageKey, JSON.stringify({ pack, index }));
     get("status").textContent = "Đã lưu trên thiết bị";
   } catch {
-    get("status").textContent =
-      "Không lưu được trên thiết bị. Hãy tải gói trước khi đóng.";
+    get("status").textContent = "Không lưu được trên thiết bị. Hãy tải gói trước khi đóng.";
   }
 }
 function show() {
   const row = pack.rows[index];
   get("editor").hidden = false;
+  document.body.classList.add("editing");
+  get("jump").max = pack.rows.length;
+  get("jump").value = index + 1;
+  get("original").lang = pack.source;
+  get("draft").lang = pack.target;
   get("langs").textContent =
     pack.source + " → " + pack.target + " · " + pack.project_id.slice(0, 8);
   get("position").textContent = index + 1 + " / " + pack.rows.length;
@@ -76,10 +80,7 @@ get("file").onchange = async (e) => {
     if (file.size > 32 * 1024 * 1024) throw Error();
     const next = JSON.parse(await file.text());
     if (!valid(next)) throw Error();
-    if (
-      pack &&
-      !confirm("Gói hiện tại sẽ được thay thế. Bạn đã tải bản cần giữ chưa?")
-    )
+    if (pack && !confirm("Gói hiện tại sẽ được thay thế. Bạn đã tải bản cần giữ chưa?"))
       return;
     release();
     pack = next;
@@ -87,8 +88,7 @@ get("file").onchange = async (e) => {
     get("confirm").hidden = true;
     show();
   } catch {
-    get("error").textContent =
-      "Gói không hợp lệ, ID bị trùng hoặc tệp vượt 32 MiB.";
+    get("error").textContent = "Gói không hợp lệ, ID bị trùng hoặc tệp vượt 32 MiB.";
   } finally {
     e.target.value = "";
   }
@@ -97,6 +97,19 @@ get("draft").oninput = (e) => {
   pack.rows[index].translation = e.target.value;
   release();
   persist();
+};
+get("jump").onkeydown = (e) => {
+  if (e.key !== "Enter" || e.isComposing) return;
+  e.preventDefault();
+  const n = e.target.valueAsNumber;
+  if (Number.isInteger(n) && n >= 1 && n <= pack.rows.length) {
+    index = n - 1;
+    show();
+    get("draft").focus();
+  } else e.target.value = index + 1;
+};
+get("jump").onblur = () => {
+  get("jump").value = index + 1;
 };
 get("back").onclick = () => {
   if (index > 0) {
@@ -112,9 +125,7 @@ get("next").onclick = () => {
 };
 get("prepare").onclick = () => {
   release();
-  link = URL.createObjectURL(
-    new Blob([JSON.stringify(pack)], { type: "application/json" }),
-  );
+  link = URL.createObjectURL(new Blob([JSON.stringify(pack)], { type: "application/json" }));
   get("save").href = link;
   get("save").hidden = false;
 };
@@ -124,8 +135,7 @@ get("erase").onclick = () => {
   try {
     localStorage.removeItem(storageKey);
   } catch {
-    get("error").textContent =
-      "Không thể xóa. Hãy xóa dữ liệu trang trong trình duyệt.";
+    get("error").textContent = "Không thể xóa. Hãy xóa dữ liệu trang trong trình duyệt.";
     return;
   }
   release();
@@ -133,6 +143,9 @@ get("erase").onclick = () => {
   get("draft").value = "";
   get("original").textContent = "";
   get("editor").hidden = true;
+  document.body.classList.remove("editing");
+  get("identifier").textContent = "";
+  get("langs").textContent = "";
   get("confirm").hidden = true;
 };
 try {
@@ -156,7 +169,5 @@ if ("serviceWorker" in navigator)
     .then(() => navigator.serviceWorker.ready)
     .then(() => (get("offline").textContent = "Sẵn sàng ngoại tuyến"))
     .catch(
-      () =>
-        (get("offline").textContent =
-          "Cần HTTPS hoặc localhost để dùng ngoại tuyến"),
+      () => (get("offline").textContent = "Cần HTTPS hoặc localhost để dùng ngoại tuyến"),
     );

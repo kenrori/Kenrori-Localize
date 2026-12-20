@@ -42,6 +42,7 @@ with tempfile.TemporaryDirectory() as tmp, sync_playwright() as pw:
     with page.expect_download() as saved:
         page.locator("#save").click()
     saved.value.save_as(directory/"out.json")
+    assert json.loads((directory/"out.json").read_bytes())["rows"][1]==pc["rows"][1]
     subprocess.run([exe,directory,directory/"out.json"],check=True)
     bad=pc.copy()
     bad["rows"]=[pc["rows"][0],pc["rows"][0]]

@@ -1,4 +1,4 @@
-const key = "kenrori-localize-web-1";
+const key = "kenrori-localize-web-2";
 const files = [
   "./",
   "index.html",
