@@ -1,7 +1,8 @@
 import { ScanDialog } from "./ScanDialog";
 import { Modal } from "./Modal";
-import { CorrectSource, languages } from "./Language";
-import { engines, displayPath, type Scan, type Preview } from "./presentation";
+import { ProjectLibrary, type Shelf } from "./ProjectLibrary";
+import { CorrectSource } from "./Language";
+import { engines, type Scan, type Preview } from "./presentation";
 import { NativePatch } from "./NativePatch";
 import { Updates } from "./Updates";
 import { FontPreview } from "./FontPreview";
@@ -10,33 +11,19 @@ import { Workspace } from "./Workspace";
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
-  Archive,
-  ArchiveRestore,
   ArrowLeft,
-  BookOpen,
-  Clock3,
-  Languages,
   TriangleAlert,
   ShieldCheck,
   FileStack,
-  PencilLine,
-  Folder,
-  Boxes,
-  Gamepad2,
-  ScrollText,
   LoaderCircle,
   ChevronRight,
   FileJson,
   Box,
   Type,
   Play,
-  FolderOpen,
   Import,
-  LibraryBig,
   Moon,
-  Pin,
   ScanSearch,
-  Search,
   Sun,
   X,
 } from "lucide-react";
@@ -57,6 +44,9 @@ export type Project = Counts & {
   last_id: string;
   pinned: boolean;
   archived: boolean;
+  trash_token: string | null;
+  trashed_at: number | null;
+  storage_bytes: number;
   unity_scan?: {
     skipped: number;
     details: { file: string; reason: string }[];
@@ -83,24 +73,6 @@ export type View = {
   tree: Record<string, Counts>;
   issues: Record<string, number>;
 };
-function Meters({ count }: { count: Counts }) {
-  if (!count.total) return <small>Không có câu cần dịch</small>;
-  return (
-    <div className="meters">
-      {(["translated", "reviewed"] as const).map((k) => {
-        const percent = Math.floor((count[k] * 100) / count.total);
-        return (
-          <div key={k} className={k}>
-            <span>
-              {k === "translated" ? "Dịch" : "Duyệt"} {percent}%
-            </span>
-            <progress value={count[k]} max={count.total} />
-          </div>
-        );
-      })}
-    </div>
-  );
-}
 export default function App() {
   const [theme, setTheme] = useState(localStorage.getItem("theme") || "dark");
   const [correcting, correct] = useState<Project>();
@@ -108,7 +80,7 @@ export default function App() {
   const [fontOpen, showFonts] = useState(false);
   const [trial, setTrial] = useState("");
   const [items, setItems] = useState<Project[]>([]);
-  const [archived, setArchive] = useState(false);
+  const [shelf, setShelf] = useState<Shelf>("projects");
   const [query, setQuery] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -143,29 +115,6 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem("theme", theme);
   }, [theme]);
-  const projects = items.filter(
-    (p) =>
-      p.archived === archived &&
-      [
-        p.root,
-        p.name,
-        p.engine,
-        engines[p.engine],
-        p.source,
-        p.target,
-        languages[p.source],
-        p.id,
-      ]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase().trim()),
-  );
-  function flags(p: Project, pinned: boolean, archived: boolean) {
-    void run(async () => {
-      await invoke("set_flags", { id: p.id, pinned, archived });
-      await refresh();
-    });
-  }
   function focus(p: Project, e: Entry) {
     select(e);
     void run(async () => {
@@ -187,7 +136,7 @@ export default function App() {
     void run(async () => {
       await invoke("import_project", { token: preview.token, copy });
       setDialog(null);
-      setArchive(false);
+      setShelf("projects");
       setQuery("");
       await refresh();
     });
@@ -212,7 +161,7 @@ export default function App() {
       await invoke("extract_game", { index, source, target });
       close();
       setQuery("");
-      setArchive(false);
+      setShelf("projects");
       await refresh();
     });
   }
@@ -371,160 +320,19 @@ export default function App() {
               </button>
             </div>
           </div>
-          <div className="filters">
-            <nav>
-              {[false, true].map((a) => (
-                <button
-                  className={a === archived ? "active" : ""}
-                  aria-pressed={a === archived}
-                  key={String(a)}
-                  onClick={() => setArchive(a)}
-                >
-                  {a ? <Archive /> : <LibraryBig />}
-                  {a ? "Lưu trữ" : "Dự án"}{" "}
-                  <small>{items.filter((p) => p.archived === a).length}</small>
-                </button>
-              ))}
-            </nav>
-            <label>
-              <Search />
-              <input
-                type="search"
-                value={query}
-                placeholder="Tìm dự án, ngôn ngữ hoặc engine"
-                aria-label="Tìm dự án"
-                onChange={(e) => setQuery(e.target.value)}
-              />
-            </label>
-          </div>
-          {loading ? (
-            <p>Đang mở thư viện…</p>
-          ) : projects.length ? (
-            <section className="grid">
-              {projects.map((p) => (
-                <article className="project-card" key={p.id}>
-                  <div className="line">
-                    <small className="engine">
-                      <span className={"engine-mark " + p.engine}>
-                        {p.engine === "unity" ? (
-                          <Boxes />
-                        ) : p.engine === "renpy" ? (
-                          <BookOpen />
-                        ) : p.engine === "tyrano" ? (
-                          <ScrollText />
-                        ) : (
-                          <Gamepad2 />
-                        )}
-                      </span>
-                      {engines[p.engine] || p.engine}
-                    </small>
-                    <div className="tools">
-                      <button
-                        disabled={busy}
-                        title={p.pinned ? "Bỏ ghim" : "Ghim"}
-                        className={p.pinned ? "active" : ""}
-                        onClick={() => flags(p, !p.pinned, p.archived)}
-                      >
-                        <Pin />
-                      </button>
-                      <button
-                        disabled={busy}
-                        title={archived ? "Khôi phục" : "Lưu trữ"}
-                        onClick={() => flags(p, p.pinned, !p.archived)}
-                      >
-                        {archived ? <ArchiveRestore /> : <Archive />}
-                      </button>
-                    </div>
-                  </div>
-                  <button disabled={busy} className="project" onClick={() => open(p)}>
-                    <strong>{p.name}</strong>
-                    <small title={displayPath(p.root)}>
-                      <Folder />
-                      {displayPath(p.root) || "Thiếu đường dẫn game"}
-                    </small>
-                  </button>
-                  <div className="meta">
-                    <button
-                      disabled={busy}
-                      title="Sửa ngôn ngữ nguồn"
-                      onClick={() => correct(p)}
-                    >
-                      <Languages />
-                      {p.source} → {p.target}
-                      <PencilLine />
-                    </button>
-                    <small>{p.total.toLocaleString("vi-VN")} câu</small>
-                    <small title={p.id}>#{p.id.slice(0, 8)}</small>
-                  </div>
-                  {(p.build || p.patch) && (
-                    <small className="versions" title={[p.build, p.patch].join(" · ")}>
-                      Game {p.build || "—"} · Bản dịch {p.patch || "—"}
-                    </small>
-                  )}
-                  {p.missing_root && (
-                    <div className="warning">
-                      <TriangleAlert />
-                      Thiếu thư mục game
-                    </div>
-                  )}
-                  {p.unity_scan && (
-                    <div className="warning">
-                      <TriangleAlert />
-                      Đã bỏ qua {p.unity_scan.skipped} tệp
-                    </div>
-                  )}
-                  {p.engine === "unity" && !p.total ? (
-                    <small>Chưa tìm thấy câu phù hợp</small>
-                  ) : (
-                    <Meters count={p} />
-                  )}
-                  <footer>
-                    <small>
-                      <Clock3 />{" "}
-                      {p.opened
-                        ? new Date(p.opened * 1000).toLocaleString("vi-VN")
-                        : "Chưa mở"}
-                    </small>
-                    <button disabled={busy} onClick={() => open(p)}>
-                      {p.last_id ? "Mở tiếp" : "Mở dự án"}
-                      <ChevronRight />
-                    </button>
-                  </footer>
-                </article>
-              ))}
-            </section>
-          ) : (
-            <div className="empty">
-              <div className="empty-art">
-                <span>
-                  <Languages />
-                </span>
-                <FolderOpen />
-                <span>
-                  <FileJson />
-                </span>
-              </div>
-              <h2>
-                {query
-                  ? "Không tìm thấy dự án"
-                  : archived
-                    ? "Chưa có dự án lưu trữ"
-                    : "Chưa có dự án"}
-              </h2>
-              <p>
-                {query
-                  ? "Thử đổi từ khóa tìm kiếm."
-                  : archived
-                    ? "Dự án lưu trữ sẽ xuất hiện ở đây."
-                    : "Chọn “Quét game” để đọc thư mục cài đặt hoặc nhập dự án JSON đã lưu."}
-              </p>
-              {query && (
-                <button className="link" onClick={() => setQuery("")}>
-                  Xóa tìm kiếm
-                </button>
-              )}
-            </div>
-          )}
+          <ProjectLibrary
+            items={items}
+            shelf={shelf}
+            setShelf={setShelf}
+            query={query}
+            setQuery={setQuery}
+            loading={loading}
+            busy={busy}
+            run={run}
+            refresh={refresh}
+            open={open}
+            correct={correct}
+          />
         </main>
       )}
       {correcting && (

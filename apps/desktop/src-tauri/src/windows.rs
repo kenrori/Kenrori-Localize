@@ -15,7 +15,7 @@ struct Pending {
 }
 struct Session {
     lib: Arc<Mutex<Library>>,
-    unity: kenrori_localize::UnityTools,
+    unity: Arc<kenrori_localize::UnityTools>,
     scanned: Mutex<Vec<Detection>>,
     pending: Mutex<Option<Pending>>,
     update: Mutex<Option<(Uuid, std::path::PathBuf)>>,
@@ -180,8 +180,27 @@ fn build_trial(state: State<'_, Session>, id: Uuid) -> Reply<Option<std::path::P
 }
 
 #[tauri::command]
-fn list_projects(state: State<'_, Session>) -> Reply<Vec<Summary>> {
-    state.lib.lock().map_err(message)?.list().map_err(message)
+async fn list_projects(state: State<'_, Session>) -> Reply<Vec<Summary>> {
+    let lib = state.lib.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        lib.lock().map_err(message)?.list().map_err(message)
+    })
+    .await
+    .map_err(message)?
+}
+#[tauri::command]
+async fn change_trash(
+    state: State<'_, Session>,
+    action: localize_store::TrashAction,
+    items: Vec<localize_store::TrashItem>,
+) -> Reply<()> {
+    let lib = state.lib.clone();
+    let unity = state.unity.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        unity.change_trash(lib, action, &items).map_err(message)
+    })
+    .await
+    .map_err(message)?
 }
 #[tauri::command]
 fn open_project(state: State<'_, Session>, id: Uuid) -> Reply<View> {
@@ -353,6 +372,7 @@ pub fn start() {
             history,
             restore,
             list_projects,
+            change_trash,
             open_project,
             set_flags,
             resume,

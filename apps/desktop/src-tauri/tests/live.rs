@@ -59,3 +59,49 @@ fn capture_only_token_scope_repeat_manual_edit_and_shutdown() -> Result<()> {
     assert_eq!(reopened.open_project(id)?.entries[0].translation, "Câu mới");
     Ok(())
 }
+
+#[test]
+fn active_capture_blocks_a_whole_trash_batch_until_stopped() -> Result<()> {
+    use kenrori_localize::{UnityAction, UnityTools};
+    use localize_store::{TrashAction, TrashItem};
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?;
+    fs::create_dir(root.join("Tiny_Data"))?;
+    fs::write(root.join("Tiny_Data/globalgamemanagers"), "fixture")?;
+    let mut lib = Library::open(&root.join("db"))?;
+    let hit = &scan(tmp.path())?[0];
+    let a = lib.extract_game(hit, "zh-CN", "vi")?;
+    let b = lib.extract_game(hit, "ja", "vi")?;
+    let shared = Arc::new(Mutex::new(lib));
+    let batch = [b, a].map(|id| TrashItem {
+        id,
+        trash_token: None,
+    });
+    let tools = UnityTools::default();
+    let request = |action: &str| -> UnityAction {
+        serde_json::from_value(serde_json::json!({"action":action,"provider":"","model":""}))
+            .unwrap()
+    };
+    tools.control(shared.clone(), a, &root, request("start"), &[])?;
+    assert!(tools
+        .change_trash(shared.clone(), TrashAction::Move, &batch)
+        .is_err());
+    assert!(shared
+        .lock()
+        .unwrap()
+        .list()?
+        .iter()
+        .all(|p| p.trash_token.is_none()));
+    tools.control(shared.clone(), a, &root, request("stop"), &[])?;
+    tools.change_trash(shared.clone(), TrashAction::Move, &batch)?;
+    assert!(shared
+        .lock()
+        .unwrap()
+        .list()?
+        .iter()
+        .all(|p| p.trash_token.is_some()));
+    assert!(tools
+        .control(shared.clone(), a, &root, request("start"), &[])
+        .is_err());
+    Ok(())
+}

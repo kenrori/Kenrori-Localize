@@ -243,7 +243,7 @@ impl Store {
     }
     pub fn history(&self, id: Uuid) -> Result<Vec<Snapshot>> {
         let mut stmt = self.db.prepare(
-            "SELECT id,build,created,digest FROM snapshots WHERE project=? ORDER BY rowid DESC",
+            "SELECT id,build,created,digest FROM snapshots WHERE project=?1 AND EXISTS (SELECT 1 FROM live_projects WHERE id=?1) ORDER BY rowid DESC",
         )?;
         let mut rows = stmt.query([id.to_string()])?;
         let mut result = vec![];

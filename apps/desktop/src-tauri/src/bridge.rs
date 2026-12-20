@@ -238,6 +238,28 @@ impl UnityTools {
             }
         }
     }
+    pub fn change_trash(
+        &self,
+        lib: Shared,
+        action: localize_store::TrashAction,
+        items: &[localize_store::TrashItem],
+    ) -> Result<()> {
+        // Same lock order as control(). A new capture cannot start between
+        // checking the selection and committing the whole batch.
+        let active = self.0.lock().map_err(|_| "Đang quản lý phiên.")?;
+        if active
+            .as_ref()
+            .is_some_and(|session| items.iter().any(|item| item.id == session.id))
+        {
+            return Err(
+                "Hãy dừng thu câu Unity trước khi xóa dự án. Chưa thay đổi dự án nào.".into(),
+            );
+        }
+        lib.lock()
+            .map_err(|_| "Thư viện bận.")?
+            .0
+            .change_trash(action, items)
+    }
     pub fn correct_source(
         &self,
         lib: Shared,

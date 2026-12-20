@@ -76,7 +76,10 @@ def main():
         def send(cmd, args):
             process.stdin.write(json.dumps([cmd, args]) + "\n")
             process.stdin.flush()
-            return json.loads(process.stdout.readline())
+            reply=json.loads(process.stdout.readline())
+            if isinstance(reply,dict) and "fixture_error" in reply:
+                raise RuntimeError(reply["fixture_error"])
+            return reply
 
         browser = pw.chromium.launch(executable_path="/usr/bin/chromium" if Path("/usr/bin/chromium").exists() else None)
         page = browser.new_page(viewport={"width": 1200, "height": 760})
@@ -359,6 +362,88 @@ def main():
         page.locator("summary").filter(has_text="Đã bỏ qua 1 tệp").click()
         text("Demo_Data/bad.bundle").wait_for()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        # Trash, restore and purge independent projects through real Rust transactions.
+        page.get_by_role("button", name="Thư viện").click()
+        def tab(label):
+            page.get_by_role("button",name=label,exact=True).click()
+
+        def card_for(name):
+            return page.locator(".project-card").filter(has=page.get_by_text(name,exact=True))
+
+        def no_overflow():
+            assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+            assert page.locator(".project-card, .selection-bar, .modal-body, .filters, .select-mode").evaluate_all(
+                "els=>els.every(e=>e.scrollWidth<=e.clientWidth+1)"
+            )
+
+        card_for("Cảng đêm").locator(".storage").wait_for()
+        assert "B" in card_for("Cảng đêm").locator(".storage").inner_text()
+        card_for("Cảng đêm").get_by_title("Chuyển vào thùng rác").click()
+        text("Đã chuyển 1 dự án vào Thùng rác.").wait_for()
+        assert not card_for("Cảng đêm").count()
+        text("Hoàn tác").click()
+        card_for("Cảng đêm").get_by_title("Lưu trữ").click()
+        tab("Lưu trữ 1")
+        card_for("Cảng đêm").get_by_title("Chuyển vào thùng rác").click()
+        tab("Thùng rác 1")
+        card_for("Cảng đêm").get_by_role("button",name="Khôi phục").click()
+        tab("Lưu trữ 1")
+        card_for("Cảng đêm").get_by_title("Khôi phục").click()
+        page.locator("nav button").first.click()
+        text("Chọn nhiều").click()
+        for name in ["Cảng đêm","Mẫu MZ","Trò chơi mẫu"]:
+            page.get_by_label("Chọn "+name,exact=True).check()
+        no_overflow()
+        text("Chuyển vào thùng rác").click()
+        tab("Thùng rác 3")
+        assert page.locator(".project-card").count()==3
+        text("Chọn nhiều").click()
+        text("Chọn tất cả").click()
+        text("Khôi phục").click()
+        text("Thùng rác trống").wait_for()
+        page.locator("nav button").first.click()
+        text("Cảng đêm").click()
+        page.locator(".row.selected").filter(has_text="Khởi hành").wait_for()
+        page.get_by_role("button",name="Thư viện").click()
+        text("Chọn nhiều").click()
+        for name in ["Cảng đêm","Mẫu MZ","Trò chơi mẫu"]:
+            page.get_by_label("Chọn "+name,exact=True).check()
+        text("Chuyển vào thùng rác").click()
+        text("Đã chuyển 3 dự án vào Thùng rác.").wait_for()
+        page.reload()
+        tab("Thùng rác 3")
+        card_for("Cảng đêm").get_by_title("Xóa vĩnh viễn").click()
+        text("Xóa vĩnh viễn?").wait_for()
+        no_overflow()
+        page.keyboard.press("Escape")
+        page.get_by_role("dialog").wait_for(state="hidden")
+        text("Chọn nhiều").click()
+        text("Chọn tất cả").click()
+        page.get_by_role("searchbox").fill("mẫu")
+        assert not page.locator("input:checked").count()
+        text("Chọn tất cả").click()
+        for width in [360,720,1024,1440]:
+            page.set_viewport_size({"width":width,"height":760})
+            no_overflow()
+        text("Xóa vĩnh viễn").click()
+        dialog=page.get_by_role("dialog")
+        dialog.get_by_text("Trò chơi mẫu",exact=True).wait_for()
+        assert dialog.locator("li").count()==2 and "Cảng đêm" not in dialog.inner_text()
+        text("Hủy").click()
+        assert page.locator(".project-card").count()==2
+        text("Xóa vĩnh viễn").click()
+        text("Xác nhận xóa").click()
+        text("Đã xóa vĩnh viễn 2 dự án.").wait_for()
+        page.reload()
+        tab("Thùng rác 1")
+        card_for("Cảng đêm").get_by_title("Xóa vĩnh viễn").click()
+        text("Xác nhận xóa").click()
+        text("Thùng rác trống").wait_for()
+        page.reload()
+        page.get_by_role("button",name="Thùng rác 0").wait_for()
+        assert not card_for("Mẫu MZ").count()
+        assert page.locator(".project strong").filter(has_text="Game 3D mẫu").count()==2
+        print("Trash, undo, archived restore, batch selection, snapshots, cancel, confirmed purge and reload OK")
         assert not errors, errors
         browser.close()
         process.stdin.close()

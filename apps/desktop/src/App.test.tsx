@@ -292,3 +292,50 @@ it("keeps late scan results separate and lets users retry or enter a custom lang
   await screen.findByText("出发！");
   expect(source().value).toBe("zh-CN");
 });
+
+it("invalidates selection on search and confirms purge with only the visible trash tokens", async () => {
+  const rows = ["Lagoon", "Light", "Mountain"].map((name, i) => ({
+    id: "id-" + i,
+    name,
+    engine: "tyrano",
+    root: "Games/" + name,
+    source: "zh-CN",
+    target: "vi",
+    total: 12,
+    translated: 4,
+    reviewed: 0,
+    pinned: false,
+    archived: false,
+    storage_bytes: 2048,
+    trashed_at: 100,
+    trash_token: "trash-" + i,
+  }));
+  const requests: unknown[] = [];
+  call.mockImplementation(async (cmd, args) => {
+    if (cmd === "list_projects") return rows;
+    if (cmd === "change_trash") {
+      requests.push(args);
+      return;
+    }
+  });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Thùng rác 3" }));
+  expect(screen.getAllByText("2 KiB").length).toBe(3);
+  fireEvent.click(screen.getByText("Chọn nhiều"));
+  fireEvent.click(screen.getByLabelText("Chọn Mountain"));
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value: "L" } });
+  fireEvent.click(screen.getByText("Chọn tất cả"));
+  fireEvent.click(screen.getByRole("button", { name: "Xóa vĩnh viễn" }));
+  expect(requests).toEqual([]);
+  fireEvent.click(screen.getByText("Hủy"));
+  expect(requests).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Xóa vĩnh viễn" }));
+  fireEvent.click(screen.getByRole("button", { name: "Xác nhận xóa" }));
+  expect(requests).toEqual([
+    {
+      action: "purge",
+      items: rows.slice(0, 2).map(({ id, trash_token }) => ({ id, trash_token })),
+    },
+  ]);
+  await screen.findByText("Chọn nhiều");
+});

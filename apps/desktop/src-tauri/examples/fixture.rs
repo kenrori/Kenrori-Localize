@@ -125,6 +125,19 @@ Heal 100 HP[p]"##,
                 json!(request.suggestion(&json!({"message":{"content":"Gợi ý thử!"}}))?)
             }
             "ready" => Value::Null,
+            "change_trash" => {
+                let items: Vec<localize_store::TrashItem> =
+                    serde_json::from_value(args["items"].clone())?;
+                let action = serde_json::from_value(args["action"].clone())?;
+                match unity.change_trash(
+                    std::sync::Arc::new(std::sync::Mutex::new(app)),
+                    action,
+                    &items,
+                ) {
+                    Ok(()) => json!(true),
+                    Err(e) => json!({"fixture_error":e.to_string()}),
+                }
+            }
             "list_projects" => json!(app.list()?),
             "choose_project" => {
                 json!({"name":"Game","token":"fixture","report":localize_store::inspect(&raw)?})
