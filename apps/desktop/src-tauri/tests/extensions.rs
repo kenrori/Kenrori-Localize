@@ -26,10 +26,13 @@ fn lifecycle(root: &Path, engine: &str, text: &str, tr: &str, count: usize) {
     let view = app.open_project(id).unwrap();
     assert_eq!(view.entries[0].translation, tr);
     assert!(!view.trial_available);
-    if count > 1 {
+    if count > 1 && engine != "unity" {
         assert!(view.entries[1].translation.is_empty());
     }
-    assert_eq!(app.list().unwrap()[0].translated, 1);
+    assert_eq!(
+        app.list().unwrap()[0].translated,
+        if engine == "unity" { 2 } else { 1 }
+    );
 }
 #[test]
 fn renpy_plain_source() {
@@ -68,4 +71,33 @@ fn tyrano_script_boundaries() {
     assert_eq!(p.entries[0].speaker, "May");
     assert_eq!(p.entries[1].text, "Go");
     assert_eq!(fs::read_to_string(file).unwrap(), source);
+}
+
+#[test]
+fn unity_keeps_capture_and_isolates_target() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir(root.join("Demo_Data")).unwrap();
+    fs::write(root.join("Demo_Data/globalgamemanagers"), "fixture").unwrap();
+    for tgt in ["vi", "de"] {
+        let folder = root.join("BepInEx/Translation").join(tgt).join("Text");
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(
+            folder.join("_captured.txt"),
+            "// comment\nA\\=B=\nHello=Chào\nr:pattern=skip",
+        )
+        .unwrap();
+    }
+    lifecycle(root, "unity", "A=B", "A bằng B", 2);
+    let p = localize_adapters::text::extract(root, "unity", "en", "vi").unwrap();
+    assert_eq!(p.entries[1].translation, "Chào");
+    assert!(p
+        .entries
+        .iter()
+        .all(|e| !e.reviewed && e.file.contains("/vi/")));
+    assert!(localize_adapters::text::extract(root, "unity", "en", "../de").is_err());
+    assert_eq!(
+        fs::read(root.join("Demo_Data/globalgamemanagers")).unwrap(),
+        b"fixture"
+    );
 }
