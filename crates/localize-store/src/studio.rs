@@ -9,6 +9,7 @@ ALTER TABLE projects ADD COLUMN details TEXT NOT NULL DEFAULT '{}';
 ALTER TABLE projects ADD COLUMN studio TEXT NOT NULL DEFAULT '{}';
 CREATE TABLE common_terms(pair TEXT PRIMARY KEY, terms TEXT NOT NULL);
 CREATE TABLE queue(project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,ordinal INTEGER NOT NULL,segment TEXT NOT NULL, revision INTEGER NOT NULL,source TEXT NOT NULL,context TEXT NOT NULL,PRIMARY KEY(project_id,ordinal));
+CREATE UNIQUE INDEX queued_segment ON queue(project_id,segment);
 PRAGMA user_version=6;";
 #[derive(Default, Serialize, Deserialize, Debug)]
 #[serde(default, deny_unknown_fields)]
@@ -22,6 +23,7 @@ pub struct Details {
 #[serde(default, deny_unknown_fields)]
 pub struct Studio {
     pub references: Vec<Uuid>,
+    pub locales: Vec<String>,
     pub characters: BTreeMap<String, Character>,
     pub prompt: String,
     pub shared: BTreeMap<String, String>,
@@ -73,7 +75,7 @@ impl Store {
         let pair = self.pair(id)?;
         let terms = serde_json::to_string(&std::mem::take(&mut config.shared))?;
         let data = serde_json::to_string(&config)?;
-        if config.references.len() > 5
+        if config.references.len() + config.locales.len() > 5
             || config.references.contains(&id)
             || config.prompt.len() > 8192
             || data.len() > 16 * 1024 * 1024
@@ -184,5 +186,50 @@ impl Store {
 impl Store {
     pub fn languages(&self, id: Uuid) -> Result<(String, String, String)> {
         Ok(self.db.query_row("SELECT json_extract(metadata,'$.engine'),json_extract(metadata,'$.source_lang'),json_extract(metadata,'$.target_lang') FROM live_projects WHERE id=?",[id.to_string()],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?)))?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn upgrade_beta5_backup_and_preserve_payload() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let file = dir.path().join("library.sqlite");
+        let db = rusqlite::Connection::open(&file)?;
+        for sql in [
+            crate::SCHEMA,
+            crate::library::MIGRATION,
+            crate::editor::MIGRATION,
+            crate::updates::MIGRATION,
+            crate::trash::MIGRATION,
+        ] {
+            db.execute_batch(sql)?
+        }
+        let id = Uuid::new_v4();
+        db.execute("INSERT INTO projects(id,name,metadata,fingerprint,original,pinned) VALUES(?,'data',?,'fixture',x'fa',1)",params![id.to_string(),r#"{"engine":"unity","root":"","source_lang":"ja","target_lang":"vi","entries":[]}"#])?;
+        drop(db);
+        let store = Store::open(&file)?;
+        store.describe(id, "New name", &Details::default())?;
+        drop(store);
+        let store = Store::open(&file)?;
+        let p = store.list()?.remove(0);
+        assert!(p.pinned && p.name == "New name" && p.id == id);
+        assert_eq!(store.source(id)?, vec![250]);
+        let backups: Vec<_> = std::fs::read_dir(dir.path())?
+            .flatten()
+            .filter(|f| f.path().extension().is_some_and(|s| s == "bak"))
+            .collect();
+        assert_eq!(backups.len(), 1);
+        let old = rusqlite::Connection::open(backups[0].path())?;
+        assert_eq!(
+            old.query_row("SELECT name FROM projects", [], |r| r.get::<_, String>(0))?,
+            "data"
+        );
+        assert_eq!(
+            old.query_row("PRAGMA user_version", [], |r| r.get::<_, usize>(0))?,
+            5
+        );
+        Ok(())
     }
 }

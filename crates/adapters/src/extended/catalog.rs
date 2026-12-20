@@ -29,7 +29,7 @@ fn csv(line: &str) -> Result<Vec<(String, Range<usize>)>> {
     }
     Ok(result)
 }
-fn decode(raw: &[u8]) -> Result<(String, usize)> {
+pub(super) fn decode(raw: &[u8]) -> Result<(String, usize)> {
     if let Some(bytes) = raw.strip_prefix(&[255, 254]) {
         if bytes.len() % 2 != 0 {
             return Err("Thiếu byte UTF-16".into());
@@ -70,7 +70,7 @@ fn encoded(value: &str, mode: usize) -> Result<Vec<u8>> {
         _ => Ok(value.as_bytes().to_vec()),
     }
 }
-pub fn encode(file: &str, value: &str, raw: &[u8]) -> Result<Vec<u8>> {
+pub fn encode(file: &str, value: &str, mode: usize) -> Result<Vec<u8>> {
     if file.ends_with(".po") {
         return Ok(serde_json::to_vec(value)?);
     }
@@ -82,7 +82,7 @@ pub fn encode(file: &str, value: &str, raw: &[u8]) -> Result<Vec<u8>> {
     {
         return Err("Bản dịch có cú pháp KAG".into());
     }
-    encoded(value, decode(raw)?.1)
+    encoded(value, mode)
 }
 pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> {
     let (s, mode) = decode(raw)?;
@@ -90,8 +90,10 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
     let mut out = vec![];
     let mut script = false;
     let mut header = None;
+    let mut languages: Vec<(usize, String)> = vec![];
     let mut context = String::new();
     let mut msg = String::new();
+    let mut po_continuation = false;
     if mode != 0 && !file.ends_with(".ks") {
         return Err("Cần tài nguyên UTF-8".into());
     }
@@ -102,6 +104,13 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
         if file.ends_with(".ks") {
             let t = line.trim();
             let lower = t.to_lowercase();
+            if lower.contains("[iscript") || lower.contains("[macro ") || lower.contains("[ignore")
+            {
+                script = !(lower.contains("[endscript]")
+                    || lower.contains("[endmacro]")
+                    || lower.contains("[endignore]"));
+                continue;
+            }
             if lower.starts_with(['@', '['])
                 && ["iscript", "macro", "ignore"]
                     .iter()
@@ -148,6 +157,14 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
                 }
             }
         } else if file.ends_with(".po") {
+            if po_continuation && line.starts_with('"') {
+                out.pop();
+            }
+            po_continuation = false;
+            if line.is_empty() {
+                context.clear();
+                msg.clear();
+            }
             if line.starts_with('"') || line.starts_with("msgid_plural") {
                 msg.clear();
                 continue;
@@ -166,6 +183,7 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
                     } else {
                         &context
                     };
+                    po_continuation = true;
                     out.push(Span::new(key, &msg, start + 7..start + line.len(), "ui"))
                 }
                 context.clear();
@@ -180,12 +198,21 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
                 let old: &(String, Range<usize>) = fields.get(a).ok_or("Thiếu cột nguồn")?;
                 let dest: &(String, Range<usize>) = fields.get(b).ok_or("Thiếu cột đích")?;
                 if !old.0.trim().is_empty() && !fields[0].0.is_empty() {
-                    out.push(Span::new(
+                    let mut span = Span::new(
                         &fields[0].0,
                         &old.0,
                         start + dest.1.start..start + dest.1.end,
                         "ui",
-                    ))
+                    );
+                    for (idx, lang) in &languages {
+                        if let Some((value, _)) = fields.get(*idx) {
+                            if !value.is_empty() && qa("godot", &span.text, value).errors.is_empty()
+                            {
+                                span.parallel.insert(lang.clone(), value.clone());
+                            }
+                        }
+                    }
+                    out.push(span)
                 }
             } else {
                 let col = |key: &str| {
@@ -203,8 +230,102 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
                 if a == 0 || b == 0 || a == b {
                     return Ok(vec![]);
                 }
+                languages = fields
+                    .iter()
+                    .enumerate()
+                    .skip(1)
+                    .filter(|(i, f)| {
+                        *i != a
+                            && *i != b
+                            && f.0.len() <= 16
+                            && f.0
+                                .bytes()
+                                .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+                    })
+                    .take(20)
+                    .map(|(i, f)| (i, f.0.clone()))
+                    .collect();
                 header = Some((a, b))
             }
+        }
+    }
+    Ok(out)
+}
+
+pub fn archive(raw: &[u8]) -> Result<Vec<Span>> {
+    let input = std::str::from_utf8(raw)?.trim_start_matches('\u{feff}');
+    let root: Value = serde_json::from_str(input)?;
+    if root["FormatVersion"] != 2 {
+        return Err("Cần Unreal Archive phiên bản 2".into());
+    }
+    let mut tokens = BTreeMap::new();
+    splice::locate(serde_json::from_str(input)?, "", &mut tokens)?;
+    let mut out = vec![];
+    for (path, token) in tokens {
+        let Some(base) = path.strip_suffix("/Translation/Text") else {
+            continue;
+        };
+        if !base.contains("/Children/") {
+            continue;
+        }
+        let Some(entry) = root.pointer(base) else {
+            continue;
+        };
+        if let (Some(text), Some(key)) = (entry["Source"]["Text"].as_str(), entry["Key"].as_str()) {
+            if text.trim().is_empty() || key.is_empty() {
+                continue;
+            }
+            let a = token.as_ptr() as usize - raw.as_ptr() as usize;
+            out.push(Span::new(
+                &format!("{base}/{key}"),
+                text,
+                a..a + token.len(),
+                "ui",
+            ))
+        }
+    }
+    out.sort_by_key(|s| s.range.start);
+    Ok(out)
+}
+pub fn wolf_events(raw: &[u8]) -> Result<Vec<Span>> {
+    let input = std::str::from_utf8(raw)?;
+    if !input
+        .trim_start_matches('\u{feff}')
+        .starts_with("EVENT_ID=")
+    {
+        return Ok(vec![]);
+    }
+    let mut out = vec![];
+    let mut page = "";
+    for (n, line) in input.lines().enumerate() {
+        if let Some(key) = line.strip_prefix("EVENT_PAGE=") {
+            page = key;
+            continue;
+        }
+        let kind = if line.starts_with("[101][") {
+            "dialogue"
+        } else if line.starts_with("[102][") {
+            "choice"
+        } else {
+            continue;
+        };
+        let Some((_, values)) = line.split_once(")(\"") else {
+            continue;
+        };
+        let Some(values) = values.strip_suffix("\")") else {
+            continue;
+        };
+        for (i, text) in values.split("\",\"").enumerate() {
+            if text.contains('"') || text.trim().is_empty() {
+                continue;
+            }
+            let a = text.as_ptr() as usize - input.as_ptr() as usize;
+            out.push(Span::new(
+                &format!("{page}/{n}/{i}"),
+                text,
+                a..a + text.len(),
+                kind,
+            ));
         }
     }
     Ok(out)

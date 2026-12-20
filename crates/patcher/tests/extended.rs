@@ -111,3 +111,9 @@ fn map_and_glyphs() -> Result<()> {
     l.extend([65, 0, 0, 0, 0, 0]);
     check("livemaker", "gamemain.lsb", "00000001.lsb", &l, "A", "B")
 }
+
+#[test]
+fn unreal_and_wolf_text_formats() -> Result<()> {
+    check("unreal","Game.uproject","Content/Localization/Game/vi/Game.archive",br#"{"FormatVersion":2,"Namespace":"","Children":[{"Key":"Door","Source":{"Text":"Open"},"Translation":{"Text":"Old"}}]}"#,"Open","Mở")?;
+    check("wolf","test.txt","texts/MapData/Island/Event_0001.txt",b"EVENT_ID=1\r\nEVENT_PAGE=1\r\n[101][0,1]<0>()(\"Hello\")\r\n[103][0,1]<0>()(\"Skip\")\r\n","Hello","Xin chào")
+}

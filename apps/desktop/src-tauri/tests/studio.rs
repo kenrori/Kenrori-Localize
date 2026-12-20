@@ -154,3 +154,35 @@ fn services_off_by_default_and_wire_formats() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn embedded_languages_and_shared_reviewed_memory() -> Result<()> {
+    let d = tempfile::tempdir()?;
+    fs::write(d.path().join("project.godot"), "config_version=5")?;
+    fs::write(
+        d.path().join("messages.csv"),
+        "keys,en,ja,vi\nSTART,Start,開始,\n",
+    )?;
+    let hit = scan(d.path())?.remove(0);
+    let mut app = Library::open(&d.path().join("library.sqlite"))?;
+    let id = app.extract_game(&hit, "en", "vi")?;
+    app.configure(
+        id,
+        Studio {
+            locales: vec!["ja".into()],
+            ..Default::default()
+        },
+    )?;
+    let v = app.open_project(id)?;
+    assert_eq!(v.studio["columns"][0]["rows"][&v.entries[0].id], "開始");
+    let mut other = sample("en", "Start");
+    other["entries"][0]["kind"] = json!("ui");
+    let b = app.import(&serde_json::to_vec(&other)?, "ref", false)?;
+    app.editor(b,serde_json::from_value(json!({"action":"save","edits":[{"id":"hero","revision":0,"translation":"Bắt đầu","reviewed":true}]}))?)?;
+    let matches = app.editor(
+        id,
+        serde_json::from_value(json!({"action":"memory","segment":v.entries[0].id}))?,
+    )?;
+    assert_eq!(matches, json!(["Bắt đầu"]));
+    Ok(())
+}

@@ -94,12 +94,7 @@ fn profile(hit: &Detection) -> (String, Details) {
     let base = root
         .ancestors()
         .filter_map(|p| p.file_name()?.to_str())
-        .find(|s| {
-            !matches!(
-                &*s.to_lowercase(),
-                "www" | "data" | "resources" | "app" | "game"
-            )
-        })
+        .find(|s| !matches!(&*s.to_lowercase(), "www" | "data" | "resources" | "app"))
         .unwrap_or(&hit.engine);
     let title = [
         steam.as_ref().map(|s| s.0.as_str()),
@@ -140,13 +135,13 @@ fn profile(hit: &Detection) -> (String, Details) {
             },
             version: steam
                 .map(|s| s.1)
-                .filter(|s| !s.is_empty())
+                .filter(|s| !s.is_empty() && s.len() <= 120)
                 .unwrap_or_else(|| {
                     package["version"]
                         .as_str()
                         .unwrap_or_default()
                         .chars()
-                        .take(100)
+                        .take(40)
                         .collect()
                 }),
         },

@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Pause, Play, ShieldCheck, KeyRound, Check, Languages } from "lucide-react";
 import type { Project, Entry, View } from "./App";
@@ -179,23 +179,31 @@ export function Translator({
   const [more, compare] = useState(false);
   const [remaining, count] = useState(v.studio?.pending || 0);
   const pause = useRef(false);
-  const candidates = v.entries.filter(
-    (r) =>
-      !r.skip &&
-      !r.reviewed &&
-      !r.translation?.trim() &&
-      (scope === "project" ||
-        (scope === "file"
-          ? r.file === e.file
-          : scope === "selected"
-            ? selected.has(r.id)
-            : r.id === e.id)),
+  const candidates = useMemo(
+    () =>
+      v.entries.filter(
+        (r) =>
+          !r.skip &&
+          !r.reviewed &&
+          !r.translation?.trim() &&
+          (scope === "project" ||
+            (scope === "file"
+              ? r.file === e.file
+              : scope === "selected"
+                ? selected.has(r.id)
+                : r.id === e.id)),
+      ),
+    [v.entries, e, scope, selected],
   );
   const valid = (s: Service) =>
     s.provider && (!remote(s) || s.online) && (machine(s) || s.model.trim());
-  const units = (scope === "single" ? [e] : candidates).reduce(
-    (n, r) => n + Math.ceil(r.text.length / 2) + 90 + (primary.context ? 400 : 0),
-    0,
+  const units = useMemo(
+    () =>
+      (scope === "single" ? [e] : candidates).reduce(
+        (n, r) => n + Math.ceil(r.text.length / 2) + 90 + (primary.context ? 400 : 0),
+        0,
+      ),
+    [scope, e, candidates, primary.context],
   );
   function save(s: Service, a: boolean) {
     (a ? one : two)(s);
@@ -241,7 +249,7 @@ export function Translator({
     lock(true);
     report("");
     show("");
-    let view = v;
+    const done: Changes = { rows: [], notices: {} };
     let n = remaining;
     try {
       if (!resume)
@@ -252,7 +260,8 @@ export function Translator({
         const changed = await invoke<Changes>("translate", { id: p.id, service: primary });
         n--;
         count(n);
-        view = apply(view, changed);
+        done.rows.push(...changed.rows);
+        Object.assign(done.notices, changed.notices);
         show(
           "Đã lưu " +
             (total - n).toLocaleString("vi-VN") +
@@ -269,6 +278,7 @@ export function Translator({
     } catch (err) {
       report(String(err));
     } finally {
+      let view = apply(v, done);
       if (view.studio) view = { ...view, studio: { ...view.studio, pending: n } };
       update(view, view.entries.find((r) => r.id === e.id) ?? e);
       busyAs(false);
@@ -399,7 +409,7 @@ export function Translator({
           </button>
         )}
       </fieldset>
-      {busy && (
+      {busy && remaining > 0 && (
         <button
           onClick={() => {
             pause.current = true;

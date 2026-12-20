@@ -38,7 +38,7 @@ type Finding = {
 };
 function name(game: Scan) {
   const path = displayPath(game.root).split(/[\\/]/).filter(Boolean);
-  while (path.length > 1 && /^(www|data|resources|app|game)$/i.test(path.at(-1)!)) path.pop();
+  while (path.length > 1 && /^(www|data|resources|app)$/i.test(path.at(-1)!)) path.pop();
   return path.at(-1) || game.root;
 }
 const format = (n: number) => n.toLocaleString("vi-VN");
@@ -198,8 +198,7 @@ export function ScanDialog({
           <FolderSearch />
           <h3>Hãy kiểm tra lại thư mục</h3>
           <p>
-            Chọn thư mục cài game chứa dữ liệu RPG Maker MV/MZ, Ren’Py, TyranoScript hoặc
-            Unity.
+            Chọn thư mục cài game chứa dữ liệu RPG Maker, Ren’Py, TyranoScript, Unity, KAG, WOLF, LiveMaker, Godot hoặc Unreal. Kiểm tra tệp nguồn đã giải nén.
           </p>
         </div>
       ) : (

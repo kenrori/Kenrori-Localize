@@ -63,8 +63,22 @@ impl Library {
         self.0.set_studio(id, config)
     }
     pub fn studio(&self, id: Uuid, entries: &[Entry]) -> Result<Value> {
-        let config = self.0.studio(id)?;
+        let mut config = self.0.studio(id)?;
+        config.references.retain(|r| self.0.engine(*r).is_ok());
         let mut refs = vec![];
+        let mut locales = std::collections::BTreeSet::new();
+        for e in entries {
+            if let Some(data) = e.extra.get("parallel").and_then(Value::as_object) {
+                locales.extend(data.keys().cloned());
+            }
+        }
+        for lang in &config.locales {
+            let rows: BTreeMap<_, _> = entries
+                .iter()
+                .filter_map(|e| Some((&e.id, e.extra.get("parallel")?.get(lang)?.as_str()?)))
+                .collect();
+            refs.push(json!({"language":lang,"id":format!("local-{lang}"),"rows":rows}));
+        }
         for other in &config.references {
             let Ok(p) = self.0.project(*other) else {
                 continue;
@@ -81,7 +95,9 @@ impl Library {
             }
             refs.push(json!({"language":p.source_lang,"id":other,"rows":rows}));
         }
-        Ok(json!({"settings":config,"columns":refs,"pending":self.0.pending(id)?}))
+        Ok(
+            json!({"settings":config,"locales":locales,"columns":refs,"pending":self.0.pending(id)?}),
+        )
     }
     pub fn queue(&mut self, id: Uuid, keys: Vec<String>) -> Result<usize> {
         self.0.queue(id, &keys)
@@ -118,6 +134,16 @@ impl Library {
                 name == &entry.speaker || entry.text.contains(name)
             });
             let mut refs = BTreeMap::new();
+            for lang in &settings.locales {
+                if let Some(s) = entry
+                    .extra
+                    .get("parallel")
+                    .and_then(|v| v.get(lang))
+                    .and_then(Value::as_str)
+                {
+                    refs.insert(lang.clone(), s.into());
+                }
+            }
             for r in &settings.references {
                 if let Ok(b) = self.0.row(*r, &entry.id) {
                     if compatible(&entry, &b) {

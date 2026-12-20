@@ -22,12 +22,14 @@ type Person = Record<
 >;
 type Settings = {
   references: string[];
+  locales?: string[];
   prompt: string;
   shared: Record<string, string>;
   characters: Record<string, Person>;
 };
 export type StudioData = {
   settings: Settings;
+  locales?: string[];
   columns: { id: string; language: string; rows: Record<string, string> }[];
   pending: number;
 };
@@ -181,7 +183,24 @@ export function Studio({
                   5 dự án cùng engine. Mỗi cột lấy nguyên văn của dự án đó. Câu lệch vị trí,
                   ngữ cảnh hoặc biến sẽ để trống. Hãy kiểm tra phiên bản game trước khi dùng.
                 </small>
-                {!others.length && (
+                {v.studio?.locales?.map((lang) => (
+                  <label key={lang} className="tick quote">
+                    <input
+                      type="checkbox"
+                      checked={config.locales?.includes(lang) ?? false}
+                      onChange={(event) =>
+                        edit({
+                          ...config,
+                          locales: event.target.checked
+                            ? [...(config.locales ?? []), lang]
+                            : config.locales?.filter((s) => s !== lang),
+                        })
+                      }
+                    />
+                    {lang.toUpperCase()} · Trong game
+                  </label>
+                ))}
+                {!others.length && !v.studio?.locales?.length && (
                   <div className="quote">Chưa có dự án khác cùng engine.</div>
                 )}
                 {others.map((q) => (

@@ -148,6 +148,9 @@ impl Service {
         if !self.local() && (key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic())) {
             return Err("Hãy lưu khóa API hợp lệ.".into());
         }
+        self.post(t, draft, key, &address)
+    }
+    fn post(&self, t: &Task, draft: Option<&str>, key: &str, address: &str) -> Result<String> {
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .proxy(None)
             .max_redirects(0)
@@ -158,7 +161,7 @@ impl Service {
         let body = self.body(t, draft)?.to_string();
         for attempt in 0..3 {
             let req = agent
-                .post(&address)
+                .post(address)
                 .header("Content-Type", "application/json");
             let req = match self.provider.as_str() {
                 "claude" => req
@@ -205,5 +208,69 @@ impl Service {
             );
         }
         Err("Hết lượt thử.".into())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        io::{BufRead, BufReader, Read, Write},
+        net::TcpListener,
+    };
+    #[test]
+    fn rate_limit_and_no_redirect() -> Result<()> {
+        let task = Task {
+            source: "en".into(),
+            target: "vi".into(),
+            engine: "godot".into(),
+            extra: Value::Null,
+            entry: serde_json::from_value(json!({"id":"one","file":"secret.csv","text":"Start"}))?,
+        };
+        let service = Service {
+            provider: "openai".into(),
+            online: true,
+            model: "sample".into(),
+            ..Default::default()
+        };
+        let listener = TcpListener::bind("127.0.0.1:0")?;
+        let url = format!("http://{}/api", listener.local_addr()?);
+        let server = std::thread::spawn(move || {
+            for status in ["429 Too Many Requests", "200 OK", "307 Temporary Redirect"] {
+                let (mut stream, _) = listener.accept().unwrap();
+                let mut input = BufReader::new(&stream);
+                let mut n = 0;
+                let mut auth = false;
+                loop {
+                    let mut line = String::new();
+                    assert!(input.read_line(&mut line).unwrap() > 0);
+                    if line == "\r\n" {
+                        break;
+                    }
+                    let lower = line.to_lowercase();
+                    if lower.trim() == "authorization: bearer sample-key" {
+                        auth = true
+                    }
+                    if let Some(s) = lower.strip_prefix("content-length:") {
+                        n = s.trim().parse().unwrap()
+                    }
+                }
+                assert!(auth);
+                let mut raw = vec![0; n];
+                input.read_exact(&mut raw).unwrap();
+                let body = String::from_utf8(raw).unwrap();
+                assert!(
+                    body.contains("Start")
+                        && !body.contains("secret.csv")
+                        && !body.contains("sample-key")
+                );
+                let answer = r#"{"choices":[{"message":{"content":"Bắt đầu"}}]}"#;
+                write!(stream,"HTTP/1.1 {status}\r\nRetry-After: 0\r\nLocation: http://127.0.0.1:1/\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{answer}",answer.len()).unwrap();
+            }
+        });
+        assert_eq!(service.post(&task, None, "sample-key", &url)?, "Bắt đầu");
+        assert!(service.post(&task, None, "sample-key", &url).is_err());
+        server.join().unwrap();
+        Ok(())
     }
 }

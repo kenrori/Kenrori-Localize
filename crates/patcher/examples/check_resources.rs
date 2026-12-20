@@ -4,7 +4,12 @@ use std::{fs, path::Path};
 fn main() -> Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let root = Path::new(&args[2]).canonicalize()?;
-    let mut p = localize_adapters::text::extract(&root, &args[1], "en", "vi")?;
+    let mut p = localize_adapters::text::extract(
+        &root,
+        &args[1],
+        "en",
+        args.get(4).map(String::as_str).unwrap_or("vi"),
+    )?;
     println!("{} · {} entries", p.engine, p.entries.len());
     if args.get(3).map(String::as_str) != Some("--test-copy") {
         return Ok(());
@@ -12,7 +17,9 @@ fn main() -> Result<()> {
     let e = p
         .entries
         .iter_mut()
-        .find(|e| e.text.chars().any(char::is_alphabetic))
+        .find(|e| {
+            e.text.chars().any(char::is_alphabetic) && !e.text.contains(['\\', '<', '{', '['])
+        })
         .ok_or("No plain segment")?;
     e.translation = e.text.replace(char::is_alphabetic, "Z");
     let path = root.join(&e.file);
