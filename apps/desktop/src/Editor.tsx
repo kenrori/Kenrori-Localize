@@ -121,7 +121,13 @@ export function Editor({
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [draft, setDraft] = useState(entry.translation);
   const [status, setStatus] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [acting, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const busy = acting || saving;
+  const latest = useRef(entry.translation);
+  const pending = useRef(false);
+  const advance = useRef(false);
   const [error, setError] = useState("");
   const [tools, setTools] = useState("");
   const [needle, find] = useState("");
@@ -136,8 +142,10 @@ export function Editor({
   const change = (s: string) => {
     setError("");
     setStatus("");
+    latest.current = s;
+    advance.current = false;
     setDraft(s);
-    block(s !== entry.translation);
+    block(pending.current || s !== entry.translation);
   };
   const notice = view.notices?.[entry.id];
   const preview =
@@ -170,6 +178,7 @@ export function Editor({
   function commit(changes: Changes) {
     const v = apply(view, changes);
     const e = v.entries.find((row) => row.id === entry.id)!;
+    latest.current = e.translation;
     setDraft(e.translation);
     update(v, e);
     setTools("");
@@ -183,20 +192,53 @@ export function Editor({
       commit(await command<Changes>({ action: "save", edits })),
     );
   }
+  async function saveDraft() {
+    if (pending.current) return;
+    pending.current = true;
+    setSaving(true);
+    setError("");
+    let saved = entry.translation;
+    try {
+      const changes = await command<Changes>({
+        action: "save",
+        edits: [edit(entry, draft)],
+      });
+      // The next write needs the new revision, even if more typing has arrived.
+      const v = apply(view, changes);
+      const row = v.entries.find((e) => e.id === entry.id)!;
+      saved = row.translation;
+      update(v, row);
+      if (latest.current === draft) {
+        latest.current = saved;
+        setDraft(saved);
+        setStatus("Đã lưu · 1 câu");
+        setTools("");
+        if (advance.current) next?.();
+        advance.current = false;
+      }
+    } catch (err) {
+      advance.current = false;
+      setError(String(err));
+    } finally {
+      pending.current = false;
+      setSaving(false);
+      block(latest.current !== saved);
+    }
+  }
   useEffect(() => {
-    if (!dirty || busy || error) return;
-    const timer = setTimeout(() => void save([edit(entry, draft)]), 450);
+    if (!dirty || busy || composing || error) return;
+    const timer = setTimeout(() => void saveDraft(), advance.current ? 0 : 450);
     return () => clearTimeout(timer);
-  }, [dirty, draft, busy, error]);
+  }, [dirty, draft, busy, composing, error, entry.revision]);
   useEffect(() => {
-    if (!dirty) return;
+    if (!dirty && !saving) return;
     const protect = (e: BeforeUnloadEvent) => {
       e.preventDefault();
       e.returnValue = true;
     };
     window.addEventListener("beforeunload", protect);
     return () => window.removeEventListener("beforeunload", protect);
-  }, [dirty]);
+  }, [dirty, saving]);
   const hints = Object.entries(view.dictionary?.terms ?? {}).filter(([term]) =>
     entry.text.includes(term),
   );
@@ -233,18 +275,20 @@ export function Editor({
           Bản dịch <span className="locale">{target}</span>
         </b>
         <small className={dirty ? "" : "saved"} role="status">
-          {busy
-            ? "Đang xử lý…"
-            : dirty
-              ? "Chưa lưu"
-              : status ||
-                (entry.revision > 0 ? (
-                  <>
-                    <Check /> Đã lưu
-                  </>
-                ) : (
-                  "Tự động lưu"
-                ))}
+          {saving
+            ? "Đang lưu…"
+            : acting
+              ? "Đang xử lý…"
+              : dirty
+                ? "Chưa lưu"
+                : status ||
+                  (entry.revision > 0 ? (
+                    <>
+                      <Check /> Đã lưu
+                    </>
+                  ) : (
+                    "Tự động lưu"
+                  ))}
         </small>
       </div>
       <div className="writing">
@@ -256,7 +300,9 @@ export function Editor({
           lang={target}
           aria-label="Sửa bản dịch"
           disabled={entry.skip}
-          readOnly={busy}
+          readOnly={acting}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
           placeholder="Nhập bản dịch…"
           onChange={(e) => change(e.target.value)}
           onKeyDown={(e) => {
@@ -264,22 +310,14 @@ export function Editor({
               e.key !== "Enter" ||
               !e.ctrlKey ||
               e.nativeEvent.isComposing ||
-              busy ||
+              acting ||
               entry.skip
             )
               return;
             e.preventDefault();
-            if (!dirty) return next?.();
-            void execute(async () => {
-              const result = commit(
-                await command<Changes>({
-                  action: "save",
-                  edits: [edit(entry, draft)],
-                }),
-              );
-              next?.();
-              return result;
-            });
+            if (!dirty && !saving) return next?.();
+            advance.current = true;
+            void saveDraft();
           }}
         />
         <div className="between">
