@@ -9,8 +9,8 @@ Chủ repo đã đổi tên tại chỗ thành [kenrori/Kenrori-Localize](https:
 |R1|PASSED|4dade4f|
 |R2|PASSED|24c8ef6|
 |R3|PASSED|3b9c355|
-|R4|BLOCKED|50b0a9a|
-|R5|TODO|—|
+|R4|PASSED|c3ee913|
+|R5|IN_PROGRESS|—|
 |R6|TODO|—|
 |R7|TODO|—|
 |R8|TODO|—|
@@ -81,7 +81,7 @@ Các phép đo Chromium bao gồm cầu nối kiểm thử, chưa đo tốc đ�
 
 ## R4 • RPG Maker MV và MZ
 
-**BLOCKED tại kiểm chứng trong engine MZ.** Chưa có runtime hoặc mẫu MZ được phép dùng cho phép thử trong môi trường này. Không tìm thấy trong repo, các nhánh đã kết nối hoặc tệp được chia sẻ. Các bản sao mã lõi MZ công khai đã xem chưa cung cấp bằng chứng về quyền sử dụng engine. Các mẫu JSON tự viết không xác nhận hành vi của trình thông dịch MZ. Chưa chuyển sang R5.
+**Trở ngại lúc kiểm tra 61b11b6 và 50b0a9a, đã xử lý ở c3ee913.** Chưa có runtime hoặc mẫu MZ được phép dùng cho phép thử trong môi trường này. Không tìm thấy trong repo, các nhánh đã kết nối hoặc tệp được chia sẻ. Các bản sao mã lõi MZ công khai đã xem chưa cung cấp bằng chứng về quyền sử dụng engine. Các mẫu JSON tự viết không xác nhận hành vi của trình thông dịch MZ. Chưa chuyển sang R5.
 
 ### Dữ liệu và kiểm thử
 
@@ -111,7 +111,17 @@ Tiếp tục từ 6c23dcf sau khi đối chiếu repo, ba nhánh và PR #1. Chư
 - [Windows Server 2025 x64 tại 50b0a9a](https://github.com/kenrori/Kenrori-Localize/actions/runs/50569220815) đạt 17/0/0 Rust, typecheck, Vitest, build, WebView2 và Chromium. Chạy trực tiếp từ tệp với `python tools/check_r4.py --mv-checkout .r4-mv` sau khi dựng ví dụ Rust. Lần này đã kiểm tra được file trên Windows, 4/4 lượt CoreScript MV, từ chối thiếu runtime và báo cáo không đúng, tải và đọc lại JSON. [CI Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50569220756) gồm kiểm thử, đóng gói EXE và mở UI đạt.
 - [ZIP chứa duy nhất trang kiểm tra](https://github.com/kenrori/Kenrori-Localize/actions/runs/50569220815/artifacts/17343016046) được lưu 7 ngày trên Actions. [Tệp HTML tại mã đã kiểm tra](https://github.com/kenrori/Kenrori-Localize/blob/50b0a9aae0b47fcbc0894a71b078464c9eda3681/tools/Kenrori-Localize-R4.html) có thể tải trực tiếp bằng nút Download raw file. Không cần cài phần mềm dịch để chạy. Tạm ngừng tại R4 cho tới khi có kết quả từ bản cài MZ hợp lệ. Có thể quay lại nhánh riêng tại 6c23dcf để bỏ riêng công cụ kiểm chứng này.
 
-### Cách tiếp tục và hoàn tác
+### Chạy mẫu MZ thật tại c3ee913
+
+- Nguồn là [SRPGgearMZ Sample Game](https://github.com/RyanBram/ryanbram.github.io/tree/fe0ec08f8d54418e2a60d9ed24f3e3c0079801f3/srpg_online) do RyanBram, thành viên Tkool SRPG team, đăng. Kiểm tra trang đầu [hướng dẫn tiếng Anh đi kèm](https://github.com/RyanBram/ryanbram.github.io/blob/fe0ec08f8d54418e2a60d9ed24f3e3c0079801f3/srpg_online/SRPGgear_read_me%20en-US.pdf) ngày 22/06/2023 và [điều 3.2 của nhóm](https://github.com/Ohisama-Craft/SRPG_GearMZ/blob/c80fd234629cf6aeb53d0319b3d56a5d931e0ef0/README.md). Mẫu được phép chỉnh sửa và dịch để thử trong RPG Maker MZ. Không phân phối lại game, engine hay tài nguyên. Giữ dữ liệu và bản dịch thử ngoài Git và CI.
+- Debian 13 x64, Chromium, Playwright, Rust và SQLite. 2653068 bổ sung phép thử trước khi viết ví dụ Rust. Dùng bản sao cục bộ chỉ có dữ liệu cần kiểm tra, so hash với cây Git đã ghim. Không tải save. Sau phân tích dữ liệu, chỉ nạp PixiJS 5.3.12 và bốn tệp lõi MZ 1.8.1 của chính mẫu được xác minh bằng SHA-256. Chặn kết nối bên ngoài, không chạy launcher, plugin hoặc lệnh script của game.
+- `cargo build --locked --example local_trial --example engine_trial` rồi `python tools/check_mz_sample.py <thư-mục-mẫu> <sửa-câu.json> <báo-cáo-mới.json>`. Tệp sửa là đối tượng 7 cặp ID và bản dịch riêng. Dùng tiền tố `data/Map002.json:/events/7/pages/0/list/` với các đuôi `0/parameters/4`, `1/parameters/0`, `2/parameters/0` và `3/parameters/0/0` tới `3/parameters/0/3`. Không đặt kết quả vào thư mục game.
+- Trích xuất 2.729 mục, dịch tên người nói, hai dòng và bốn lựa chọn, lưu, đóng và mở SQLite, dựng ra nơi khác. So toàn bộ cấu trúc bản đồ, các nhãn 402 và byte các tệp còn lại. Engine thực thi 6/0/0 trường hợp trên sự kiện số 7, trang đầu Map002 trước và sau dịch, chọn nhánh 0, 1, 3. Công tắc 3 lần lượt tắt, bật, giữ nguyên. Không chạy nhánh 2 có âm thanh và hoạt ảnh. Thêm 4/0/0 lượt MZ trên dữ liệu tự viết trong mẫu, xác nhận người nói, biến, mã màu, nhánh và kết thúc. Đối chiếu bằng `python tools/r4_samples.py --mz-report <báo-cáo-mới.json>` đạt. SHA-256 báo cáo e370053cdc3e3d55e90740de5000455b0cb805e315170f539f22d633223d5adc. MV chạy lại 4/0/0. Không suy rộng ra toàn bộ game hoặc plugin.
+- Chạy lại các lệnh hồi quy R4 như trên. Rust 19/0/0, Python 98/0/0, Vitest 3/0/0, fmt, clippy, build, hai luồng Chromium đều đạt. Không dùng báo cáo của người ngoài để tự xác nhận.
+
+[CI desktop Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50573052510) và [CI Python Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50573052508) đạt tại c3ee913. R4 PASSED. Kiểm tra MZ chạy riêng trên Debian.
+
+### Cách kiểm tra lại và hoàn tác
 
 Có thể chạy trên máy có bản MZ hợp lệ theo [hướng dẫn ngoại tuyến](../../apps/desktop/README.md). Đối chiếu báo cáo bằng `python tools/r4_samples.py --mz-report ../kenrori-localize-r4-mz.json` sau khi dựng ví dụ Rust. Cần xác minh nguồn chạy và quyền sử dụng vì tệp JSON không chứng thực danh tính máy hoặc người chạy. Nếu chạy tại môi trường phát triển, cần bản MZ chính thức hoặc dự án MZ tối giản kèm quyền kiểm thử và runtime phù hợp. Dùng bản sao riêng, tách khỏi Git và CI. Chạy lại các lệnh trên, kiểm tra người nói, màu, biến và kết quả từng lựa chọn trước và sau dựng bằng engine MZ tin cậy. Ghi phiên bản và kết quả vào đây. Chỉ chuyển mốc sau khi cả MV và MZ đạt.
 
