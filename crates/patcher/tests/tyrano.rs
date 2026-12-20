@@ -71,3 +71,24 @@ fn cp932_and_hostile_text() -> Result<()> {
     assert_eq!(fs::read(&file)?, raw);
     Ok(())
 }
+#[test]
+fn packaged_scenarios_and_newlines() -> Result<()> {
+    for prefix in ["www", "resources/app"] {
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path();
+        let d = root.join(prefix).join("data/scenario");
+        fs::create_dir_all(&d)?;
+        let path = d.join("opening.ks");
+        fs::write(&path, "Welcome back[p]")?;
+        assert!(localize_adapters::text::detect(&root.canonicalize()?)?
+            .iter()
+            .any(|v| v.0 == "tyrano"));
+        let mut project = extract(root, "tyrano", "en", "vi")?;
+        project.entries[0].translation = "Chào\nmừng[p]".into();
+        install(root, &create(&project, "P1", "T", true)?)?;
+        assert_eq!(fs::read_to_string(&path)?, "Chào[r]mừng[p]");
+        remove(root)?;
+        assert_eq!(fs::read_to_string(&path)?, "Welcome back[p]");
+    }
+    Ok(())
+}
