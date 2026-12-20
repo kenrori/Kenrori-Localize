@@ -83,14 +83,43 @@ fn import_project(state: State<'_, Session>, token: Uuid, copy: bool) -> Reply<U
 }
 
 #[tauri::command]
-fn scan_folder(state: State<'_, Session>) -> Reply<Option<Vec<Detection>>> {
+async fn scan_folder(state: State<'_, Session>) -> Reply<Option<Vec<Detection>>> {
     state.scanned.lock().map_err(message)?.clear();
     let Some(path) = rfd::FileDialog::new().pick_folder() else {
         return Ok(None);
     };
-    let hits = scan(&path).map_err(message)?;
+    let hits = tauri::async_runtime::spawn_blocking(move || scan(&path).map_err(message))
+        .await
+        .map_err(message)??;
     *state.scanned.lock().map_err(message)? = hits.clone();
     Ok(Some(hits))
+}
+
+#[tauri::command]
+async fn inspect_language(state: State<'_, Session>, index: usize) -> Reply<serde_json::Value> {
+    let hit = state
+        .scanned
+        .lock()
+        .map_err(message)?
+        .get(index)
+        .cloned()
+        .ok_or("Hãy quét lại game.")?;
+    tauri::async_runtime::spawn_blocking(move || hit.inspect_language().map_err(message))
+        .await
+        .map_err(message)?
+}
+
+#[tauri::command]
+fn correct_source(
+    state: State<'_, Session>,
+    id: Uuid,
+    expected: String,
+    source: String,
+) -> Reply<()> {
+    state
+        .unity
+        .correct_source(state.lib.clone(), id, &expected, &source)
+        .map_err(message)
 }
 
 #[tauri::command]
@@ -309,6 +338,8 @@ pub fn start() {
             choose_project,
             import_project,
             scan_folder,
+            inspect_language,
+            correct_source,
             choose_font,
             extract_game,
             build_trial,

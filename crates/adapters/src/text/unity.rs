@@ -87,6 +87,7 @@ fn kind(s: &str) -> &'static str {
 }
 struct Reader<'a> {
     src: &'a str,
+    probe: Option<&'a mut language::Probe>,
     entries: Vec<Entry>,
     index: BTreeMap<String, usize>,
 }
@@ -133,17 +134,37 @@ impl Reader<'_> {
         }
         let caps = SPEAKER.captures(cell);
         let (speaker, s) = caps.as_ref().map_or(("", cell), |m| (&m[1], m[2].trim()));
-        let matches=match self.src {
-            "ja"=>s.chars().any(|c|matches!(c,'\u{3040}'..='\u{30ff}'|'\u{3400}'..='\u{9fff}'|'\u{ff66}'..='\u{ff9f}')),
-            "zh"=>s.chars().any(|c|matches!(c,'\u{3400}'..='\u{9fff}')),
-            "ko"=>s.chars().any(|c|matches!(c,'\u{ac00}'..='\u{d7af}'|'\u{3130}'..='\u{318f}')),
-            _=>s.chars().any(char::is_alphabetic)&&(!binary || (!s.contains(['/', '\\','_']) && !s.as_bytes().windows(2).any(|w|w[0].is_ascii_lowercase() && w[1].is_ascii_uppercase())))
+        let matches = match self.src {
+            "" if s
+                .chars()
+                .any(|c| language::is_kana(c) || language::is_han(c) || language::is_hangul(c)) =>
+            {
+                true
+            }
+            "ja" => s
+                .chars()
+                .any(|c| language::is_kana(c) || language::is_han(c)),
+            "zh" => s.chars().any(language::is_han),
+            "ko" => s.chars().any(language::is_hangul),
+            _ => {
+                s.chars().any(char::is_alphabetic)
+                    && (!binary
+                        || (!s.contains(['/', '\\', '_'])
+                            && !s
+                                .as_bytes()
+                                .windows(2)
+                                .any(|w| w[0].is_ascii_lowercase() && w[1].is_ascii_uppercase())))
+            }
         };
         if matches
             && s.chars().count() <= 2000
             && (s.len() < 900 || s.contains([' ', '。', '！', '？']))
         {
-            self.add(file, speaker, s, "");
+            if let Some(probe) = &mut self.probe {
+                probe.observe(s)
+            } else {
+                self.add(file, speaker, s, "");
+            }
         }
     }
     fn json(&mut self, file: &str, v: &Value) {
@@ -307,25 +328,29 @@ fn read_limited(path: &Path, limit: u64) -> io::Result<Option<Vec<u8>>> {
     Ok((data.len() as u64 <= limit).then_some(data))
 }
 
-pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
-    if !valid_lang(src) || !valid_lang(tgt) {
-        return Err("Mã ngôn ngữ không hợp lệ.".into());
-    }
-    let data = data_dir(root)?;
+pub(crate) fn inspect(root: &Path, probe: &mut language::Probe) -> Result<usize> {
+    let root = root.canonicalize()?;
     let mut inputs = BTreeMap::new();
-    sources(root, &data, &mut inputs)?;
-    if inputs.is_empty() {
-        return Err("Thiếu dữ liệu nhận diện Unity.".into());
-    }
-    let files: Vec<_> = inputs.keys().cloned().collect();
-    // Skipped files are still part of the exact build required by Patcher.
-    let hashes = fingerprint(root, &files)?;
+    sources(&root, &data_dir(&root)?, &mut inputs)?;
     let mut report = UnityScan::default();
     let mut reader = Reader {
-        src: src.split(['-', '_']).next().unwrap(),
+        src: "",
+        probe: Some(probe),
         entries: vec![],
         index: BTreeMap::new(),
     };
+    read_sources(&root, inputs, &mut reader, &mut report)?;
+    Ok(report.skipped)
+}
+
+// Both passes use identical paths, format readers, decompression and safety limits.
+// Only extraction reads the target dictionaries and computes the build fingerprint.
+fn read_sources(
+    root: &Path,
+    inputs: BTreeMap<PathBuf, Input>,
+    reader: &mut Reader<'_>,
+    report: &mut UnityScan,
+) -> Result<()> {
     for (rel, kind) in inputs {
         let file = rel.to_string_lossy().replace('\\', "/");
         let path = root.join(&rel);
@@ -341,7 +366,19 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
             continue;
         };
         if matches!(kind, Input::Text) {
-            reader.script(&file, &String::from_utf8_lossy(&raw), false);
+            if let Some((encoding, offset)) = encoding_rs::Encoding::for_bom(&raw) {
+                if let Some(decoded) =
+                    encoding.decode_without_bom_handling_and_without_replacement(&raw[offset..])
+                {
+                    reader.script(&file, &decoded, false);
+                } else {
+                    report.skip(file, "Văn bản Unicode bị lỗi.");
+                }
+            } else if let Ok(text) = std::str::from_utf8(&raw) {
+                reader.script(&file, text, false);
+            } else {
+                report.skip(file, "Văn bản cần UTF-8 hoặc UTF-16 có BOM.");
+            }
             continue;
         }
         match bundle::unpack(&raw) {
@@ -351,6 +388,30 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
             Err(_) => report.skip(file, bundle::INVALID),
         }
     }
+    Ok(())
+}
+
+pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
+    if !valid_lang(src) || !valid_lang(tgt) {
+        return Err("Mã ngôn ngữ không hợp lệ.".into());
+    }
+    let data = data_dir(root)?;
+    let mut inputs = BTreeMap::new();
+    sources(root, &data, &mut inputs)?;
+    if inputs.is_empty() {
+        return Err("Thiếu dữ liệu nhận diện Unity.".into());
+    }
+    let files: Vec<_> = inputs.keys().cloned().collect();
+    // Skipped files are still part of the exact build required by Patcher.
+    let hashes = fingerprint(root, &files)?;
+    let mut report = UnityScan::default();
+    let mut reader = Reader {
+        src: &src.split(['-', '_']).next().unwrap().to_ascii_lowercase(),
+        probe: None,
+        entries: vec![],
+        index: BTreeMap::new(),
+    };
+    read_sources(root, inputs, &mut reader, &mut report)?;
     let mut captures = vec![];
     for dir in UNITY_DIRS {
         let path = root.join(dir).join(tgt).join("Text");

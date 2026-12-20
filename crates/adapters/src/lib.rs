@@ -1,4 +1,5 @@
 //! Read-only RPG Maker MV/MZ identification, extraction, and isolated trial builds.
+pub mod language;
 mod script;
 mod splice;
 pub mod text;

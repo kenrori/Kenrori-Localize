@@ -74,6 +74,13 @@ Heal 100 HP[p]"##,
         samples.join("Game 3D mẫu/Demo_Data/bad.bundle"),
         b"UnityFS\0bad",
     )?;
+    let port = samples.join("Cảng đêm/Harbor_Data");
+    fs::create_dir_all(port.join("StreamingAssets"))?;
+    fs::write(port.join("globalgamemanagers"), "sample")?;
+    fs::write(
+        port.join("StreamingAssets/menu.json"),
+        r#"["开始游戏","欢迎来到夜港","读取存档","你准备好出发了吗？"]"#,
+    )?;
     let unity = kenrori_localize::UnityTools::default();
     let mut next_font = 0;
     let mut exchange = Vec::new();
@@ -181,6 +188,17 @@ Heal 100 HP[p]"##,
                     .any(|p| p.id == id() && p.engine == "rpgmaker_mz");
                 let root = if is_mz { mz.clone() } else { game.join("www") };
                 json!(app.build_trial(id(), &root, temp.path())?)
+            }
+            "inspect_language" => {
+                scan(&samples)?[args["index"].as_u64().unwrap() as usize].inspect_language()?
+            }
+            "correct_source" => {
+                app.correct_source(
+                    id(),
+                    args["expected"].as_str().unwrap(),
+                    args["source"].as_str().unwrap(),
+                )?;
+                json!(true)
             }
             "scan_folder" => json!(scan(&samples)?),
             "open_project" => json!(app.open_project(id())?),

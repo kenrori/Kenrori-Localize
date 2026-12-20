@@ -28,7 +28,25 @@ pub struct View {
     pub issues: BTreeMap<String, usize>,
 }
 
+fn valid_language(source: &str) -> bool {
+    let mut parts = source.split('-');
+    let lang = parts.next().unwrap_or_default();
+    (2..=3).contains(&lang.len())
+        && lang.bytes().all(|c| c.is_ascii_alphabetic())
+        && source.len() <= 24
+        && !lang.eq_ignore_ascii_case("und")
+        && parts.all(|part| {
+            (1..=8).contains(&part.len()) && part.bytes().all(|c| c.is_ascii_alphanumeric())
+        })
+}
 impl Library {
+    pub fn correct_source(&self, id: Uuid, expected: &str, source: &str) -> Result<()> {
+        if !valid_language(source) {
+            return Err("Mã ngôn ngữ không hợp lệ.".into());
+        }
+        self.0.correct_source(id, expected, source)
+    }
+
     pub fn open(path: &Path) -> Result<Self> {
         Ok(Self(Store::open(path)?))
     }
@@ -41,6 +59,10 @@ impl Library {
     pub fn extract_game(&mut self, hit: &Detection, source: &str, target: &str) -> Result<Uuid> {
         if !hit.capabilities.extract || hit.root.canonicalize()? != hit.root {
             return Err("Thư mục đã thay đổi, hãy quét lại.".into());
+        }
+        if !valid_language(source) || !valid_language(target) || source.eq_ignore_ascii_case(target)
+        {
+            return Err("Hãy chọn hai ngôn ngữ khác nhau.".into());
         }
         let project = if hit.capabilities.trial {
             localize_adapters::clean_extract(&hit.root, &hit.engine, source.trim(), target.trim())?
@@ -124,6 +146,14 @@ pub struct Detection {
     pub capabilities: Capabilities,
 }
 
+impl Detection {
+    pub fn inspect_language(&self) -> Result<serde_json::Value> {
+        if !self.capabilities.extract || self.root.canonicalize()? != self.root {
+            return Err("Thư mục đã thay đổi, hãy quét lại.".into());
+        }
+        localize_adapters::language::inspect(&self.root, &self.engine)
+    }
+}
 #[derive(Clone, Serialize)]
 pub struct Capabilities {
     pub detect: bool,
