@@ -353,6 +353,22 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
+    #[test]
+    fn release_lock_even_when_a_descriptor_was_inherited() -> Result<()> {
+        let t = tempfile::tempdir()?;
+        let dir = t.path().canonicalize()?;
+        File::create_new(dir.join("lock"))?;
+        let held = guard(&dir)?;
+        let inherited = held.try_clone()?;
+        assert!(guard(&dir).is_err());
+        drop(held);
+        let next = guard(&dir)?;
+        drop(inherited);
+        assert!(guard(&dir).is_err());
+        drop(next);
+        Ok(())
+    }
     #[test]
     fn interrupted_update_rolls_back_and_checks_space() -> Result<()> {
         let temp = tempfile::tempdir()?;
