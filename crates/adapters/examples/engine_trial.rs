@@ -7,11 +7,16 @@ fn main() -> Result<()> {
     let mut args = env::args_os().skip(1);
     let game = PathBuf::from(args.next().ok_or("Thiếu thư mục mẫu")?);
     let parent = PathBuf::from(args.next().ok_or("Thiếu thư mục tạm")?);
-    let project = extract(&game, "rpgmaker_mv", "en", "vi")?;
+    let (engine, label, rows) = match args.next().and_then(|s| s.into_string().ok()).as_deref() {
+        None | Some("MV") => ("rpgmaker_mv", "MV", 6),
+        Some("MZ") => ("rpgmaker_mz", "MZ", 9),
+        _ => return Err("Cần chọn MV hoặc MZ.".into()),
+    };
+    let project = extract(&game, engine, "en", "vi")?;
     let db = tempfile::tempdir()?;
     let path = db.path().join("trial.sqlite");
     let mut store = Store::open(&path)?;
-    let id = store.import_bytes(&serde_json::to_vec(&project)?, "MV", false)?;
+    let id = store.import_bytes(&serde_json::to_vec(&project)?, label, false)?;
     let edits = project
         .entries
         .iter()
@@ -23,6 +28,7 @@ fn main() -> Result<()> {
                 "Camp" => "Trại",
                 "Gate" => "Cổng",
                 "Visit" => "Ghé thăm",
+                "Guide" if label == "MZ" => "Hướng dẫn viên",
                 _ => return Err("Chỉ dùng dữ liệu tự sinh của phép thử này.".into()),
             };
             Ok(Edit {
@@ -33,7 +39,7 @@ fn main() -> Result<()> {
             })
         })
         .collect::<Result<Vec<_>>>()?;
-    assert_eq!(edits.len(), 6);
+    assert_eq!(edits.len(), rows);
     store.edit(id, &edits)?;
     drop(store);
     let saved = Store::open(&path)?.project(id)?;

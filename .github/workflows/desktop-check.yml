@@ -4,6 +4,7 @@ on:
     paths:
       - 'apps/desktop/**'
       - 'crates/**'
+      - 'tools/**'
       - 'Cargo.*'
       - '.github/workflows/desktop-check.yml'
 permissions:
@@ -57,6 +58,25 @@ jobs:
           python -m playwright install chromium --only-shell
           cargo build --example fixture --locked
           python apps/desktop/test_browser.py
+      - name: Lấy CoreScript MV chính thức theo giấy phép MIT
+        uses: actions/checkout@v4
+        with:
+          repository: rpgtkoolmv/corescript
+          ref: 182e31449707ba7e406db0485c44c2a9d11e2dcd
+          path: .r4-mv
+          persist-credentials: false
+      - name: Kiểm tra trang R4 ngoại tuyến với CoreScript MV
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          cargo build --locked --example engine_trial
+          python tools/verify_mv.py .r4-mv
+          python tools/check_r4.py --mv-checkout .r4-mv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: kenrori-localize-r4-offline-test
+          path: tools/Kenrori-Localize-R4.html
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         with:
           name: kenrori-localize-windows-x64-test

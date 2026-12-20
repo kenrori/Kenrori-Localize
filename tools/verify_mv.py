@@ -44,7 +44,7 @@ def install_core(checkout, root):
     (root / "index.html").write_text(html, encoding="utf-8")
 
 
-def make_event(root):
+def make_event(root, engine="MV"):
     data = root / "data"
     data.mkdir()
     vehicle = dict(startMapId=0, startX=0, startY=0, characterName="", characterIndex=0)
@@ -55,7 +55,7 @@ def make_event(root):
     def cmd(code, params, indent=0):
         return dict(code=code, parameters=params, indent=indent)
 
-    face = ["", 0, 0, 2]
+    face = ["", 0, 0, 2] + (["Guide"] if engine == "MZ" else [])
     commands = [
         cmd(101, face), cmd(401, [r"\C[2]Coins: \V[1]"]),
         cmd(102, [["Enter", "Return"], 1, 0, 2, 0]),
@@ -128,7 +128,7 @@ def main():
         install_core(sys.argv[1], game)
         make_event(game)
         trial = Path(subprocess.check_output([exe, game, parent], encoding="utf-8").strip()).resolve()
-        assert trial != game and trial.parent == parent
+        assert not trial.samefile(game) and trial.parent.samefile(parent)
         with sync_playwright() as pw:
             chrome = "/usr/bin/chromium"
             browser = pw.chromium.launch(executable_path=chrome if Path(chrome).exists() else None)
