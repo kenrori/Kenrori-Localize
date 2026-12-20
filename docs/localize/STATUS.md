@@ -10,8 +10,8 @@ Chủ repo đã đổi tên tại chỗ thành [kenrori/Kenrori-Localize](https:
 |R2|PASSED|24c8ef6|
 |R3|PASSED|3b9c355|
 |R4|PASSED|c3ee913|
-|R5|IN_PROGRESS|—|
-|R6|TODO|—|
+|R5|PASSED|252f4a0|
+|R6|IN_PROGRESS|—|
 |R7|TODO|—|
 |R8|TODO|—|
 
@@ -126,3 +126,18 @@ Tiếp tục từ 6c23dcf sau khi đối chiếu repo, ba nhánh và PR #1. Chư
 Có thể chạy trên máy có bản MZ hợp lệ theo [hướng dẫn ngoại tuyến](../../apps/desktop/README.md). Đối chiếu báo cáo bằng `python tools/r4_samples.py --mz-report ../kenrori-localize-r4-mz.json` sau khi dựng ví dụ Rust. Cần xác minh nguồn chạy và quyền sử dụng vì tệp JSON không chứng thực danh tính máy hoặc người chạy. Nếu chạy tại môi trường phát triển, cần bản MZ chính thức hoặc dự án MZ tối giản kèm quyền kiểm thử và runtime phù hợp. Dùng bản sao riêng, tách khỏi Git và CI. Chạy lại các lệnh trên, kiểm tra người nói, màu, biến và kết quả từng lựa chọn trước và sau dựng bằng engine MZ tin cậy. Ghi phiên bản và kết quả vào đây. Chỉ chuyển mốc sau khi cả MV và MZ đạt.
 
 Để quay lại R3, xuất các bản dịch cần giữ, đóng ứng dụng, sao lưu thư viện SQLite rồi dùng mã 3b9c355 trên nhánh riêng. R4 không nâng schema. Có thể bỏ thư mục thử riêng đã đối chiếu. Không cần khôi phục hoặc xóa gì trong game gốc.
+
+## R5 • Font và M05
+
+e6d4ac7 thêm kiểm thử trước khi triển khai. f1c0c48 đọc bảng cmap Unicode, bỏ glyph số 0 và chỉ số ngoài font, giới hạn tệp 16 MiB. So sánh bộ 178 chữ, ký tự trong câu và NFC/NFD. Bản thử 9df0b07 sửa độ tương phản của nút chọn và đối chiếu lại kích thước bằng MZ. Đã xem giao diện ở 360 và 1.200 px, đổi A/B, thử chữ hoa, dấu tổ hợp, ký tự ngoài BMP và câu dài, tách lỗi tràn ngang và số dòng.
+
+Trên Debian 13 x64, chạy các lệnh R4 cho Rust, UI, Chromium và Python. Dùng ttf-parser 0.25.1 và base64 0.22.1 theo MIT hoặc Apache-2.0. Chỉ dùng font cài sẵn của hệ điều hành tại máy thử, không phân phối. So sánh nhãn người nói trong sự kiện tự viết của mẫu R4, cỡ 26 px, rộng 360 px, tối đa 4 dòng. Chạy `python tools/check_mz_sample.py <mẫu> <sửa-câu.json> <báo-cáo-mới.json> <font-A> <font-B>`. MZ 1.8.1 dùng Window_Base.textWidth và Bitmap.drawText, kiểm tra có điểm ảnh được vẽ. Bốn lượt sự kiện tự viết và sáu lượt trên bản đồ thực đều đạt lại.
+
+| Font | cmap | Thiếu trong câu NFC / NFD | UI (px) | MZ (px) |
+|---|---:|---:|---:|---:|
+| Noto Sans Regular TTF, OFL 1.1 | 178/178 | 0 / 0 | 195,6762 | 195,6762 |
+| Nimbus Roman Regular OTF, AGPL-3 kèm ngoại lệ font | 86/178 | 3 / 4 | 167,2230 | 167,2230 |
+
+Số đo có thể bao gồm chữ thay thế. Việc kiểm tra ký tự dùng trực tiếp cmap. Không suy ra tương thích mọi cảnh, hệ điều hành hoặc plugin. Đóng bảng để bỏ font đã nạp. Không đổi dữ liệu dự án. Có thể quay về e6f933c trên nhánh riêng.
+
+f1c0c48 và 9df0b07 lỗi in kết quả Unicode ra CP1252 của Windows. 252f4a0 đặt UTF-8 cho CI và chỉ in số đo cùng số ký tự hỗ trợ. Chạy lại Chromium với PYTHONIOENCODING=cp1252 thành công. Hồi quy Debian đạt 21/0/0 Rust, 6/0/0 Vitest, 98/0/0 Python, cả hai luồng Chromium. [Desktop Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50574035115) và [Python Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50574035107) đều đạt trên 252f4a0. R5 PASSED.

@@ -29,3 +29,4 @@ Thêm một dòng sau mỗi nhiệm vụ với mốc, PR, commit được kiểm
 - R4 BLOCKED · PR #1 · 61b11b6 · 19/19 Rust trên Linux, 17/17 trên Windows, EXE Tauri và Python đạt, 98/98 Python, 3/3 UI, Chromium và SQLite với cả hai mẫu, 4/4 lượt chạy sự kiện bằng CoreScript MV. Cần xác minh trong engine MZ được phép dùng trước khi sang R5. Xem [STATUS](STATUS.md).
 - R4 BLOCKED · PR #1 · 50b0a9a · [Trang kiểm tra ngoại tuyến](../../tools/Kenrori-Localize-R4.html) đã chạy 4/4 lượt MV trên Windows, đối chiếu hai mẫu Rust và chặn báo cáo sai. Còn thiếu lần chạy MZ hợp lệ theo [hướng dẫn](../../apps/desktop/README.md). Chưa sang R5.
 - R4 PASSED · PR #1 · c3ee913 · MZ 1.8.1 trên mẫu SRPG Gear được phép dịch, 6/6 lượt với dữ liệu thực, thêm 4/4 MZ và 4/4 MV trên mẫu tự viết. Cả 3 tác vụ CI đạt. Tiếp theo R5.
+- R5 PASSED · PR #1 · 252f4a0 · 21/21 Rust, 6/6 UI, 98/98 Python. Cả hai phép đo A/B khớp với MZ 1.8.1 và cả ba tác vụ CI đạt. Tiếp theo R6.

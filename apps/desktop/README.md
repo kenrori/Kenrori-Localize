@@ -94,3 +94,11 @@ python tools/r4_samples.py --mz-report ../kenrori-localize-r4-mz.json
 ```
 
 `r4_samples.py` dựng lại hai mẫu bằng bộ đọc, SQLite và bộ dựng rồi so byte với dữ liệu nhúng. Chỉ thêm `--refresh` khi chủ đích cập nhật mẫu trong HTML. Nếu Chrome được quản lý chặn mở tệp cục bộ, `check_r4.py --localhost --mv-checkout ../mv-engine` dùng Playwright xử lý các yêu cầu nội bộ trong bộ nhớ. Kết quả này phải ghi tách biệt với lần mở tệp trực tiếp. Không dùng kết quả của MV để xác minh MZ.
+
+## So sánh hai font
+
+Trong một dự án đang mở, chọn câu rồi bấm **So sánh font**. Chọn hai tệp TTF hoặc OTF tin cậy trên máy, tối đa 16 MiB mỗi tệp. Chỉnh nội dung, cỡ chữ, chiều rộng và số dòng dùng chung. Trên màn hình hẹp, chuyển **Xem A** và **Xem B**. Nếu khung rộng hơn màn hình, cuộn ngang để giữ đúng tỷ lệ.
+
+- Mở dòng **chữ tiếng Việt** để xem những ký tự dựng sẵn còn thiếu trong bộ 178 chữ. Dòng **Thiếu trong câu** dùng đúng các ký tự hiện có. NFC và NFD so sánh hai cách biểu diễn Unicode mà không sửa câu đã lưu. Dấu tổ hợp được hiển thị với vòng tròn chấm và mã Unicode.
+- Kiểm tra **Tràn ngang** và **Tràn dòng** độc lập. Độ rộng dùng phép đo của trình duyệt. Một ký tự nhìn thấy vẫn có thể thiếu trong font nếu trình duyệt chọn font khác để hiển thị.
+- Đây là mô phỏng. Plugin, mã điều khiển, kích thước khung, nét viền và cách ngắt dòng trong game có thể khác. Đối chiếu trong game trước khi chọn font chính thức. Đóng bảng để bỏ bản xem thử. Không cài, đóng gói hoặc chép font vào game.
