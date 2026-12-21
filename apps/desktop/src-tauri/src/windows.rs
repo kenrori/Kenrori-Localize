@@ -371,6 +371,8 @@ pub fn start() {
             configure,
             audit,
             queue,
+            wave,
+            models,
             translate,
             choose_icon,
             extract_game,
@@ -680,6 +682,35 @@ async fn audit(state: State<'_, Session>, id: Uuid) -> Reply<serde_json::Value> 
     let lib = state.lib.clone();
     tauri::async_runtime::spawn_blocking(move || {
         lib.lock().map_err(message)?.audit(id).map_err(message)
+    })
+    .await
+    .map_err(message)?
+}
+
+#[tauri::command]
+async fn models(service: Service) -> Reply<Vec<String>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        service.models(&secret(&service)?).map_err(message)
+    })
+    .await
+    .map_err(message)?
+}
+#[tauri::command]
+async fn wave(
+    state: State<'_, Session>,
+    id: Uuid,
+    options: kenrori_localize::batch::Options,
+) -> Reply<serde_json::Value> {
+    let lib = state.lib.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let a = secret(&options.primary)?;
+        let b = options
+            .backup
+            .as_ref()
+            .map(secret)
+            .transpose()?
+            .unwrap_or_default();
+        kenrori_localize::batch::wave(&lib, id, options, (&a, &b)).map_err(message)
     })
     .await
     .map_err(message)?

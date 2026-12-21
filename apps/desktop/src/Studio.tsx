@@ -14,7 +14,7 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Entry, Project, View } from "./App";
 import { Modal } from "./Modal";
 import { decode, encode } from "./Editor";
-import { Translator } from "./Translator";
+import { Translator, useBatch } from "./Translator";
 import { FramePreview } from "./FramePreview";
 type Person = Record<
   "name" | "gender" | "personality" | "relationship" | "pronouns" | "style" | "portrait",
@@ -70,6 +70,7 @@ export function Studio({
   go: (e: Entry) => void;
   blocked: boolean;
 }) {
+  const job = useBatch(p.id, v, e, blocked, update);
   const [tab, open] = useState(-1),
     [busy, lock] = useState(false);
   const [config, edit] = useState<Settings>(
@@ -137,7 +138,8 @@ export function Studio({
       : [];
   const index = v.entries.indexOf(e);
   const filtered = issues.filter((i) => i.score <= limit);
-  const byId = tab === 6 ? new Map(v.entries.map((r) => [r.id, r])) : new Map<string, Entry>();
+  const byId =
+    tab === 6 ? new Map(v.entries.map((r) => [r.id, r])) : new Map<string, Entry>();
   return (
     <>
       <nav className="studio-nav" aria-label="Công cụ dự án">
@@ -150,7 +152,12 @@ export function Studio({
           >
             <Icon />
             {name}
-            {i === 0 && !!v.studio?.pending && <b>{v.studio.pending}</b>}
+            {i === 0 && !!job.remaining && (
+              <b>
+                {job.running ? "Đang dịch · " : ""}
+                {job.remaining}
+              </b>
+            )}
           </button>
         ))}
       </nav>
@@ -173,15 +180,24 @@ export function Studio({
         >
           <div className="studio-form">
             {tab === 0 && (
-              <Translator p={p} e={e} v={v} update={update} selected={selected} lock={lock} />
+              <Translator
+                job={job}
+                p={p}
+                e={e}
+                v={v}
+                update={update}
+                selected={selected}
+                lock={lock}
+              />
             )}
             {tab === 1 && (
               <>
                 <strong>Ngôn ngữ đối chiếu</strong>
                 <small>
-                  Quét thêm thư mục từng bản ngôn ngữ của cùng game trong Thư viện. Chọn tối đa
-                  5 dự án cùng engine. Mỗi cột lấy nguyên văn của dự án đó. Câu lệch vị trí,
-                  ngữ cảnh hoặc biến sẽ để trống. Hãy kiểm tra phiên bản game trước khi dùng.
+                  Quét thêm thư mục từng bản ngôn ngữ của cùng game trong Thư viện. Chọn tối
+                  đa 5 dự án cùng engine. Mỗi cột lấy nguyên văn của dự án đó. Câu lệch vị
+                  trí, ngữ cảnh hoặc biến sẽ để trống. Hãy kiểm tra phiên bản game trước khi
+                  dùng.
                 </small>
                 {v.studio?.locales?.map((lang) => (
                   <label key={lang} className="tick quote">

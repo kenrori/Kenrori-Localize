@@ -161,7 +161,8 @@ impl Library {
                 .filter(|r| r.id != entry.id)
                 .map(|r| json!([r.speaker, r.text]))
                 .collect::<Vec<_>>();
-            extra = json!({"speaker":entry.speaker,"nearby":lines,"glossary":terms,"references":refs,"characters":settings.characters,"style":settings.prompt});
+            let speech = self.0.speech(id, &entry, settings.rules)?;
+            extra = json!({"story":settings.story,"speech":speech,"referencePriority":settings.priority,"speaker":entry.speaker,"nearby":lines,"glossary":terms,"references":refs,"characters":settings.characters,"style":settings.prompt});
             if extra.to_string().len() > 32768 {
                 return Err("Ngữ cảnh quá dài.".into());
             }

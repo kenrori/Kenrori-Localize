@@ -1,3 +1,4 @@
+pub mod batch;
 pub mod cloud;
 mod profile;
 mod studio;

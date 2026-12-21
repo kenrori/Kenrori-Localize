@@ -103,6 +103,13 @@ Heal 100 HP[p]"##,
                 )?;
                 Value::Null
             }
+            "models" => json!(["fixture"]),
+            "wave" => {
+                let t = app.task(id(), None, None, true)?;
+                let mut result = app.finish(id(), &t.entry, "Tạm biệt")?;
+                result["stats"] = json!({"pending":0,"calls":1,"tokens":15,"backup":0,"cost":0,"estimated":false,"error":""});
+                result
+            }
             "queue" => json!(app.queue(id(), serde_json::from_value(args["keys"].clone())?)?),
             "translate" => {
                 let task = app.task(

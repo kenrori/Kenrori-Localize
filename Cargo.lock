@@ -1972,7 +1972,7 @@ dependencies = [
 
 [[package]]
 name = "kenrori-localize"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "base64 0.22.1",
  "form_urlencoded",
@@ -1980,6 +1980,7 @@ dependencies = [
  "localize-core",
  "localize-patcher",
  "localize-store",
+ "regex",
  "rfd",
  "serde",
  "serde_json",
@@ -2124,7 +2125,7 @@ dependencies = [
 
 [[package]]
 name = "localize-patcher"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 dependencies = [
  "base64 0.22.1",
  "fs2",
