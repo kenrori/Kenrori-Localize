@@ -2,6 +2,7 @@ pub mod batch;
 pub mod cloud;
 pub mod distribution;
 mod exchange;
+pub mod media;
 mod profile;
 pub mod story;
 mod studio;

@@ -76,3 +76,55 @@ label yes:
     assert_eq!(t.extra["story"], "");
     Ok(())
 }
+
+#[test]
+fn indexed_assets_locale_variants_and_reversible_image() -> Result<()> {
+    use base64::{prelude::BASE64_STANDARD as b64, Engine};
+    use std::fs;
+    let d = tempfile::tempdir()?;
+    let root = d.path();
+    let game = root.join("game");
+    for dir in ["tl/vi", "gui", "saves"] {
+        fs::create_dir_all(game.join(dir))?
+    }
+    fs::write(game.join("script.rpy"), "label start:\n    \"Hello\"\n")?;
+    fs::write(
+        game.join("gui.rpy"),
+        "    gui.init(1280, 720)\ndefine gui.text_size = 34",
+    )?;
+    let raw=b64.decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")?;
+    for name in ["menu.png", "tl/vi/menu.png", "saves/slot.png"] {
+        fs::write(game.join(name), &raw)?
+    }
+    let mut lib = Library::open(&root.join("app.sqlite"))?;
+    let hit = kenrori_localize::scan(root)?.remove(0);
+    let id = lib.extract_game(&hit, "en", "vi")?;
+    assert!(lib.media(id, &game).is_err());
+    let m = lib.media(id, root)?;
+    assert_eq!(m.layout["size"], 34);
+    assert_eq!(m.files.len(), 2);
+    assert_eq!(m.files[0].group, m.files[1].group);
+    assert_eq!(m.files[1].locale, "vi");
+    assert!(m.load(2).is_err());
+    let encoded="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
+    let package = m.package(0, m.load(0)?["digest"].as_str().unwrap(), encoded.into())?;
+    let dir = root.join("backups");
+    let file = root.join("patch.klimage");
+    fs::write(&file, package)?;
+    assert!(m.change(1, &dir, Some(&file)).is_err());
+    m.change(0, &dir, Some(&file))?;
+    let path = game.join("menu.png");
+    assert_eq!(fs::read(&path)?, b64.decode(encoded)?);
+    fs::write(&path, "mod")?;
+    assert!(m.change(0, &dir, None).is_err());
+    fs::write(&path, b64.decode(encoded)?)?;
+    m.change(0, &dir, None)?;
+    assert_eq!(fs::read(&path)?, raw);
+    let mut rgb = [99; 36];
+    rgb[16] = 0;
+    assert_eq!(
+        kenrori_localize::media::fill(3, 3, &b64.encode(rgb))?,
+        b64.encode([99; 36])
+    );
+    Ok(())
+}

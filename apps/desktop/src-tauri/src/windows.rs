@@ -14,6 +14,8 @@ struct Pending {
     data: Vec<u8>,
 }
 struct Session {
+    media: Mutex<Option<kenrori_localize::media::Media>>,
+    images: std::path::PathBuf,
     lib: Arc<Mutex<Library>>,
     unity: Arc<kenrori_localize::UnityTools>,
     scanned: Mutex<Vec<Detection>>,
@@ -358,6 +360,8 @@ pub fn start() {
                 }
             }
             app.manage(Session {
+                media: Mutex::new(None),
+                images: dir.join("image-backups"),
                 lib: Arc::new(Mutex::new(lib)),
                 unity: Default::default(),
                 scanned: Mutex::new(Vec::new()),
@@ -380,6 +384,12 @@ pub fn start() {
             inspect_language,
             correct_source,
             choose_font,
+            edition,
+            export_catalog,
+            choose_media,
+            read_media,
+            fill_region,
+            image_patch,
             describe,
             credential,
             configure,
@@ -904,4 +914,158 @@ fn windows_ocr_input_and_language_pack() {
         Err(m) if m.contains("Cài gói OCR") => eprintln!("OCR en-US not installed"),
         Err(m) => panic!("Windows OCR failed: {m}"),
     }
+}
+
+#[tauri::command]
+fn edition(state: State<'_, Session>, id: Uuid, target: String) -> Reply<Uuid> {
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .edition(id, &target)
+        .map_err(message)
+}
+fn save_new(name: &str, ext: &str, raw: &[u8]) -> Reply<bool> {
+    use std::io::Write;
+    let Some(path) = rfd::FileDialog::new()
+        .set_file_name(name)
+        .add_filter("Kenrori", &[ext])
+        .save_file()
+    else {
+        return Ok(false);
+    };
+    let dir = local_path(path.parent().ok_or("Thiếu thư mục")?, true).map_err(message)?;
+    let file = path.file_name().ok_or("Thiếu tên tệp")?;
+    if file.to_string_lossy().contains(':')
+        || path
+            .extension()
+            .is_none_or(|s| !s.eq_ignore_ascii_case(ext))
+    {
+        return Err("Sai phần mở rộng.".into());
+    }
+    let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(message)?;
+    tmp.write_all(raw).map_err(message)?;
+    tmp.as_file().sync_all().map_err(message)?;
+    tmp.persist_noclobber(dir.join(file))
+        .map_err(|_| "Chọn một tệp mới.".to_string())?;
+    Ok(true)
+}
+#[tauri::command]
+fn export_catalog(
+    state: State<'_, Session>,
+    id: Uuid,
+    mode: String,
+    reviewed: bool,
+) -> Reply<bool> {
+    let raw = state
+        .lib
+        .lock()
+        .map_err(message)?
+        .catalog(id, &mode, reviewed)
+        .map_err(message)?;
+    save_new(&format!("translations.{mode}"), &mode, &raw)
+}
+#[tauri::command]
+async fn choose_media(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::Value>> {
+    let Some(root) = rfd::FileDialog::new()
+        .set_title("Chọn lại thư mục đã trích xuất để đọc ảnh và âm thanh")
+        .pick_folder()
+    else {
+        return Ok(None);
+    };
+    let lib = state.lib.clone();
+    let media = tauri::async_runtime::spawn_blocking(move || {
+        lib.lock()
+            .map_err(message)?
+            .media(id, &root)
+            .map_err(message)
+    })
+    .await
+    .map_err(message)??;
+    let result = serde_json::to_value(&media).map_err(message)?;
+    *state.media.lock().map_err(message)? = Some(media);
+    Ok(Some(result))
+}
+#[tauri::command]
+async fn read_media(
+    state: State<'_, Session>,
+    token: Uuid,
+    index: usize,
+) -> Reply<serde_json::Value> {
+    let media = state.media.lock().map_err(message)?;
+    media
+        .as_ref()
+        .filter(|s| s.token == token)
+        .ok_or("Chọn lại thư mục.")?
+        .load(index)
+        .map_err(message)
+}
+#[tauri::command]
+async fn fill_region(width: usize, height: usize, pixels: String) -> Reply<String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        kenrori_localize::media::fill(width, height, &pixels).map_err(message)
+    })
+    .await
+    .map_err(message)?
+}
+#[tauri::command]
+fn image_patch(
+    state: State<'_, Session>,
+    token: Uuid,
+    index: usize,
+    action: String,
+    digest: String,
+    image: String,
+) -> Reply<bool> {
+    let media = state.media.lock().map_err(message)?;
+    let selected = media
+        .as_ref()
+        .filter(|s| s.token == token)
+        .ok_or("Chọn lại thư mục.")?;
+    if action == "export" {
+        let raw = selected.package(index, &digest, image).map_err(message)?;
+        return save_new("translation.klimage", "klimage", &raw);
+    }
+    let name = &selected.files.get(index).ok_or("Chọn ảnh.")?.name;
+    let patch = match action.as_str() {
+        "install" => {
+            let Some(path) = rfd::FileDialog::new()
+                .add_filter("Kenrori", &["klimage"])
+                .pick_file()
+            else {
+                return Ok(false);
+            };
+            if path.is_symlink()
+                || path.to_string_lossy().starts_with(r"\\")
+                || path
+                    .extension()
+                    .is_none_or(|s| !s.eq_ignore_ascii_case("klimage"))
+            {
+                return Err("Chọn gói ảnh cục bộ.".into());
+            }
+            Some(path.canonicalize().map_err(message)?)
+        }
+        "restore" => None,
+        _ => return Err("Sai thao tác.".into()),
+    };
+    let verb = if patch.is_some() {
+        "Cài bản dịch ảnh"
+    } else {
+        "Khôi phục ảnh gốc"
+    };
+    if rfd::MessageDialog::new()
+        .set_title(verb)
+        .set_description(format!(
+            "{verb} và ghi vào {name}? Hãy đóng game và sao lưu trước."
+        ))
+        .set_buttons(rfd::MessageButtons::YesNo)
+        .show()
+        != rfd::MessageDialogResult::Yes
+    {
+        return Ok(false);
+    }
+    selected
+        .change(index, &state.images, patch.as_deref())
+        .map_err(message)?;
+    Ok(true)
 }

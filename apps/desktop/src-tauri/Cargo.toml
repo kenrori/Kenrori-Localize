@@ -33,5 +33,5 @@ windows-sys = { version="0.61", features=["Win32_Security_Credentials"] }
 [target.'cfg(windows)'.build-dependencies]
 tauri-build = "2"
 
-[dev-dependencies]
-tempfile.workspace = true
+[dependencies.tempfile]
+workspace = true
