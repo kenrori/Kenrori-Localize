@@ -90,6 +90,27 @@ Heal 100 HP[p]"##,
         let mut app = Library::open(&db)?;
         let id = || args["id"].as_str().unwrap().parse().unwrap();
         let response = match cmd {
+            "choose_media" => {
+                json!({"token":"test","layout":{"w":1280,"h":720},"files":[{"name":"gui/menu.png","mime":"image/png","locale":"","group":"menu"},{"name":"vi/gui/menu.png","mime":"image/png","locale":"vi","group":"menu"}]})
+            }
+            "fill_region" => json!(kenrori_localize::media::fill(
+                args["width"].as_u64().unwrap() as usize,
+                args["height"].as_u64().unwrap() as usize,
+                args["pixels"].as_str().unwrap()
+            )?),
+            "image_patch" => {
+                assert_eq!(args["action"], "export");
+                assert!(args["image"].as_str().unwrap().starts_with("iVBOR"));
+                json!(true)
+            }
+            "edition" => json!(app.edition(id(), args["target"].as_str().unwrap())?),
+            "export_catalog" => json!(!app
+                .catalog(
+                    id(),
+                    args["mode"].as_str().unwrap(),
+                    args["reviewed"].as_bool().unwrap()
+                )?
+                .is_empty()),
             "configure" => {
                 app.configure(id(), serde_json::from_value(args["config"].clone())?)?;
                 Value::Null

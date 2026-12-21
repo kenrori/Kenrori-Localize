@@ -112,15 +112,13 @@ impl Library {
         rights: bool,
         only_reviewed: bool,
     ) -> Result<localize_patcher::Patch> {
-        let mut project = self.0.project(id)?;
-        if only_reviewed {
-            for e in &mut project.entries {
-                if !e.reviewed {
-                    e.translation.clear()
-                }
-            }
+        let project = self.resolve(id, only_reviewed)?;
+        let patch = localize_patcher::create(&project, version, notes, rights)?;
+        if self.0.studio(id)?.switchable {
+            patch.with_switch()
+        } else {
+            Ok(patch)
         }
-        localize_patcher::create(&project, version, notes, rights)
     }
 }
 #[test]

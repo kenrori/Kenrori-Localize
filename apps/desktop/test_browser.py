@@ -101,6 +101,17 @@ def main(studio=False):
         page.expose_function("invokeFixture", send)
         decode = ".then(JSON.parse)" if size else ""
         page.add_init_script("window.__TAURI_INTERNALS__={invoke:(cmd,args)=>window.invokeFixture(cmd,args||{})"+decode+"}")
+        if studio:
+            page.add_init_script("""const backend=window.__TAURI_INTERNALS__.invoke;
+            window.__TAURI_INTERNALS__.invoke=(cmd,args)=>{
+                if(cmd!=="read_media")return backend(cmd,args);
+                const c=document.createElement("canvas");
+                c.width=400;c.height=128;
+                let g=c.getContext("2d");
+                g.fillStyle="#6543ae";g.fillRect(0,0,400,128);
+                g.fillStyle="white";g.font="32px sans-serif";g.fillText("Start",165,76);
+                return Promise.resolve({uri:c.toDataURL(),digest:"test"});
+            }""")
         page.goto("http://localhost/")
         if size:
             measure(page, size)
@@ -244,6 +255,48 @@ def main(studio=False):
             page.get_by_label("Tên dự án").fill("Game")
             text("Lưu thông tin").click()
             dialog.wait_for(state="hidden")
+            page.get_by_text("Mở tiếp",exact=True).first.click()
+            text("Visual Novel").click()
+            page.locator(".vn-stage").wait_for()
+            text("NVL").click()
+            page.get_by_label("Độ phân giải").select_option("2160")
+            assert "3840" in page.locator(".vn-caption").inner_text()
+            assert page.locator(".vn-stage").evaluate("x=>x.offsetWidth")==3840
+            page.locator(".vn-center").get_by_title("Câu sau",exact=True).click()
+            page.get_by_label("Sửa bản dịch").fill("Xin chào, mùa xuân!")
+            page.locator(".vn-box").filter(has_text="Xin chào, mùa xuân!").wait_for()
+            page.locator(".target-title .saved").wait_for()
+            page.locator(".vn-center").get_by_title("Câu trước",exact=True).click()
+            page.locator(".vn-tabs").get_by_text("Bố cục").click()
+            text("Lưu bố cục").click()
+            page.locator(".vn-body [role=status]").wait_for()
+            page.locator(".vn-tabs").get_by_text("Tài nguyên").click()
+            text("Đọc tài nguyên").click()
+            text("Việt hóa ảnh").click()
+            dialog.locator(".region").wait_for()
+            dialog.get_by_label("So sánh ảnh").select_option("1")
+            dialog.locator(".variant").wait_for()
+            text("Đọc chữ").click()
+            assert dialog.get_by_label("Văn bản nhận dạng").input_value()=="こんにちは！"
+            text("Lấp nền").click()
+            dialog.get_by_label("Chữ thay thế").fill("Bắt đầu")
+            text("Xuất gói ảnh").click()
+            dialog.locator("[role=status]").wait_for()
+            close_panel()
+            text("Bảng câu").click()
+            print("Visual novel, layout, 4K, variants, OCR fixture, fill and image export OK")
+            panel("Ngôn ngữ")
+            text("Xuất PO").click()
+            dialog.get_by_text("Đã xuất bản",exact=False).wait_for()
+            dialog.get_by_label("Đích mới").select_option("fr")
+            text("Tạo bản dịch mới").click()
+            dialog.wait_for(state="hidden")
+            page.locator(".target-title .locale").filter(has_text="fr").wait_for()
+            assert page.get_by_label("Sửa bản dịch").input_value()==""
+            panel("Ngôn ngữ")
+            dialog.locator(".edition-list button").filter(has_text="Tiếng Việt").click()
+            page.locator(".target-title .locale").filter(has_text="vi").wait_for()
+            print("Language editions, empty target, PO export and return to VI OK")
             assert not errors, errors
             browser.close()
             process.stdin.close()

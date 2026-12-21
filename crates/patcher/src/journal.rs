@@ -73,10 +73,52 @@ fn load(dir: &Path) -> Result<State> {
 fn hex(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
-fn for_file(p: Option<&Patch>, name: &str, original: &[u8]) -> Result<Vec<u8>> {
+fn for_file(
+    p: Option<&Patch>,
+    name: &str,
+    original: &[u8],
+    source: &impl Fn(&str) -> Result<Vec<u8>>,
+) -> Result<Vec<u8>> {
     let Some(p) = p else {
         return Ok(original.to_vec());
     };
+    if name == "js/plugins.js" && p.switchable {
+        let mut table = BTreeMap::new();
+        let names = p
+            .edits
+            .keys()
+            .filter_map(|id| id.split_once(':').map(|v| v.0))
+            .collect::<BTreeSet<_>>();
+        for file in names {
+            let raw = source(file)?;
+            let prefix = format!("{file}:");
+            let edits = p
+                .edits
+                .range(prefix.clone()..)
+                .take_while(|(k, _)| k.starts_with(&prefix))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            let entries = localize_adapters::runtime_edits(file, &raw, &edits)?;
+            table.insert(&file[5..], entries);
+        }
+        let params = serde_json::to_string(&(p.project, p.target.clone(), table))?;
+        // A launcher may omit the page charset. Escape the JSON string as ASCII
+        // UTF-16 code units, including surrogate pairs for non-BMP characters.
+        let mut literal = String::new();
+        for unit in serde_json::to_string(&params)?.encode_utf16() {
+            if unit <= 127 {
+                literal.push(unit as u8 as char)
+            } else {
+                use std::fmt::Write;
+                write!(literal, "\\u{unit:04x}")?;
+            }
+        }
+        let mut out = original.to_vec();
+        out.extend_from_slice(b"\n;");
+        out.extend_from_slice(include_bytes!("language.js"));
+        out.extend_from_slice(format!("(JSON.parse({literal}));\n").as_bytes());
+        return Ok(out);
+    }
     let prefix = format!("{name}:");
     let edits: BTreeMap<_, _> = p
         .edits
@@ -87,7 +129,12 @@ fn for_file(p: Option<&Patch>, name: &str, original: &[u8]) -> Result<Vec<u8>> {
     if edits.is_empty() {
         return Ok(original.to_vec());
     }
-    render(&p.engine, name, original, &edits)
+    let output = render(&p.engine, name, original, &edits)?;
+    Ok(if p.switchable {
+        original.to_vec()
+    } else {
+        output
+    })
 }
 struct Change {
     rel: String,
@@ -183,6 +230,9 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
         {
             return Err(CONFLICT.into());
         }
+        if p.switchable {
+            files.insert("js/plugins.js".into());
+        }
         for id in p.edits.keys() {
             let (name, _) = id.split_once(':').ok_or(CONFLICT)?;
             if !name.starts_with("data/")
@@ -216,11 +266,26 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
     }
     let mut changes = Vec::new();
     let mut needed = 1024 * 1024u64;
+    let source = |file: &str| -> Result<Vec<u8>> {
+        if !items.contains_key(file) {
+            return Err(CONFLICT.into());
+        }
+        if let Some(digest) = s.files.get(file) {
+            let raw = read(&dir.join(&s.build).join(digest))?;
+            if hash(&raw) != *digest {
+                return Err(CONFLICT.into());
+            }
+            Ok(raw)
+        } else {
+            read(&root.join(file))
+        }
+    };
     for file in files {
         if !items.contains_key(&file)
-            || !file.starts_with("data/")
-            || !file.ends_with(".json")
-            || file[5..].contains('/')
+            || file != "js/plugins.js"
+                && (!file.starts_with("data/")
+                    || !file.ends_with(".json")
+                    || file[5..].contains('/'))
         {
             return Err(CONFLICT.into());
         }
@@ -237,12 +302,8 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
         }
         File::options().write(true).open(&path)?;
         let actual = read(&path)?;
-        let original = if let Some(digest) = s.files.get(&file) {
-            let raw = read(&dir.join(&s.build).join(digest))?;
-            if hash(&raw) != *digest {
-                return Err(CONFLICT.into());
-            }
-            raw
+        let original = if s.files.contains_key(&file) {
+            source(&file)?
         } else {
             actual.clone()
         };
@@ -250,15 +311,19 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
             file.clone(),
             json!({"bytes":original.len(),"sha256":hash(&original)}),
         );
-        let old = for_file(s.current.as_ref(), &file, &original)?;
+        let old = for_file(s.current.as_ref(), &file, &original, &source)?;
         if actual != old
             && !(repair
                 && (actual == original
-                    || s.pending.is_some() && actual == for_file(pending, &file, &original)?))
+                    || s.pending.is_some()
+                        && actual == for_file(pending, &file, &original, &source)?))
         {
             return Err(CONFLICT.into());
         }
-        let new = for_file(target, &file, &original)?;
+        let new = for_file(target, &file, &original, &source)?;
+        if actual == new && !s.files.contains_key(&file) {
+            continue;
+        }
         needed = needed.saturating_add((original.len() + new.len()) as u64);
         changes.push(Change {
             rel: file,

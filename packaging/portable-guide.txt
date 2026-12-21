@@ -5,9 +5,9 @@ Mở kenrori-localize.exe để dịch. Không cần cài Python, Rust hoặc No
 Bản Beta chưa ký số. Chỉ dùng gói từ GitHub Releases của kenrori/Kenrori-Localize.
 Đối chiếu SHA-256 trước khi mở. SHA256SUMS.txt bên trong ZIP dùng để kiểm tra từng tệp.
 
-Nâng cấp từ Beta 4, Beta 5 hoặc Beta 6
+Nâng cấp từ Beta 4, Beta 5, Beta 6 hoặc Beta 7
 Đóng ứng dụng và sao lưu thư mục dữ liệu trước khi mở bản mới. Chừa đủ chỗ cho
-một bản sao thư viện. Beta 7 tạo bản .bak trước khi nâng cấp SQLite.
+một bản sao thư viện. Beta 8 tạo bản .bak trước khi nâng cấp SQLite.
 Muốn quay lại bản cũ, dùng bản sao thư viện trước khi nâng cấp.
 
 Bắt đầu
@@ -80,9 +80,9 @@ Công cụ Beta 6
   nhập hoặc biên dịch lại tài nguyên bằng công cụ của engine.
   https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA6.md
 
-Công cụ Beta 7
+Công cụ từ Beta 7
 - Đóng ứng dụng và sao lưu %LOCALAPPDATA%\com.kenrori.localize trước khi mở bản mới.
-  Để quay lại, gỡ các bản dịch đã cài, đóng ứng dụng và dùng bản sao cũ với Beta 6.
+  Để quay lại, gỡ các bản dịch đã cài, đóng ứng dụng và dùng bản sao trước nâng cấp với phiên bản tương ứng.
 - Chọn Tham khảo để xếp thứ tự các ngôn ngữ. Nhân vật cho phép đặt xưng hô theo cảnh.
 - Dịch AI chạy nền khi mở dự án. Phí và ngân sách ước tính lại mỗi lần tiếp tục.
   Bật dịch vụ dự phòng có thể gửi câu sang nhà cung cấp khác và tạo thêm phí.
@@ -93,3 +93,19 @@ Công cụ Beta 7
 - Xem định dạng RPG Maker 2000/2003, GameMaker, Cocos2d-x, HTML5,
   Pixel Game Maker MV và Visual Novel Maker cùng giới hạn về mã hóa tại
   https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA7.md
+
+Công cụ Beta 8
+- Mở Visual Novel để dịch theo cảnh. Chọn ADV hoặc NVL, kiểm tra cỡ chữ, nút
+  và khung thoại trong Bố cục. Khung mô phỏng không sửa giao diện game.
+- Trong Tài nguyên chọn lại thư mục game để đọc ảnh và giọng thoại rời.
+  Việt hóa ảnh cho phép khoanh vùng, đọc chữ, lấp nền và xuất gói .klimage.
+  Đóng game trước khi cài. Khôi phục ảnh gốc cần thư mục image-backups.
+- Ngôn ngữ tạo từng bản đích riêng và xuất JSON, PO hoặc CSV. Bản xuất có thể
+  chứa nguyên văn. Kiểm tra quyền trước khi chia sẻ tệp và ảnh.
+- Trong Tham khảo, kiểm tra dữ liệu khớp và thứ tự dự phòng trước khi xuất.
+  Bật gửi ngữ cảnh chỉ khi đồng ý gửi cả nội dung các bản tham khảo.
+- Chuyển ngôn ngữ trong game là tùy chọn cho Ren’Py và gói MV/MZ có js/plugins.js.
+  Mỗi gói chuyển giữa bản gốc và một đích. Hãy thử trên bản sao sạch.
+- Quay lại Beta 7 bằng cách gỡ thay đổi với Beta 8, đóng ứng dụng, giữ riêng
+  dữ liệu mới và dùng bản sao đã tạo trước khi nâng cấp.
+  https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA8.md

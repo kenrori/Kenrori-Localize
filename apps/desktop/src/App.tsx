@@ -56,6 +56,20 @@ export type Project = Counts & {
   };
 };
 export type Entry = {
+  menuHint?: string;
+  scene?: {
+    label?: string;
+    bg?: string;
+    sprite?: string;
+    voice?: string;
+    jump?: string;
+    frame?: Record<string, number>;
+    actor_id?: string;
+    size?: number;
+    x?: number;
+    y?: number;
+    width?: number;
+  };
   category?: string;
   revision: number;
   reviewed: boolean;
@@ -161,9 +175,31 @@ export default function App() {
       }
     });
   }
-  function extract(index: number, source: string, target: string, name?: string) {
+  function extract(
+    index: number,
+    source: string,
+    target: string,
+    name?: string,
+    locales?: string[],
+  ) {
     void run(async () => {
-      await invoke("extract_game", { index, source, target, ...(name ? { name } : {}) });
+      const id = await invoke<string>("extract_game", {
+        index,
+        source,
+        target,
+        ...(name ? { name } : {}),
+      });
+      if (locales?.length) {
+        const data = await invoke<View>("open_project", { id });
+        if (data.studio)
+          await invoke("configure", {
+            id,
+            config: {
+              ...data.studio.settings,
+              locales: locales.filter((l) => data.studio?.locales?.includes(l)).slice(0, 5),
+            },
+          });
+      }
       close();
       setQuery("");
       setShelf("projects");
@@ -296,6 +332,11 @@ export default function App() {
           )}
           <Workspace
             key={p.id}
+            changeEdition={async (id) => {
+              const row = (await refresh()).find((r) => r.id === id && !r.trash_token);
+              if (!row) throw new Error("Không tìm thấy dự án.");
+              open(row);
+            }}
             library={items}
             project={p}
             view={v}

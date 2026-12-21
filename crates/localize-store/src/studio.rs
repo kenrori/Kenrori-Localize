@@ -26,6 +26,12 @@ pub struct Studio {
     pub locales: Vec<String>,
     pub characters: BTreeMap<String, Character>,
     pub prompt: String,
+    pub fallback: Vec<String>,
+    pub roles: BTreeMap<String, String>,
+    pub spoiler_safe: bool,
+    pub emotion: String,
+    pub switchable: bool,
+    pub layout: serde_json::Value,
     pub rules: Vec<SpeechRule>,
     pub story: String,
     pub priority: Vec<String>,
@@ -91,6 +97,11 @@ impl Store {
         let data = serde_json::to_string(&config)?;
         if config.references.len() + config.locales.len() > 5
             || config.references.contains(&id)
+            || config.fallback.len() > 5
+            || config.roles.len() > 64
+            || config.roles.values().any(|s| s.len() > 300)
+            || config.emotion.len() > 120
+            || config.layout.to_string().len() > 65536
             || config.prompt.len() > 8192
             || config.story.len() > 8192
             || config.rules.len() > 1000

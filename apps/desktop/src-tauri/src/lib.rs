@@ -2,6 +2,7 @@ pub mod batch;
 pub mod cloud;
 pub mod distribution;
 mod exchange;
+pub mod media;
 mod profile;
 pub mod story;
 mod studio;
@@ -12,6 +13,7 @@ mod ai;
 pub use ai::Request;
 mod font;
 pub use font::{read_font, Font};
+pub mod editions;
 mod editor;
 pub use editor::Command;
 use localize_core::{progress, Entry, Progress};
@@ -49,6 +51,12 @@ fn valid_language(source: &str) -> bool {
         })
 }
 impl Library {
+    pub fn edition(&mut self, id: Uuid, target: &str) -> Result<Uuid> {
+        if !valid_language(target) {
+            return Err("Mã ngôn ngữ không hợp lệ.".into());
+        }
+        self.0.new_edition(id, target)
+    }
     pub fn correct_source(&self, id: Uuid, expected: &str, source: &str) -> Result<()> {
         if !valid_language(source) {
             return Err("Mã ngôn ngữ không hợp lệ.".into());
@@ -69,7 +77,7 @@ impl Library {
         self.extract_named(hit, source, target, None)
     }
     pub fn build_trial(&self, id: Uuid, root: &Path, parent: &Path) -> Result<PathBuf> {
-        let project = self.0.project(id)?;
+        let project = self.resolve(id, false)?;
         if !trial_available(&project) {
             return Err("Hãy trích xuất từ game gốc trước khi dựng thử.".into());
         }
@@ -157,6 +165,9 @@ impl Detection {
         }
         if self.capabilities.trial {
             localize_adapters::parallel::attach(&self.root, &mut project.entries, source);
+        }
+        if self.engine == "tyrano" {
+            localize_adapters::parallel::tyrano(&self.root, &mut project.entries, source);
         }
         if self.engine == "renpy" {
             localize_adapters::parallel::renpy(&self.root, &mut project.entries, source)
@@ -343,7 +354,7 @@ impl Library {
         }
         match action {
             "install" => {
-                let mut patch = localize_patcher::create(&p, "local", "Bản thử tại chỗ", true)?;
+                let mut patch = self.package(id, "local", "Bản thử tại chỗ", true, false)?;
                 if let Some(bytes) = font {
                     patch = patch.with_font(bytes)?;
                 }

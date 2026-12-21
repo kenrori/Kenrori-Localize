@@ -48,8 +48,16 @@ fn category(e: &Entry) -> &'static str {
 }
 pub fn annotate(e: &mut Entry) {
     let category = category(e);
+    let hint = crate::editions::menu(&e.text);
+    let scene = e.extra.remove("scene");
     e.loc = Value::Null;
     e.extra.clear();
+    if let Some(hint) = hint {
+        e.extra.insert("menuHint".into(), json!(hint));
+    }
+    if let Some(info) = scene {
+        e.extra.insert("scene".into(), info);
+    }
     e.extra.insert("category".into(), json!(category));
 }
 impl Library {
@@ -59,6 +67,10 @@ impl Library {
             if self.0.engine(*r)? != engine {
                 return Err("Cần bản tham khảo cùng engine.".into());
             }
+        }
+        if config.switchable && !matches!(engine.as_str(), "renpy" | "rpgmaker_mv" | "rpgmaker_mz")
+        {
+            return Err("Engine chưa hỗ trợ chuyển trong game.".into());
         }
         self.0.set_studio(id, config)
     }
@@ -86,9 +98,21 @@ impl Library {
                     Some((&e.id, e.extra.get("parallel_warning")?.get(lang)?.as_str()?))
                 })
                 .collect();
+            let mut conflicts = conflicts;
+            let mut rows = rows;
+            for e in entries {
+                if let Some(&t) = rows.get(&e.id) {
+                    if !localize_core::qa("", &e.text, t).errors.is_empty() {
+                        conflicts.insert(&e.id, t);
+                        rows.remove(&e.id);
+                    }
+                }
+            }
             refs.push(json!({"language":lang,"id":format!("local-{lang}"),"rows":rows,"conflicts":conflicts,"match":"Cùng trường dữ liệu"}));
         }
+        let family = self.0.editions(id)?;
         for other in &config.references {
+            let sibling = family.iter().any(|(key, _)| *key == other.to_string());
             let Ok(p) = self.0.project(*other) else {
                 continue;
             };
@@ -99,19 +123,34 @@ impl Library {
             let mut rows = BTreeMap::new();
             for e in entries {
                 if let Some(b) = by_id.get(&e.id).filter(|b| compatible(e, b)) {
-                    rows.insert(&e.id, &b.text);
+                    if !sibling {
+                        rows.insert(&e.id, &b.text);
+                    } else if b.text == e.text
+                        && b.reviewed
+                        && !b.needs_review
+                        && !b.translation.trim().is_empty()
+                        && localize_core::qa(&p.engine, &e.text, &b.translation)
+                            .errors
+                            .is_empty()
+                    {
+                        rows.insert(&e.id, &b.translation);
+                    }
                 }
             }
             let mut conflicts = BTreeMap::new();
             for e in entries {
                 if let Some(b) = by_id.get(&e.id) {
-                    if !rows.contains_key(&e.id) && e.kind == b.kind && e.file == b.file && !b.skip
+                    if !rows.contains_key(&e.id)
+                        && (!sibling || !b.translation.is_empty())
+                        && e.kind == b.kind
+                        && e.file == b.file
+                        && !b.skip
                     {
-                        conflicts.insert(&e.id, &b.text);
+                        conflicts.insert(&e.id, if sibling { &b.translation } else { &b.text });
                     }
                 }
             }
-            refs.push(json!({"language":p.source_lang,"id":other,"rows":rows,"conflicts":conflicts,"match":"Khớp vị trí và ngữ cảnh"}));
+            refs.push(json!({"language":if sibling{p.target_lang}else{p.source_lang},"id":other,"rows":rows,"conflicts":conflicts,"match":"Khớp vị trí và ngữ cảnh"}));
         }
         refs.sort_by_key(|c| {
             config
@@ -121,7 +160,7 @@ impl Library {
                 .unwrap_or(usize::MAX)
         });
         Ok(
-            json!({"flags":self.0.flags(id)?,"settings":config,"locales":locales,"columns":refs,"pending":self.0.pending(id)?}),
+            json!({"coverage":crate::editions::report(entries,&locales),"editions":self.0.editions(id)?,"flags":self.0.flags(id)?,"settings":config,"locales":locales,"columns":refs,"pending":self.0.pending(id)?}),
         )
     }
     pub fn queue(&mut self, id: Uuid, keys: Vec<String>) -> Result<usize> {
@@ -172,11 +211,23 @@ impl Library {
                     }
                 }
             }
+            let family = self.0.editions(id)?;
             for r in &settings.references {
                 if let Ok(b) = self.0.row(*r, &entry.id) {
                     if compatible(&entry, &b) {
-                        let (other, lang, _) = self.0.languages(*r)?;
-                        if other == engine {
+                        let (other, lang, target) = self.0.languages(*r)?;
+                        if family.iter().any(|(key, _)| *key == r.to_string()) {
+                            if b.text == entry.text
+                                && b.reviewed
+                                && !b.needs_review
+                                && !b.translation.trim().is_empty()
+                                && localize_core::qa(&engine, &b.text, &b.translation)
+                                    .errors
+                                    .is_empty()
+                            {
+                                sources.push((r.to_string(), target, b.translation));
+                            }
+                        } else if other == engine {
                             sources.push((r.to_string(), lang, b.text));
                         }
                     }
@@ -197,7 +248,12 @@ impl Library {
                 .0
                 .neighbours(id, &entry)?
                 .into_iter()
-                .filter(|r| r.id != entry.id)
+                .take_while(|r| !settings.spoiler_safe || r.id != entry.id)
+                .filter(|r| {
+                    r.id != entry.id
+                        && r.extra.get("scene").and_then(|v| v.get("label"))
+                            == entry.extra.get("scene").and_then(|v| v.get("label"))
+                })
                 .map(|r| json!([r.speaker, r.text]))
                 .collect::<Vec<_>>();
             let speech: Vec<_> = self
@@ -206,7 +262,11 @@ impl Library {
                 .into_iter()
                 .map(|r| json!({"from":r.from,"to":r.to,"address":r.address}))
                 .collect();
-            extra = json!({"story":settings.story,"speech":speech,"referencePriority":order,"speaker":entry.speaker,"nearby":lines,"glossary":terms,"characters":settings.characters,"style":settings.prompt});
+            let roles = sources
+                .iter()
+                .filter_map(|(key, lang, _)| settings.roles.get(key).map(|s| json!([lang, s])))
+                .collect::<Vec<_>>();
+            extra = json!({"tone":settings.emotion,"referenceRoles":roles,"story":if settings.spoiler_safe {""} else {&settings.story},"speech":speech,"referencePriority":order,"speaker":entry.speaker,"nearby":lines,"glossary":terms,"characters":settings.characters,"style":settings.prompt});
             if extra.to_string().len() > 32768 {
                 return Err("Ngữ cảnh quá dài.".into());
             }

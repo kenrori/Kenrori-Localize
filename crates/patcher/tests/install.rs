@@ -139,3 +139,30 @@ fn bad_manifest_and_exe() {
         assert!(exe.status().unwrap().success());
     }
 }
+
+#[test]
+fn switchable_roundtrip_both_generations() {
+    for mz in [true, false] {
+        let d = tempdir().unwrap();
+        let root = d.path();
+        let (plain, update) = sample(root, mz);
+        let plugin = root.join("js/plugins.js");
+        let data = root.join("data/Items.json");
+        let old = fs::read(&data).unwrap();
+        let dynamic = update.with_switch().unwrap();
+        install(root, &dynamic).unwrap();
+        assert_eq!(fs::read(&data).unwrap(), old);
+        let script = fs::read_to_string(&plugin).unwrap();
+        assert!(script.is_ascii() && script.contains(r"H\u1ed3i 100 HP"));
+        install(root, &plain).unwrap();
+        assert_eq!(fs::read(&plugin).unwrap(), b"/* custom */");
+        install(root, &dynamic).unwrap();
+        assert_eq!(fs::read(&data).unwrap(), old);
+        fs::write(&plugin, b"external").unwrap();
+        assert!(remove(root).is_err());
+        fs::write(&plugin, b"/* custom */").unwrap();
+        repair(root).unwrap();
+        remove(root).unwrap();
+        assert_eq!(fs::read(&plugin).unwrap(), b"/* custom */");
+    }
+}

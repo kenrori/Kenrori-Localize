@@ -2,6 +2,7 @@
 pub mod extended;
 pub mod language;
 pub mod parallel;
+mod scenes;
 mod script;
 mod splice;
 pub mod text;
@@ -360,4 +361,31 @@ pub fn render(
         return Err("Dữ liệu sau dịch không đúng.".into());
     }
     Ok(output.into_bytes())
+}
+
+/// Regenerate the editable fields (including mirrored choice labels) from the clean game.
+pub fn runtime_edits(
+    file: &str,
+    original: &[u8],
+    edits: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, (String, String)>> {
+    let name = file.strip_prefix("data/").ok_or("Sai đường dẫn")?;
+    let mut rows = vec![];
+    script::collect(
+        name,
+        &serde_json::from_str(std::str::from_utf8(original)?.trim_start_matches('\u{feff}'))?,
+        &mut rows,
+    )?;
+    let mut table = BTreeMap::new();
+    for e in rows {
+        if let Some(text) = edits.get(&e.id) {
+            for loc in e.loc.as_array().ok_or("Thiếu vị trí")? {
+                table.insert(
+                    loc.as_str().ok_or("Vị trí không hợp lệ")?.into(),
+                    (e.text.clone(), text.clone()),
+                );
+            }
+        }
+    }
+    Ok(table)
 }

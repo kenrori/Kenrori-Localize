@@ -27,6 +27,8 @@ pub struct Patch {
     source: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     font: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    switchable: bool,
     checksum: String,
 }
 impl Patch {
@@ -44,6 +46,16 @@ impl Patch {
                     "rpgmaker_mv" | "rpgmaker_mz" | "renpy" | "tyrano" | "unity"
                 )
             || self.font.is_some() && self.engine != "renpy"
+            || self.switchable
+                && (!matches!(
+                    self.engine.as_str(),
+                    "renpy" | "rpgmaker_mv" | "rpgmaker_mz"
+                ) || self.target.is_empty()
+                    || self.target.len() > 32
+                    || !self
+                        .target
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_')))
             || self.version.is_empty()
             || self.version.len() > 48
             || !self
@@ -109,6 +121,7 @@ pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<P
             String::new()
         },
         font: None,
+        switchable: false,
         checksum: String::new(),
     };
     patch.checksum = patch.digest()?;
@@ -157,6 +170,12 @@ pub fn archive(out: &Path, p: &Patch, exe: &[u8]) -> Result<()> {
 }
 
 impl Patch {
+    pub fn with_switch(mut self) -> Result<Self> {
+        self.switchable = true;
+        self.checksum = self.digest()?;
+        self.validate()?;
+        Ok(self)
+    }
     pub fn with_font(mut self, bytes: &[u8]) -> Result<Self> {
         use base64::{prelude::BASE64_STANDARD, Engine};
         if self.engine != "renpy"

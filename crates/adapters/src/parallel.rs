@@ -317,3 +317,96 @@ pub fn renpy(root: &Path, entries: &mut [Entry], source: &str) {
         }
     }
 }
+
+/// Read only sibling data_<locale>/scenario trees. Paths come from freshly
+/// extracted .ks files. Offsets within a file vary with encoded text length.
+pub fn tyrano(root: &Path, rows: &mut [Entry], source: &str) {
+    let mut budget = 96 * 1024 * 1024u64;
+    for prefix in text::TYRANO_ROOTS {
+        let folder = root.join(prefix);
+        if folder.canonicalize().ok().as_deref() != Some(&folder) {
+            continue;
+        }
+        let mut groups = BTreeMap::<String, Vec<usize>>::new();
+        let base = format!("{prefix}data/scenario/");
+        for (index, row) in rows.iter().enumerate() {
+            if let Some(rel) = row.file.strip_prefix(&base).filter(|s| {
+                s.ends_with(".ks")
+                    && !s.contains(['\\', ':'])
+                    && !s.split('/').any(|p| p == ".." || p.is_empty())
+            }) {
+                groups.entry(rel.into()).or_default().push(index);
+            }
+        }
+        if groups.is_empty() {
+            continue;
+        }
+        let Ok(items) = fs::read_dir(&folder) else {
+            continue;
+        };
+        let mut choices = BTreeMap::<String, Vec<PathBuf>>::new();
+        for item in items.take(4096).flatten() {
+            let name = item.file_name().to_string_lossy().into_owned();
+            let Some(code) = name
+                .strip_prefix("data_")
+                .or_else(|| name.strip_prefix("data-"))
+                .and_then(locale)
+            else {
+                continue;
+            };
+            if !code.eq_ignore_ascii_case(source) && item.file_type().is_ok_and(|t| t.is_dir()) {
+                choices
+                    .entry(code)
+                    .or_default()
+                    .push(item.path().join("scenario"));
+            }
+        }
+        for (code, dirs) in choices.into_iter().take(16) {
+            let [dir] = dirs.as_slice() else { continue };
+            if dir.canonicalize().as_ref().ok() != Some(dir) {
+                continue;
+            }
+            for (rel, indices) in &groups {
+                let path = dir.join(rel);
+                if path.canonicalize().as_ref().ok() != Some(&path) {
+                    continue;
+                }
+                let Ok(meta) = path.metadata() else { continue };
+                if !meta.is_file() || meta.len() > budget.min(8 * 1024 * 1024) {
+                    continue;
+                }
+                budget -= meta.len();
+                let Ok(raw) = fs::read(&path) else { continue };
+                let Ok(decoded) = text::decode_ks(&raw) else {
+                    continue;
+                };
+                let data = decoded.trim_start_matches('\u{feff}');
+                let mut secondary = vec![];
+                text::tyrano(&rows[indices[0]].file, data, &mut secondary);
+                crate::scenes::attach("tyrano", data, &mut secondary);
+                let by_id: HashMap<_, _> = secondary.iter().map(|e| (&e.id, e)).collect();
+                for &index in indices {
+                    let row = &mut rows[index];
+                    let Some(other) = by_id.get(&row.id) else {
+                        continue;
+                    };
+                    if row.kind != other.kind
+                        || row.speaker != other.speaker
+                        || row.extra.get("context") != other.extra.get("context")
+                        || row.extra.get("scene") != other.extra.get("scene")
+                        || row.loc[1] != other.loc[1]
+                    {
+                        continue;
+                    }
+                    let field = if qa("tyrano", &row.text, &other.text).errors.is_empty() {
+                        "parallel"
+                    } else {
+                        "parallel_warning"
+                    };
+                    row.extra.entry(field.into()).or_insert_with(|| json!({}))[&code] =
+                        json!(other.text);
+                }
+            }
+        }
+    }
+}

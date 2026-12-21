@@ -16,6 +16,28 @@ fn main() -> Result<()> {
     let id = db.extract_game(&hit, &args[3], target)?;
     let view = db.open_project(id)?;
     println!("{engine}: {} segments", view.entries.len());
+    if matches!(engine.as_str(), "renpy" | "tyrano" | "kirikiri" | "vnm") {
+        let indexed = db.media(id, root)?;
+        let marked = view
+            .entries
+            .iter()
+            .filter(|e| e.extra.contains_key("scene"))
+            .count();
+        let count = |key: &str| {
+            view.entries
+                .iter()
+                .filter(|e| e.extra.get("scene").and_then(|s| s.get(key)).is_some())
+                .count()
+        };
+        let mut decoded = 0;
+        for (i, a) in indexed.files.iter().enumerate().take(60) {
+            if a.mime.starts_with("image/") && indexed.load(i)?["uri"].as_str().is_some() {
+                decoded += 1
+            }
+        }
+        println!("{marked} with cues, {} backgrounds, {} jumps, {} assets, {decoded} images read, layout {:?}",count("bg"),count("jump"),indexed.files.len(),indexed.layout);
+    }
+    println!("Coverage {}", view.studio["coverage"]);
     let languages = view.studio["locales"].as_array().unwrap();
     if matches!(
         engine.as_str(),

@@ -529,8 +529,11 @@ impl Reader<'_> {
             });
         for r in rows.records().flatten().take(500000) {
             if let Some(probe) = self.probe.as_mut() {
-                for (i, _) in &langs {
+                for (i, lang) in &langs {
                     if let Some(t) = r.get(*i) {
+                        if !t.trim().is_empty() {
+                            *probe.languages.entry(lang.clone()).or_default() += 1;
+                        }
                         probe.observe(t)
                     }
                 }
