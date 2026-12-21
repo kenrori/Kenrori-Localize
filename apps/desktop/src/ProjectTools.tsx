@@ -1,3 +1,4 @@
+import { PackageBuilder, Capture } from "./Utilities";
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -183,6 +184,10 @@ export function ProjectTools({
       >
         <PanelRight />
       </button>
+      <Capture p={p} entries={v.entries} go={go} disabled={disabled} />
+      {(v.native_patch || v.trial_available) && (
+        <PackageBuilder p={p} disabled={disabled || running} />
+      )}
       <button title="Chế độ tập trung" aria-pressed={focus} onClick={onFocus}>
         {focus ? <Minimize2 /> : <Maximize2 />}
       </button>

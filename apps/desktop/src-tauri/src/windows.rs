@@ -386,6 +386,10 @@ pub fn start() {
             audit,
             queue,
             wave,
+            check_version,
+            fetch_version,
+            build_package,
+            recognize,
             analyze,
             models,
             translate,
@@ -749,6 +753,140 @@ async fn analyze(
             .map_err(message)?
         };
         service.analyze(&task, &secret(&service)?).map_err(message)
+    })
+    .await
+    .map_err(message)?
+}
+
+#[tauri::command]
+async fn check_version() -> Reply<Option<kenrori_localize::distribution::Update>> {
+    tauri::async_runtime::spawn_blocking(|| {
+        kenrori_localize::distribution::check().map_err(message)
+    })
+    .await
+    .map_err(message)?
+}
+#[tauri::command]
+async fn fetch_version(tag: String) -> Reply<bool> {
+    let Some(dir) = rfd::FileDialog::new()
+        .set_title("Lưu ZIP phiên bản mới")
+        .pick_folder()
+    else {
+        return Ok(false);
+    };
+    let dir = local_path(&dir, true).map_err(message)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        kenrori_localize::distribution::download(&tag, &dir)
+            .map(|_| true)
+            .map_err(message)
+    })
+    .await
+    .map_err(message)?
+}
+#[tauri::command]
+async fn build_package(
+    state: State<'_, Session>,
+    id: Uuid,
+    version: String,
+    notes: String,
+    rights: bool,
+    reviewed: bool,
+) -> Reply<Option<usize>> {
+    let lib = state.lib.clone();
+    let patch = tauri::async_runtime::spawn_blocking(move || {
+        lib.lock()
+            .map_err(message)?
+            .package(id, &version, &notes, rights, reviewed)
+            .map_err(message)
+    })
+    .await
+    .map_err(message)??;
+    let path = std::env::current_exe()
+        .map_err(message)?
+        .with_file_name("kenrori-localize-patcher.exe");
+    if path.is_symlink()
+        || !path.is_file()
+        || path.metadata().map_err(message)?.len() > 128 * 1024 * 1024
+    {
+        return Err("Cần Patcher cùng thư mục với ứng dụng.".into());
+    }
+    let exe = fs::read(path).map_err(message)?;
+    let Some(out) = rfd::FileDialog::new()
+        .set_title("Tạo bộ cài bản dịch")
+        .set_file_name(format!("Kenrori-{}.zip", patch.version))
+        .add_filter("ZIP", &["zip"])
+        .save_file()
+    else {
+        return Ok(None);
+    };
+    let dir = local_path(out.parent().ok_or("Chưa chọn thư mục")?, true).map_err(message)?;
+    if out
+        .extension()
+        .is_none_or(|ext| !ext.eq_ignore_ascii_case("zip"))
+        || out
+            .file_name()
+            .is_none_or(|s| s.to_string_lossy().contains(':'))
+    {
+        return Err("Chọn tệp ZIP mới.".into());
+    }
+    let output = dir.join(out.file_name().ok_or("Thiếu tên tệp")?);
+    tauri::async_runtime::spawn_blocking(move || {
+        localize_patcher::archive(&output, &patch, &exe).map_err(message)?;
+        Ok(Some(patch.edits.len()))
+    })
+    .await
+    .map_err(message)?
+}
+
+#[tauri::command]
+async fn recognize(language: String, width: i32, height: i32, pixels: String) -> Reply<String> {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    if !(1..=2600).contains(&width)
+        || !(1..=2600).contains(&height)
+        || pixels.len() > 10 * 1024 * 1024
+        || language.len() > 24
+    {
+        return Err("Ảnh hoặc mã ngôn ngữ không hợp lệ.".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        use ::windows::{
+            core::HSTRING,
+            Globalization::Language,
+            Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap},
+            Media::Ocr::OcrEngine,
+            Storage::Streams::DataWriter,
+            Win32::System::WinRT::{RoInitialize, RoUninitialize, RO_INIT_MULTITHREADED},
+        };
+        let bytes = STANDARD.decode(pixels).map_err(message)?;
+        if bytes.len() != (width * height) as usize {
+            return Err("Kích thước ảnh không hợp lệ.".into());
+        }
+        // This blocking thread owns its successful WinRT initialization only.
+        unsafe {
+            RoInitialize(RO_INIT_MULTITHREADED).map_err(message)?;
+        }
+        struct Apartment;
+        impl Drop for Apartment {
+            fn drop(&mut self) {
+                unsafe { RoUninitialize() }
+            }
+        }
+        let _guard = Apartment;
+        let lang = Language::CreateLanguage(&HSTRING::from(&language)).map_err(message)?;
+        let engine = OcrEngine::TryCreateFromLanguage(&lang)
+            .map_err(|_| format!("Cài gói OCR {language} trong Windows Settings trước."))?;
+        let writer = DataWriter::new().map_err(message)?;
+        writer.WriteBytes(&bytes).map_err(message)?;
+        let buffer = writer.DetachBuffer().map_err(message)?;
+        let bmp =
+            SoftwareBitmap::CreateCopyFromBuffer(&buffer, BitmapPixelFormat::Gray8, width, height)
+                .map_err(message)?;
+        let result = engine
+            .RecognizeAsync(&bmp)
+            .map_err(message)?
+            .join()
+            .map_err(message)?;
+        result.Text().map(|t| t.to_string()).map_err(message)
     })
     .await
     .map_err(message)?

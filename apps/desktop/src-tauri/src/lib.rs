@@ -1,5 +1,6 @@
 pub mod batch;
 pub mod cloud;
+pub mod distribution;
 mod exchange;
 mod profile;
 pub mod story;
