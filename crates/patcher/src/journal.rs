@@ -102,9 +102,17 @@ fn for_file(
             table.insert(&file[5..], entries);
         }
         let params = serde_json::to_string(&(p.project, p.target.clone(), table))?;
-        let literal = serde_json::to_string(&params)?
-            .replace('\u{2028}', "\\u2028")
-            .replace('\u{2029}', "\\u2029");
+        // A launcher may omit the page charset. Escape the JSON string as ASCII
+        // UTF-16 code units, including surrogate pairs for non-BMP characters.
+        let mut literal = String::new();
+        for unit in serde_json::to_string(&params)?.encode_utf16() {
+            if unit <= 127 {
+                literal.push(unit as u8 as char)
+            } else {
+                use std::fmt::Write;
+                write!(literal, "\\u{unit:04x}")?;
+            }
+        }
         let mut out = original.to_vec();
         out.extend_from_slice(b"\n;");
         out.extend_from_slice(include_bytes!("language.js"));

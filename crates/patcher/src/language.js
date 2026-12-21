@@ -1,4 +1,4 @@
-// Kenrori Localize · MV / MZ. The appended argument is JSON data from validated fields.
+// Kenrori Localize - MV / MZ. The appended argument is JSON data from validated fields.
 (function (config) {
     "use strict";
     var key = "kenrori.language." + config[0], active = true, attempts = 0;

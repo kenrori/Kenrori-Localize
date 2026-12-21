@@ -152,7 +152,8 @@ fn switchable_roundtrip_both_generations() {
         let dynamic = update.with_switch().unwrap();
         install(root, &dynamic).unwrap();
         assert_eq!(fs::read(&data).unwrap(), old);
-        assert!(fs::read_to_string(&plugin).unwrap().contains("Hồi 100 HP"));
+        let script = fs::read_to_string(&plugin).unwrap();
+        assert!(script.is_ascii() && script.contains(r"H\u1ed3i 100 HP"));
         install(root, &plain).unwrap();
         assert_eq!(fs::read(&plugin).unwrap(), b"/* custom */");
         install(root, &dynamic).unwrap();
