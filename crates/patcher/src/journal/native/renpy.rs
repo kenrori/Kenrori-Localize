@@ -63,14 +63,6 @@ pub(super) fn prepare(clean: &Project, patch: &Patch) -> Result<Files> {
     config.replace_text = _kl_chain(config.replace_text, _kl_text)
 "#,
     );
-    if let Some(encoded) = &patch.font {
-        let bytes = BASE64_STANDARD.decode(encoded)?;
-        font(&bytes)?;
-        files.insert(FONT.into(), bytes);
-        script.push_str(r#"    for _kl_style in ("default", "say_dialogue", "say_label", "say_thought", "button_text", "choice_button_text", "nvl_dialogue", "input", "label_text", "text", "menu_choice"):
-        getattr(style, _kl_style).font = "kenrori-localize.ttf"
-"#);
-    }
     if patch.switchable {
         script = script.replace(
             "return mapping.get(s, s)",
@@ -82,16 +74,43 @@ pub(super) fn prepare(clean: &Project, patch: &Patch) -> Result<Files> {
     def _kl_toggle():
         persistent._kl_{0} = not _kl_active()
         renpy.save_persistent()
-        renpy.restart_interaction()
-    config.overlay_screens.append("kenrori_language")
+"#,
+            patch.project.simple()
+        ));
+        if patch.font.is_some() {
+            script.push_str("        _kl_set_fonts()\n        style.rebuild()\n");
+        }
+        script.push_str("        renpy.restart_interaction()\n");
+    }
+    if let Some(encoded) = &patch.font {
+        let bytes = BASE64_STANDARD.decode(encoded)?;
+        font(&bytes)?;
+        files.insert(FONT.into(), bytes);
+        if patch.switchable {
+            script.push_str(r#"    _kl_styles = ("default", "say_dialogue", "say_label", "say_thought", "button_text", "choice_button_text", "nvl_dialogue", "input", "label_text", "text", "menu_choice")
+    _kl_fonts = {n: getattr(style, n).font for n in _kl_styles}
+    def _kl_set_fonts():
+        for n in _kl_styles:
+            getattr(style, n).font = "kenrori-localize.ttf" if _kl_active() else _kl_fonts[n]
+    _kl_set_fonts()
+    style.rebuild()
+"#);
+        } else {
+            script.push_str(r#"    for _kl_style in ("default", "say_dialogue", "say_label", "say_thought", "button_text", "choice_button_text", "nvl_dialogue", "input", "label_text", "text", "menu_choice"):
+        getattr(style, _kl_style).font = "kenrori-localize.ttf"
+"#);
+        }
+    }
+    if patch.switchable {
+        script.push_str(&format!(
+            r#"    config.overlay_screens.append("kenrori_language")
 screen kenrori_language():
     zorder 210
-    textbutton ("{1}" if _kl_active() else "Original"):
+    textbutton ("{}" if _kl_active() else "Original"):
         xalign 0.98
         yalign 0.025
         action Function(_kl_toggle)
 "#,
-            patch.project.simple(),
             patch.target.to_ascii_uppercase()
         ));
     }
