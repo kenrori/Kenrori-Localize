@@ -117,7 +117,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
         match version {
-            0..=6 => {
+            0..=7 => {
                 if backup {
                     db.backup(
                         DatabaseName::Main,
@@ -144,10 +144,17 @@ impl Store {
                 if version < 6 {
                     tx.execute_batch(studio::MIGRATION)?;
                 }
-                tx.execute_batch(activity::MIGRATION)?;
+                if version < 7 {
+                    tx.execute_batch(activity::MIGRATION)?;
+                }
+                tx.execute_batch(
+                    "ALTER TABLE projects ADD COLUMN family TEXT;
+                  CREATE INDEX project_family ON projects(family);
+                  PRAGMA user_version=8;",
+                )?;
                 tx.commit()?;
             }
-            7 => {}
+            8 => {}
             _ => return Err("Phiên bản dữ liệu không được hỗ trợ".into()),
         }
         Ok(Self { db })
@@ -168,6 +175,42 @@ impl Store {
     }
 
     pub fn import_bytes(&mut self, raw: &[u8], name: &str, copy: bool) -> Result<Uuid> {
+        self.insert(raw, name, copy, None)
+    }
+    pub fn editions(&self, id: Uuid) -> Result<Vec<(String, String)>> {
+        let mut q=self.db.prepare("SELECT id,json_extract(metadata,'$.target_lang') FROM live_projects WHERE COALESCE(family,id)=(SELECT COALESCE(family,id) FROM live_projects WHERE id=?) ORDER BY 2")?;
+        let rows = q.query_map([id.to_string()], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+    pub fn new_edition(&mut self, id: Uuid, target: &str) -> Result<Uuid> {
+        let mut p = self.project(id)?;
+        if target.is_empty()
+            || target.eq_ignore_ascii_case(&p.source_lang)
+            || self
+                .editions(id)?
+                .iter()
+                .any(|(_, code)| code.eq_ignore_ascii_case(target))
+        {
+            return Err("Ngôn ngữ này đã có trong dự án.".into());
+        }
+        // A CSV or catalog slot may not exist for the new language. Patching
+        // still resolves every key against a fresh extraction for that slot.
+        p.target_lang = target.into();
+        p.project_id = None;
+        for e in &mut p.entries {
+            e.translation.clear();
+            e.reviewed = false;
+            e.needs_review = false;
+            e.revision = 0;
+        }
+        let name: String = self.db.query_row(
+            "SELECT name FROM live_projects WHERE id=?",
+            [id.to_string()],
+            |r| r.get(0),
+        )?;
+        self.insert(&serde_json::to_vec(&p)?, &name, true, Some(id))
+    }
+    fn insert(&mut self, raw: &[u8], name: &str, copy: bool, parent: Option<Uuid>) -> Result<Uuid> {
         let (mut p, report) = parse(raw)?;
         if !report.duplicates.is_empty() {
             return Err("ID câu bị thiếu hoặc trùng".into());
@@ -213,6 +256,13 @@ impl Store {
             )?;
             for (index, entry) in entries.iter().enumerate() {
                 stmt.execute(params![id, index, entry.id, serde_json::to_string(entry)?])?;
+            }
+        }
+        if let Some(parent) = parent {
+            let parent = parent.to_string();
+            let changed=tx.execute("UPDATE projects SET family=(SELECT COALESCE(family,id) FROM live_projects WHERE id=?1), details=(SELECT details FROM live_projects WHERE id=?1) WHERE id=?2 AND EXISTS(SELECT 1 FROM live_projects WHERE id=?1) AND NOT EXISTS (SELECT 1 FROM projects WHERE COALESCE(family,id)=(SELECT COALESCE(family,id) FROM live_projects WHERE id=?1) AND lower(json_extract(metadata,'$.target_lang'))=lower(?3))",params![parent,id,p.target_lang])?;
+            if changed != 1 {
+                return Err("Bản ngôn ngữ đã có, hãy kiểm tra cả Thùng rác.".into());
             }
         }
         p.entries = entries;
@@ -282,7 +332,7 @@ mod migration_tests {
                 store
                     .db
                     .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?,
-                7
+                8
             );
         }
         let copies: Vec<_> = fs::read_dir(tmp.path())?

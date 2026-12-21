@@ -48,8 +48,16 @@ fn category(e: &Entry) -> &'static str {
 }
 pub fn annotate(e: &mut Entry) {
     let category = category(e);
+    let hint = crate::editions::menu(&e.text);
+    let scene = e.extra.remove("scene");
     e.loc = Value::Null;
     e.extra.clear();
+    if let Some(hint) = hint {
+        e.extra.insert("menuHint".into(), json!(hint));
+    }
+    if let Some(info) = scene {
+        e.extra.insert("scene".into(), info);
+    }
     e.extra.insert("category".into(), json!(category));
 }
 impl Library {
@@ -59,6 +67,10 @@ impl Library {
             if self.0.engine(*r)? != engine {
                 return Err("Cần bản tham khảo cùng engine.".into());
             }
+        }
+        if config.switchable && !matches!(engine.as_str(), "renpy" | "rpgmaker_mv" | "rpgmaker_mz")
+        {
+            return Err("Engine chưa hỗ trợ chuyển trong game.".into());
         }
         self.0.set_studio(id, config)
     }
@@ -86,6 +98,16 @@ impl Library {
                     Some((&e.id, e.extra.get("parallel_warning")?.get(lang)?.as_str()?))
                 })
                 .collect();
+            let mut conflicts = conflicts;
+            let mut rows = rows;
+            for e in entries {
+                if let Some(&t) = rows.get(&e.id) {
+                    if !localize_core::qa("", &e.text, t).errors.is_empty() {
+                        conflicts.insert(&e.id, t);
+                        rows.remove(&e.id);
+                    }
+                }
+            }
             refs.push(json!({"language":lang,"id":format!("local-{lang}"),"rows":rows,"conflicts":conflicts,"match":"Cùng trường dữ liệu"}));
         }
         for other in &config.references {
@@ -121,7 +143,7 @@ impl Library {
                 .unwrap_or(usize::MAX)
         });
         Ok(
-            json!({"flags":self.0.flags(id)?,"settings":config,"locales":locales,"columns":refs,"pending":self.0.pending(id)?}),
+            json!({"coverage":crate::editions::report(entries,&locales),"editions":self.0.editions(id)?,"flags":self.0.flags(id)?,"settings":config,"locales":locales,"columns":refs,"pending":self.0.pending(id)?}),
         )
     }
     pub fn queue(&mut self, id: Uuid, keys: Vec<String>) -> Result<usize> {
@@ -197,7 +219,12 @@ impl Library {
                 .0
                 .neighbours(id, &entry)?
                 .into_iter()
-                .filter(|r| r.id != entry.id)
+                .take_while(|r| !settings.spoiler_safe || r.id != entry.id)
+                .filter(|r| {
+                    r.id != entry.id
+                        && r.extra.get("scene").and_then(|v| v.get("label"))
+                            == entry.extra.get("scene").and_then(|v| v.get("label"))
+                })
                 .map(|r| json!([r.speaker, r.text]))
                 .collect::<Vec<_>>();
             let speech: Vec<_> = self
@@ -206,7 +233,11 @@ impl Library {
                 .into_iter()
                 .map(|r| json!({"from":r.from,"to":r.to,"address":r.address}))
                 .collect();
-            extra = json!({"story":settings.story,"speech":speech,"referencePriority":order,"speaker":entry.speaker,"nearby":lines,"glossary":terms,"characters":settings.characters,"style":settings.prompt});
+            let roles = sources
+                .iter()
+                .filter_map(|(key, lang, _)| settings.roles.get(key).map(|s| json!([lang, s])))
+                .collect::<Vec<_>>();
+            extra = json!({"tone":settings.emotion,"referenceRoles":roles,"story":if settings.spoiler_safe {""} else {&settings.story},"speech":speech,"referencePriority":order,"speaker":entry.speaker,"nearby":lines,"glossary":terms,"characters":settings.characters,"style":settings.prompt});
             if extra.to_string().len() > 32768 {
                 return Err("Ngữ cảnh quá dài.".into());
             }

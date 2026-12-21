@@ -1,0 +1,152 @@
+//! Resolve explicit fallback on an export copy, never on the editable project.
+use super::*;
+use localize_core::{qa, Project};
+use serde_json::{json, Value};
+use std::collections::BTreeSet;
+impl Library {
+    pub fn resolve(&self, id: Uuid, reviewed: bool) -> Result<Project> {
+        let mut project = self.0.project(id)?;
+        let settings = self.0.studio(id)?;
+        let columns = if settings.fallback.is_empty() {
+            vec![]
+        } else {
+            let mut view = self.studio(id, &project.entries)?;
+            let mut selected = vec![];
+            for key in &settings.fallback {
+                let col = view["columns"]
+                    .as_array_mut()
+                    .and_then(|cols| cols.iter_mut().find(|c| c["id"] == *key))
+                    .ok_or("Nguồn dự phòng không còn. Kiểm tra Tham khảo.")?;
+                selected.push(col["rows"].take());
+            }
+            selected
+        };
+        for e in &mut project.entries {
+            if reviewed && !e.reviewed {
+                e.translation.clear()
+            }
+            if reviewed || e.skip || e.needs_review || !e.translation.trim().is_empty() {
+                continue;
+            }
+            for col in &columns {
+                if let Some(s) = col.get(&e.id).and_then(Value::as_str).filter(|s| {
+                    !s.trim().is_empty() && qa(&project.engine, &e.text, s).errors.is_empty()
+                }) {
+                    e.translation = s.into();
+                    break;
+                }
+            }
+        }
+        Ok(project)
+    }
+    pub fn catalog(&self, id: Uuid, mode: &str, reviewed: bool) -> Result<Vec<u8>> {
+        let p = self.resolve(id, reviewed)?;
+        let quote = |s: &str| serde_json::to_string(s).unwrap();
+        let csv = |s: &str| format!("\"{}\"", s.replace('"', "\"\""));
+        let code = &p.target_lang;
+        if !valid_language(code) {
+            return Err("Kiểm tra mã đích.".into());
+        }
+        let mut out=match mode{
+            "po"=>format!("msgid \"\"\nmsgstr \"\"\n\"Language: {code}\\n\"\n\"Content-Type: text/plain; charset=UTF-8\\n\"\n\n"),
+            "csv"=>format!("keys,{code}\r\n"),
+            "json"=>String::new(),
+            _=>return Err("Định dạng không hỗ trợ.".into())
+        };
+        let mut table = BTreeMap::new();
+        for e in &p.entries {
+            if e.skip {
+                continue;
+            }
+            let s = if e.translation.trim().is_empty() {
+                &e.text
+            } else {
+                &e.translation
+            };
+            if e.needs_review || !qa(&p.engine, &e.text, s).errors.is_empty() {
+                return Err("Cần kiểm tra câu dịch trước khi xuất.".into());
+            }
+            match mode {
+                "po" => out.push_str(&format!(
+                    "msgctxt {}\nmsgid {}\nmsgstr {}\n\n",
+                    quote(&e.id),
+                    quote(&e.text),
+                    quote(s)
+                )),
+                "csv" => out.push_str(&format!("{},{}\r\n", csv(&e.id), csv(s))),
+                _ => {
+                    table.insert(&e.id, s);
+                }
+            }
+        }
+        Ok(if mode == "json" {
+            serde_json::to_vec_pretty(&table)?
+        } else {
+            out.into_bytes()
+        })
+    }
+}
+pub fn menu(text: &str) -> Option<&'static str> {
+    let t = text.trim().to_lowercase();
+    Some(match t.as_str() {
+        "start" | "new game" | "start game" | "开始游戏" | "開始遊戲" | "はじめから"
+        | "スタート" | "새 게임" => "Bắt đầu",
+        "continue" | "resume" | "继续游戏" | "继续" | "繼續" | "つづきから" | "続きから"
+        | "계속" => "Tiếp tục",
+        "save" | "save game" | "保存" | "存档" | "存檔" | "セーブ" | "저장" => {
+            "Lưu game"
+        }
+        "load" | "load game" | "读取" | "读档" | "讀檔" | "ロード" | "불러오기" => {
+            "Tải game"
+        }
+        "preferences" | "options" | "settings" | "config" | "设置" | "設定" | "オプション"
+        | "설정" => "Cài đặt",
+        "history" | "backlog" | "历史记录" | "履歴" | "バックログ" => "Lịch sử thoại",
+        "gallery" | "cg gallery" | "画廊" | "ギャラリー" => "Thư viện ảnh",
+        "memories" | "replay" | "回想" | "回忆" => "Hồi tưởng",
+        "auto" | "自动" | "自動" | "オート" => "Tự động",
+        "skip" | "跳过" | "スキップ" => "Bỏ qua",
+        "q.save" | "quick save" | "快速保存" | "クイックセーブ" => "Lưu nhanh",
+        "q.load" | "quick load" | "快速读取" | "クイックロード" => "Tải nhanh",
+        "quit" | "exit" | "退出" | "終了" => "Thoát",
+        "return" | "back" | "返回" | "戻る" => "Quay lại",
+        "language" | "语言" | "言語" => "Ngôn ngữ",
+        "main menu" | "title" | "主菜单" | "タイトル" => "Màn hình chính",
+        "yes" | "はい" | "是" => "Có",
+        "no" | "いいえ" | "否" => "Không",
+        "voice volume" | "语音音量" => "Âm lượng lời thoại",
+        "music volume" | "音乐音量" => "Âm lượng nhạc",
+        "text speed" | "文字速度" | "文字表示速度" => "Tốc độ chữ",
+        _ => return None,
+    })
+}
+pub(super) fn report(rows: &[Entry], sources: &BTreeSet<String>) -> Value {
+    let mut counts = BTreeMap::new();
+    for lang in sources {
+        let mut matched = 0;
+        let mut warnings = 0;
+        for e in rows {
+            if let Some(t) = e
+                .extra
+                .get("parallel")
+                .and_then(|m| m.get(lang))
+                .and_then(Value::as_str)
+            {
+                if qa("", &e.text, t).errors.is_empty() {
+                    matched += 1
+                } else {
+                    warnings += 1
+                }
+            } else if e
+                .extra
+                .get("parallel_warning")
+                .and_then(|m| m.get(lang))
+                .is_some()
+            {
+                warnings += 1
+            }
+        }
+        counts.insert(lang, json!([matched, warnings]));
+    }
+    json!(counts)
+}
