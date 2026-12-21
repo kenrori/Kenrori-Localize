@@ -58,14 +58,14 @@ impl Library {
             if e.skip {
                 continue;
             }
-            let s = if e.translation.trim().is_empty() {
+            let s = if e.translation.is_empty() {
                 &e.text
             } else {
+                if e.needs_review || !qa(&p.engine, &e.text, &e.translation).errors.is_empty() {
+                    return Err(format!("{} · Cần kiểm tra câu dịch trước khi xuất.", e.id).into());
+                }
                 &e.translation
             };
-            if e.needs_review || !qa(&p.engine, &e.text, s).errors.is_empty() {
-                return Err("Cần kiểm tra câu dịch trước khi xuất.".into());
-            }
             match mode {
                 "po" => out.push_str(&format!(
                     "msgctxt {}\nmsgid {}\nmsgstr {}\n\n",

@@ -135,6 +135,18 @@ pub fn qa(engine: &str, source: &str, translation: &str) -> Qa {
     if translation.is_empty() {
         return result;
     }
+    // HTML textareas expose LF even when the original field stores CRLF.
+    // Compare line boundaries without mutating either string or allowing lone CR.
+    fn normalized(value: &str) -> std::borrow::Cow<'_, str> {
+        if value.contains("\r\n") {
+            value.replace("\r\n", "\n").into()
+        } else {
+            value.into()
+        }
+    }
+    let source = normalized(source);
+    let translation = normalized(translation);
+    let (source, translation) = (source.as_ref(), translation.as_ref());
     if translation.trim().is_empty()
         || translation
             .chars()

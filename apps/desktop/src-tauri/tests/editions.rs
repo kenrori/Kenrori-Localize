@@ -147,3 +147,30 @@ fn indexed_assets_locale_variants_and_reversible_image() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn windows_line_breaks_in_catalogs_and_textarea_edits() -> Result<()> {
+    use localize_core::qa;
+    let root = tempfile::tempdir()?;
+    let mut lib = Library::open(&root.path().join("db"))?;
+    let text = "Item 10\r\nCost 20";
+    let id=lib.import(&serde_json::to_vec(&json!({"engine":"rpgmaker_vxace","source_lang":"en","target_lang":"vi","entries":[{"id":"a","file":"Data/Items.rvdata2","text":text}]}))?,"VX Ace",false)?;
+    let original: Value = serde_json::from_slice(&lib.catalog(id, "json", false)?)?;
+    assert_eq!(original["a"], text);
+    for bad in [
+        "Vật 10 Giá 20",
+        "Vật 10\rGiá 20",
+        "Vật 10\nGiá 21",
+        "Vật 10\r\nGiá 20\u{0000}",
+    ] {
+        assert!(!qa("rpgmaker_vxace", text, bad).errors.is_empty())
+    }
+    let edit = "Vật 10\nGiá 20";
+    lib.editor(id,serde_json::from_value(json!({"action":"save","edits":[{"id":"a","revision":0,"translation":edit,"reviewed":true}]}))?)?;
+    assert_eq!(lib.open_project(id)?.entries[0].text, text);
+    let value: Value = serde_json::from_slice(&lib.catalog(id, "json", true)?)?;
+    assert_eq!(value["a"], edit);
+    assert!(String::from_utf8(lib.catalog(id, "csv", false)?)?.contains(edit));
+    assert!(String::from_utf8(lib.catalog(id, "po", false)?)?.contains("Vật 10\\nGiá 20"));
+    Ok(())
+}
