@@ -71,6 +71,30 @@ pub(super) fn prepare(clean: &Project, patch: &Patch) -> Result<Files> {
         getattr(style, _kl_style).font = "kenrori-localize.ttf"
 "#);
     }
+    if patch.switchable {
+        script = script.replace(
+            "return mapping.get(s, s)",
+            "return mapping.get(s, s) if _kl_active() else s",
+        );
+        script.push_str(&format!(
+            r#"    def _kl_active():
+        return getattr(persistent, "_kl_{0}", None) is not False
+    def _kl_toggle():
+        persistent._kl_{0} = not _kl_active()
+        renpy.save_persistent()
+        renpy.restart_interaction()
+    config.overlay_screens.append("kenrori_language")
+screen kenrori_language():
+    zorder 210
+    textbutton ("{1}" if _kl_active() else "Original"):
+        xalign 0.98
+        yalign 0.025
+        action Function(_kl_toggle)
+"#,
+            patch.project.simple(),
+            patch.target.to_ascii_uppercase()
+        ));
+    }
     files.insert(SCRIPT.into(), script.into_bytes());
     Ok(files)
 }

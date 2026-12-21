@@ -113,7 +113,12 @@ impl Library {
         only_reviewed: bool,
     ) -> Result<localize_patcher::Patch> {
         let project = self.resolve(id, only_reviewed)?;
-        localize_patcher::create(&project, version, notes, rights)
+        let patch = localize_patcher::create(&project, version, notes, rights)?;
+        if self.0.studio(id)?.switchable {
+            patch.with_switch()
+        } else {
+            Ok(patch)
+        }
     }
 }
 #[test]
