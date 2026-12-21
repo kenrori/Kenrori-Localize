@@ -41,3 +41,38 @@ fn isolated_editions_fallback_and_qa() -> Result<()> {
     assert!(String::from_utf8(lib.catalog(alt, "po", false)?)?.contains("Language: fr"));
     Ok(())
 }
+#[test]
+fn scene_hints_and_spoiler_scope() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("game");
+    std::fs::create_dir(&root)?;
+    std::fs::write(
+        root.join("script.rpy"),
+        r#"label street:
+    scene bg park
+    show mai happy
+    voice "v.ogg"
+    m "Hello"
+    menu:
+        "Yes":
+            jump yes
+label yes:
+    m "Future"
+"#,
+    )?;
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    let hit = kenrori_localize::scan(tmp.path())?.remove(0);
+    let id = lib.extract_game(&hit, "en", "vi")?;
+    let entries = lib.open_project(id)?.entries;
+    assert_eq!(entries[0].extra["scene"]["voice"], "v.ogg");
+    assert_eq!(entries[0].extra["scene"]["bg"], "bg park");
+    assert_eq!(entries[1].extra["scene"]["jump"], "yes");
+    lib.configure(
+        id,
+        serde_json::from_value(json!({"story":"secret","spoiler_safe":true}))?,
+    )?;
+    let t = lib.task(id, Some(&entries[0].id), Some(0), true)?;
+    assert_eq!(t.extra["nearby"], json!([]));
+    assert_eq!(t.extra["story"], "");
+    Ok(())
+}

@@ -2,6 +2,7 @@
 pub mod extended;
 pub mod language;
 pub mod parallel;
+mod scenes;
 mod script;
 mod splice;
 pub mod text;

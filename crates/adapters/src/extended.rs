@@ -350,6 +350,7 @@ pub fn extract(
             let spans =
                 parse(engine, &file, &raw, src, tgt).map_err(|e| format!("{file} · {e}"))?;
             hashes.insert(file.clone(), format!("{:x}", Sha256::digest(&raw)));
+            let start = entries.len();
             for span in spans {
                 let mut e = text::row(&file, 0, &span.text, span.kind, "", &span.key);
                 e.id = format!("{file}:{}", span.key);
@@ -358,6 +359,12 @@ pub fn extract(
                     e.extra.insert("parallel".into(), json!(span.parallel));
                 }
                 entries.push(e);
+            }
+            if engine == "kirikiri" {
+                crate::scenes::attach(engine, &catalog::decode(&raw)?.0, &mut entries[start..])
+            }
+            if engine == "vnm" {
+                crate::scenes::vn(&raw, &mut entries[start..]);
             }
         }
     }

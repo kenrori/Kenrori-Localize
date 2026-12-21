@@ -40,6 +40,7 @@ impl Evidence {
 }
 #[derive(Default)]
 pub(crate) struct Probe {
+    pub(crate) languages: BTreeMap<String, usize>,
     checked: usize,
     ja: Evidence,
     zh: Evidence,
@@ -184,7 +185,7 @@ impl Probe {
                     .cloned(),
             );
         }
-        json!({"code":code,"kind":kind,"checked":self.checked,"skipped":skipped,"samples":samples,
+        json!({"localeCounts":self.languages,"code":code,"kind":kind,"checked":self.checked,"skipped":skipped,"samples":samples,
             "counts":{"zh":self.zh.lines,"ja":self.ja.lines,"ko":self.ko.lines,"en":self.en.lines,"han":self.shared.lines}})
     }
 }
@@ -196,16 +197,30 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
     let skipped = if engine == "unity" {
         text::unity::inspect(root, &mut probe)?
     } else {
-        let project = match engine {
+        let mut project = match engine {
             "rpgmaker_mv" | "rpgmaker_mz" => clean_extract(root, engine, "und", "vi")?,
             "renpy" | "tyrano" => text::extract(root, engine, "und", "vi")?,
             e if crate::extended::supports(e) => text::extract(root, e, "und", "vi")?,
             _ => return Err("Engine chưa có bộ đọc văn bản.".into()),
         };
+        if engine == "renpy" {
+            crate::parallel::renpy(root, &mut project.entries, "und")
+        }
+        if matches!(engine, "rpgmaker_mv" | "rpgmaker_mz") {
+            crate::parallel::attach(root, &mut project.entries, "und")
+        }
         for e in project.entries.iter().filter(|e| !e.skip) {
+            for key in ["parallel", "parallel_warning"] {
+                if let Some(c) = e.extra.get(key).and_then(Value::as_object) {
+                    for lang in c.keys() {
+                        *probe.languages.entry(lang.clone()).or_default() += 1;
+                    }
+                }
+            }
             if matches!(engine, "html5" | "cocos2dx") {
                 if let Some(stem) = Path::new(&e.file).file_stem().and_then(|s| s.to_str()) {
                     locales.insert(stem.replace('_', "-"));
+                    *probe.languages.entry(stem.replace('_', "-")).or_default() += 1;
                 }
             }
             probe.observe(&e.text);

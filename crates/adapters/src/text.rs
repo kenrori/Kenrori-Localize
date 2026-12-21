@@ -298,11 +298,13 @@ pub fn extract_originals(
             fs::read_to_string(root.join(rel))?
         };
         let data = data.trim_start_matches('\u{feff}');
+        let start = entries.len();
         if engine == "tyrano" {
             tyrano(&file, data, &mut entries)
         } else {
             renpy(&file, data, &mut entries);
         }
+        crate::scenes::attach(engine, data, &mut entries[start..]);
     }
     if current != fingerprint(&root, &files)? {
         return Err("Dữ liệu thay đổi khi đọc".into());
