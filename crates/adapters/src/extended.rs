@@ -4,6 +4,8 @@ mod catalog;
 mod lcf;
 mod locale_json;
 mod marshal;
+mod pixel;
+mod vnm;
 use super::*;
 use std::{collections::BTreeSet, ops::Range};
 
@@ -17,6 +19,8 @@ pub fn supports(engine: &str) -> bool {
         || matches!(
             engine,
             "html5"
+                | "pgmmv"
+                | "vnm"
                 | "cocos2dx"
                 | "gamemaker"
                 | "rpgmaker_2k"
@@ -43,6 +47,8 @@ pub fn allowed(engine: &str, file: &str) -> bool {
             .is_some_and(|(stem, s)| s == *ext && script::supported(&format!("{stem}.json")));
     }
     match engine {
+        "vnm" => vnm::allowed(file),
+        "pgmmv" => file == "data/project.json",
         "html5" | "cocos2dx" => locale_json::allowed(engine, file),
         "gamemaker" => file == "datafiles/locale.csv",
         "rpgmaker_2k" => file == "RPG_RT.ldb",
@@ -95,6 +101,12 @@ pub fn detect(root: &Path) -> Vec<(&'static str, String, bool)> {
             list.push((engine, format!("{marker} + {folder}/*.json"), true));
         }
     }
+    if valid("Game.vnproject") && valid("data/SUMMARIES.json") {
+        list.push(("vnm", "Game.vnproject + data/SUMMARIES.json".into(), true));
+    }
+    if valid("data/project.json") && pixel::detect(root) {
+        list.push(("pgmmv", "data/project.json · textList".into(), true));
+    }
     if valid("datafiles/locale.csv")
         && fs::read_dir(root).is_ok_and(|mut entries| {
             entries.any(|e| {
@@ -134,6 +146,7 @@ struct Span {
     range: Range<usize>,
     kind: &'static str,
     parallel: BTreeMap<String, String>,
+    mirror: Option<Range<usize>>,
 }
 impl Span {
     fn new(key: &str, text: &str, range: Range<usize>, kind: &'static str) -> Self {
@@ -143,6 +156,7 @@ impl Span {
             range,
             kind,
             parallel: BTreeMap::new(),
+            mirror: None,
         }
     }
 }
@@ -151,6 +165,8 @@ fn parse(engine: &str, file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<V
         return Err("Tệp ngoài phạm vi.".into());
     }
     let spans = match engine {
+        "vnm" => vnm::parse(file, raw)?,
+        "pgmmv" => pixel::parse(raw, src)?,
         "html5" | "cocos2dx" => locale_json::parse(engine, file, raw)?,
         "rpgmaker_2k" => lcf::parse(raw)?,
         "wolf" if file.ends_with(".txt") => catalog::wolf_events(raw)?,
@@ -186,14 +202,19 @@ pub fn render(
     let mut output = Vec::new();
     let mut offset = 0;
     let mut count = 0;
-    for s in &spans {
+    let mut targets: Vec<_> = spans
+        .iter()
+        .flat_map(|s| std::iter::once((s, &s.range)).chain(s.mirror.iter().map(move |r| (s, r))))
+        .collect();
+    targets.sort_unstable_by_key(|(_, r)| r.start);
+    for (s, range) in targets {
         let Some(value) = edits.get(&format!("{file}:{}", s.key)) else {
             continue;
         };
         if value.trim().is_empty() || !qa(engine, &s.text, value).errors.is_empty() {
             return Err("Câu không đạt QA.".into());
         }
-        output.extend_from_slice(raw.get(offset..s.range.start).ok_or("Câu trùng vị trí")?);
+        output.extend_from_slice(raw.get(offset..range.start).ok_or("Câu trùng vị trí")?);
         let bytes = match engine {
             "wolf" if file.ends_with(".txt") => {
                 if value.contains(['"', '\n', '\r']) {
@@ -203,7 +224,7 @@ pub fn render(
                 }
                 value.as_bytes().to_vec()
             }
-            "html5" | "cocos2dx" => serde_json::to_vec(value)?,
+            "html5" | "cocos2dx" | "pgmmv" | "vnm" => serde_json::to_vec(value)?,
             "unreal" if file.ends_with(".archive") => serde_json::to_vec(value)?,
             "wolf" | "livemaker" => binary::encode(engine, value, &raw[s.range.clone()])?,
             "gamemaker" | "kirikiri" | "godot" | "unreal" => {
@@ -216,8 +237,8 @@ pub fn render(
             }
         };
         output.extend(bytes);
-        offset = s.range.end;
-        count += 1;
+        offset = range.end;
+        count += usize::from(range == &s.range);
     }
     if count != edits.len() {
         return Err("Sai khóa bản dịch.".into());
@@ -256,6 +277,7 @@ pub fn extract(
         return Err("Thiếu dấu hiệu game.".into());
     }
     let folder = match engine {
+        "pgmmv" | "vnm" => "data",
         "html5" => "locales",
         "cocos2dx" => locale_json::COCOS,
         "gamemaker" => "datafiles",

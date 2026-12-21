@@ -205,3 +205,45 @@ fn json_locale_slots_and_references() -> Result<()> {
     }
     Ok(())
 }
+#[test]
+fn pixel_project_localized_text_only() -> Result<()> {
+    let doc=br#"{"gameInformation":{"language":["en_US","ja"]},"textList":[{"id":7,"folder":true,"children":[{"id":9,"folder":false,"text":{"en_US":"Hello","ja":"JP"}}]}],"objectList":[],"sceneList":[],"script":{"text":"Hello"}}"#;
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?;
+    fs::create_dir(root.join("data"))?;
+    let f = root.join("data/project.json");
+    fs::write(&f, doc)?;
+    let mut p = localize_adapters::text::extract(&root, "pgmmv", "en-US", "vi")?;
+    assert_eq!(p.entries.len(), 1);
+    assert_eq!(p.entries[0].extra["parallel"]["ja"], "JP");
+    p.entries[0].translation = "Xin chào".into();
+    install(&root, &create(&p, "test", "fixture", true)?)?;
+    assert_eq!(
+        fs::read_to_string(&f)?,
+        std::str::from_utf8(doc)?.replacen("Hello", "Xin chào", 1)
+    );
+    remove(&root)?;
+    assert_eq!(fs::read(f)?, doc);
+    Ok(())
+}
+#[test]
+fn visual_novel_maker_preserves_scripts_and_mirrors() -> Result<()> {
+    let doc=br#"{"uid":"1234567890ABCDEF","items":{"type":"vn.scene","commands":[{"id":"gs.ShowMessage","uid":"0000000000000001","params":{"message":{"lcId":"0123456789012345","defaultText":"Hi"}}},{"id":"gs.Script","params":{"text":{"defaultText":"Hi"}}}],"localizableStrings":{"0123456789012345":{"t":"Hi"}}}}"#;
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?;
+    fs::create_dir(root.join("data"))?;
+    fs::write(root.join("data/SUMMARIES.json"), "{}")?;
+    fs::write(root.join("Game.vnproject"), "")?;
+    let file = root.join("data/1234567890ABCDEF.json");
+    fs::write(&file, doc)?;
+    let mut p = localize_adapters::text::extract(&root, "vnm", "en", "vi")?;
+    assert_eq!(p.entries.len(), 1);
+    p.entries[0].translation = "Chào".into();
+    install(&root, &create(&p, "test", "fixture", true)?)?;
+    let after = fs::read_to_string(&file)?;
+    assert_eq!(after.matches("Chào").count(), 2);
+    assert!(after.contains(r#""defaultText":"Hi""#));
+    remove(&root)?;
+    assert_eq!(fs::read(file)?, doc);
+    Ok(())
+}

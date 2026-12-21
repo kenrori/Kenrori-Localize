@@ -22,6 +22,8 @@ export const engines: Record<string, string> = {
   rpgmaker_vxace: "RPG Maker VX Ace",
   kirikiri: "KiriKiri / KAG",
   gamemaker: "GameMaker · GMLocale",
+  vnm: "Visual Novel Maker",
+  pgmmv: "Pixel Game Maker MV",
   html5: "HTML5 · locales JSON",
   cocos2dx: "Cocos2d-x · JSON",
   godot: "Godot",

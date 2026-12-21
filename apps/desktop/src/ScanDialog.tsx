@@ -91,7 +91,7 @@ function Evidence({
       </div>
       {!!profile.locales?.length && (
         <p>
-          Phát hiện thư mục đối chiếu · {profile.locales.join(" · ")}. Chọn trong Tham khảo
+          Phát hiện ngôn ngữ đối chiếu · {profile.locales.join(" · ")}. Chọn trong Tham khảo
           sau khi trích xuất.
         </p>
       )}

@@ -12,11 +12,15 @@ fn main() -> Result<()> {
         .into_iter()
         .find(|h| h.engine == *engine)
         .ok_or("Không nhận diện được")?;
-    let id = db.extract_game(&hit, &args[3], "vi")?;
+    let target = args.get(4).map(String::as_str).unwrap_or("vi");
+    let id = db.extract_game(&hit, &args[3], target)?;
     let view = db.open_project(id)?;
     println!("{engine}: {} segments", view.entries.len());
     let languages = view.studio["locales"].as_array().unwrap();
-    if engine == "renpy" {
+    if matches!(
+        engine.as_str(),
+        "renpy" | "cocos2dx" | "html5" | "gamemaker"
+    ) {
         assert!(!languages.is_empty());
         for lang in languages {
             db.configure(
@@ -39,7 +43,7 @@ fn main() -> Result<()> {
         let edit = serde_json::json!({"action":"save","edits":[{"id":e.id,"translation":"Đối chiếu bản thử","reviewed":true,"revision":e.revision}]});
         db.editor(id, serde_json::from_value(edit)?)?;
         let trial = db.build_trial(id, root, temp.path())?;
-        let patched = localize_adapters::extract(&trial, engine, &args[3], "vi")?;
+        let patched = localize_adapters::extract(&trial, engine, &args[3], target)?;
         assert!(patched
             .entries
             .iter()
