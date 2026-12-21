@@ -6,6 +6,31 @@ Tìm theo tên, engine, ngôn ngữ, UUID hoặc đường dẫn. Khi hai tên g
 
 ![Thư viện với dữ liệu minh họa](library.png)
 
+## Beta 8 trên Windows
+
+Trước khi mở, đóng ứng dụng và sao lưu toàn bộ thư mục %LOCALAPPDATA%\com.kenrori.localize. Cài vào thư mục mới. Thư viện SQLite tạo thêm bản .bak khi nâng cấp lên schema 8. Giữ cả thư mục image-backups nếu đã cài ảnh.
+
+### Dịch theo cảnh
+
+1. Mở dự án, chọn **Visual Novel**. Những dự án đã trích xuất bằng bản cũ có thể chỉ hiện tên tệp. Thử trích xuất một dự án mới từ bản sao sạch để lấy dữ liệu cảnh. Kiểm tra trước khi chuyển bản dịch giữa hai dự án.
+2. Tìm cảnh, nhân vật hoặc câu. Bấm một nhánh có đích khớp để đi đến cảnh đó. Chọn **Giao diện** để tìm lời nhắc và các lệnh menu. Một số thuật ngữ có gợi ý tiếng Việt ngay dưới nguyên văn.
+3. Bật **ADV** cho một câu hoặc **NVL** cho tối đa năm câu. Bấm nút ngôn ngữ trên khung để so với nguyên văn. Chỉnh bản dịch trong cột phải, theo dõi thay đổi trực tiếp, đợi tự lưu rồi dùng Alt + ↑ / ↓. Bấm **Bảng câu** để quay lại.
+4. Trong **Tài nguyên**, chọn **Đọc tài nguyên** và chỉ đúng thư mục đã trích xuất. Với MV, có thể cần chọn thư mục www. Dùng ảnh nền, nhân vật và giọng thoại tự ghép hoặc chọn thủ công. Có thể bật đọc clipboard để định vị câu đã sao chép khi quay lại cửa sổ. Chỉ nhảy tới một kết quả khớp hoàn toàn. Tắt khi không dùng. Dùng **Ảnh & OCR** để tìm theo ảnh màn hình.
+5. **Bố cục** cho phép thử cỡ chữ, giãn dòng, vị trí và kích thước hộp thoại, nút lựa chọn, font chính và dự phòng. Kiểm tra cảnh báo khi đổi độ phân giải. **Lưu bố cục** ghi các thông số xem trước của ngôn ngữ hiện tại. Font và tài nguyên chọn thủ công chỉ dùng trong phiên. Bố cục mô phỏng và xuống dòng tự động ở khung xem trước không sửa mã giao diện của game.
+6. **Tài nguyên → Việt hóa ảnh** mở ảnh rời. Kéo khoanh vùng, đọc chữ bằng gói OCR của Windows, kiểm tra nội dung, lấp nền nếu phù hợp, nhập chữ mới, chỉnh font, màu, viền và bóng. Bấm **Chốt vùng chữ** trước khi chọn vùng khác. Xem lại ảnh gốc và ảnh dịch, rồi **Xuất gói ảnh** trước khi đóng. Chỉ phân phối ảnh được phép.
+7. Đóng game, sao lưu và chọn đúng ảnh trên bản sao game. **Cài gói ảnh** dùng một tệp .klimage cho một ảnh. **Khôi phục ảnh gốc** cần bản sao lưu cục bộ do chính ứng dụng tạo. Nếu bên khác đã sửa tệp, giữ nguyên dữ liệu và kiểm tra lại. Gỡ các thay đổi theo thứ tự ngược với khi cài.
+
+### Dự án có nhiều ngôn ngữ
+
+- Xem các mã và mẫu câu trong **Quét game**. Kiểm tra nguồn bằng mắt. Có thể mở tối đa năm cột đối chiếu ngay khi trích xuất nếu tìm thấy dữ liệu phù hợp.
+- Chọn **Ngôn ngữ** để tạo bản đích trống từ nguyên văn hiện tại. Mỗi bản có tiến độ, lịch sử, cấu hình, hàng đợi và gói dịch riêng. Nguyên văn là bản chụp khi tạo. Nếu nhà phát hành cập nhật game, kiểm tra cập nhật với từng dự án.
+- Chọn **Tham khảo** để kiểm tra số câu ghép được, còn thiếu hoặc lệch. Bản cùng nhóm dùng câu đã duyệt có nguyên văn và vị trí khớp. Dự án khác dùng nguyên văn của cột tham khảo. Bấm **Ưu tiên** để đưa cột lên đầu. Chọn **Dùng dự phòng** cho từng cột được phép đưa vào bản xuất. Ví dụ, với đích VI và dự phòng EN rồi FR, câu trống dùng EN hợp lệ trước, sau đó FR rồi nguyên văn. Khi chỉ xuất câu đã duyệt, dự phòng tự động bị tắt. Tiến độ không tăng nhờ câu dự phòng.
+- Nếu dùng AI, đặt vai trò từng cột, sắc thái và yêu cầu rút gọn tại **Tham khảo**. Chọn gửi ngữ cảnh trong **Dịch AI** nếu đồng ý. **Tránh tiết lộ cốt truyện** giới hạn câu lân cận và bỏ tóm tắt khi gửi ngữ cảnh từng câu. Phân tích toàn truyện vẫn đọc phạm vi đã chọn.
+- Dùng **Ngôn ngữ** để xuất JSON theo khóa, PO có ngữ cảnh hoặc CSV cho công cụ phát triển. Các tệp có thể chứa nguyên văn. Để trao đổi tiến độ giữa người dịch, dùng **Xuất dịch** và **Nhập dịch**.
+- Tùy chọn **Chuyển ngôn ngữ trong game** phải được lưu trước khi cài hoặc đóng gói. Ren’Py có nút chuyển trên lớp phủ. RPG Maker MV/MZ có lệnh ở tiêu đề và tải lại khi đổi. Bản thử nhanh MV/MZ vẫn dùng chế độ ghi tĩnh trên bản sao. Mỗi gói chuyển giữa bản gốc và một bản đích. Gỡ gói đang dùng trước khi cài bản đích khác.
+
+Để quay về Beta 7, khôi phục ảnh và gỡ các gói bằng Beta 8, đóng ứng dụng, giữ riêng dữ liệu mới rồi phục hồi thư mục đã sao lưu trước nâng cấp. Xem [bằng chứng và giới hạn](../../docs/localize/BETA8.md).
+
 ## Beta 7 trên Windows
 
 Trước khi nâng cấp, hãy đóng ứng dụng, sao lưu cả thư mục `%LOCALAPPDATA%\com.kenrori.localize` rồi giải nén ZIP sang thư mục riêng. Khi nâng cấp SQLite lên schema 7, ứng dụng cũng tạo một bản .bak. Để quay lại Beta 6, gỡ các bản dịch đã cài bằng Beta 7, đóng ứng dụng và dùng thư viện đã sao lưu với bản cũ.

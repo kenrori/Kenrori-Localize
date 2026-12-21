@@ -2,15 +2,19 @@
 
 Ứng dụng biên tập chính cho Windows x64 dùng Rust, SQLite và Tauri 2. Bạn có thể dịch thủ công ngoại tuyến, dùng font cục bộ, quản lý nhiều dự án và trao đổi gói dịch với điện thoại. AI tắt mặc định trên desktop. Bản Beta hỗ trợ Windows 10/11 x64 với Microsoft Edge WebView2.
 
-**[Tải Kenrori Localize v0.4.0-beta.7 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.7)**
+**[Tải Kenrori Localize v0.4.0-beta.8 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.8)**
 
-Chọn `Kenrori-Localize-v0.4.0-beta.7-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
+Chọn `Kenrori-Localize-v0.4.0-beta.8-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
 
 ```powershell
-Get-FileHash .\Kenrori-Localize-v0.4.0-beta.7-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Kenrori-Localize-v0.4.0-beta.8-windows-x64.zip -Algorithm SHA256
 ```
 
-**[Mới trong Beta 7](apps/desktop/README.md#beta-7-trên-windows)** · Dịch nền theo lô, tham khảo theo ngôn ngữ, xưng hô theo cảnh, tìm và thay thế toàn dự án, lịch sử câu, OCR Windows và tạo gói phát hành. [Mẫu thử và giới hạn](docs/localize/BETA7.md) gồm RPG Maker 2000/2003, Visual Novel Maker, Pixel Game Maker MV, GameMaker, Cocos2d-x và HTML5. Đóng ứng dụng và sao lưu thư viện trước khi nâng cấp.
+**[Mới trong Beta 8](apps/desktop/README.md#beta-8-trên-windows)** · Đọc và dịch theo cảnh trong Visual Novel Editor. Xem ảnh, phát giọng thoại và thử bố cục. Tạo nhiều bản ngôn ngữ, dùng bản tham khảo đã duyệt và xuất riêng từng bản. [Xem kết quả trên 19 bộ đọc và giới hạn chuyển ngôn ngữ trong game](docs/localize/BETA8.md).
+
+![Visual Novel Editor với dữ liệu minh họa](apps/desktop/novel.png)
+
+**[Beta 7](apps/desktop/README.md#beta-7-trên-windows)** · Dịch nền theo lô, tham khảo theo ngôn ngữ, xưng hô theo cảnh, tìm và thay thế toàn dự án, lịch sử câu, OCR Windows và tạo gói phát hành. [Mẫu thử và giới hạn](docs/localize/BETA7.md) gồm RPG Maker 2000/2003, Visual Novel Maker, Pixel Game Maker MV, GameMaker, Cocos2d-x và HTML5. Đóng ứng dụng và sao lưu thư viện trước khi nâng cấp.
 
 **[Beta 6](apps/desktop/README.md#beta-6-trên-windows)** · Tên và biểu tượng game, bản tham khảo đa ngôn ngữ, hồ sơ nhân vật, kiểm tra bản dịch và hàng đợi AI tùy chọn. Bổ sung [tám bộ đọc và ghi Rust](docs/localize/BETA6.md) cho RPG Maker XP, VX, VX Ace, WOLF, KAG, Godot, Unreal và LiveMaker. Kiểm tra định dạng trước khi cài.
 
