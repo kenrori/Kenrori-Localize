@@ -186,3 +186,77 @@ fn embedded_languages_and_shared_reviewed_memory() -> Result<()> {
     assert_eq!(matches, json!(["Bắt đầu"]));
     Ok(())
 }
+
+#[test]
+fn discovers_parallel_assets_rejects_numbers_and_preserves_quests() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("game");
+    for f in ["js", "data", "locales/en/data", "data_zh-CN"] {
+        fs::create_dir_all(root.join(f))?
+    }
+    fs::write(root.join("js/rpg_core.js"), "")?;
+    fs::write(root.join("data/System.json"), r#"{"gameTitle":"冒険 10"}"#)?;
+    fs::write(
+        root.join("data/Quests.json"),
+        r#"[null,{"id":1,"title":"冒険","objective":"海","internal":"do_not_edit"}]"#,
+    )?;
+    fs::write(
+        root.join("locales/en/data/System.json"),
+        r#"{"gameTitle":"Adventure 10"}"#,
+    )?;
+    fs::write(
+        root.join("data_zh-CN/System.json"),
+        r#"{"gameTitle":"冒险 11"}"#,
+    )?;
+    let hit = scan(&root)?.remove(0);
+    assert_eq!(hit.inspect_language()?["locales"], json!(["en", "zh-CN"]));
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    let id = lib.extract_game(&hit, "ja", "vi")?;
+    let key = "data/System.json:/gameTitle";
+    lib.configure(
+        id,
+        Studio {
+            locales: vec!["zh-CN".into(), "en".into()],
+            priority: vec!["local-en".into()],
+            ..Default::default()
+        },
+    )?;
+    let view = lib.open_project(id)?;
+    assert_eq!(view.studio["columns"][0]["rows"][key], "Adventure 10");
+    assert_eq!(view.studio["columns"][1]["conflicts"][key], "冒险 11");
+    let task = lib.task(id, Some(key), Some(0), true)?;
+    assert_eq!(
+        task.extra["referencePriority"],
+        json!([["en", "Adventure 10"]])
+    );
+    assert_eq!(view.entries.len(), 3);
+    lib.editor(id,serde_json::from_value(json!({"action":"save","edits":[{"id":"data/Quests.json:/1/title","revision":0,"translation":"Phiêu lưu","reviewed":false}]}))?)?;
+    let trial = lib.build_trial(id, &root, tmp.path())?;
+    assert!(fs::read_to_string(trial.join("data/Quests.json"))?.contains("Phiêu lưu"));
+    assert!(fs::read_to_string(root.join("data/Quests.json"))?.contains("冒険"));
+    Ok(())
+}
+#[test]
+fn story_rules_limited_to_speaker_and_arc() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    let mut game = sample("en", "Hello");
+    for e in game["entries"].as_array_mut().unwrap() {
+        e["speaker"] = json!("Mai");
+    }
+    let id = lib.import(&serde_json::to_vec(&game)?, "Arc", false)?;
+    lib.configure(id,serde_json::from_value(json!({"story":"Friends","rules":[{"from":"Mai","to":"Lan","address":"tớ-cậu","start":"farewell"}]}))?)?;
+    assert_eq!(
+        lib.task(id, Some("hero"), Some(0), true)?.extra["speech"],
+        json!([])
+    );
+    assert_eq!(
+        lib.task(id, Some("farewell"), Some(0), true)?.extra["speech"][0]["address"],
+        "tớ-cậu"
+    );
+    assert!(lib
+        .task(id, Some("farewell"), Some(0), false)?
+        .extra
+        .is_null());
+    Ok(())
+}

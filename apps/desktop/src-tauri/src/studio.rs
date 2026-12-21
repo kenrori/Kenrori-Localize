@@ -68,6 +68,9 @@ impl Library {
         let mut refs = vec![];
         let mut locales = std::collections::BTreeSet::new();
         for e in entries {
+            if let Some(data) = e.extra.get("parallel_warning").and_then(Value::as_object) {
+                locales.extend(data.keys().cloned());
+            }
             if let Some(data) = e.extra.get("parallel").and_then(Value::as_object) {
                 locales.extend(data.keys().cloned());
             }
@@ -77,7 +80,13 @@ impl Library {
                 .iter()
                 .filter_map(|e| Some((&e.id, e.extra.get("parallel")?.get(lang)?.as_str()?)))
                 .collect();
-            refs.push(json!({"language":lang,"id":format!("local-{lang}"),"rows":rows}));
+            let conflicts: BTreeMap<_, _> = entries
+                .iter()
+                .filter_map(|e| {
+                    Some((&e.id, e.extra.get("parallel_warning")?.get(lang)?.as_str()?))
+                })
+                .collect();
+            refs.push(json!({"language":lang,"id":format!("local-{lang}"),"rows":rows,"conflicts":conflicts,"match":"Cùng trường dữ liệu"}));
         }
         for other in &config.references {
             let Ok(p) = self.0.project(*other) else {
@@ -93,8 +102,24 @@ impl Library {
                     rows.insert(&e.id, &b.text);
                 }
             }
-            refs.push(json!({"language":p.source_lang,"id":other,"rows":rows}));
+            let mut conflicts = BTreeMap::new();
+            for e in entries {
+                if let Some(b) = by_id.get(&e.id) {
+                    if !rows.contains_key(&e.id) && e.kind == b.kind && e.file == b.file && !b.skip
+                    {
+                        conflicts.insert(&e.id, &b.text);
+                    }
+                }
+            }
+            refs.push(json!({"language":p.source_lang,"id":other,"rows":rows,"conflicts":conflicts,"match":"Khớp vị trí và ngữ cảnh"}));
         }
+        refs.sort_by_key(|c| {
+            config
+                .priority
+                .iter()
+                .position(|x| c["id"] == *x)
+                .unwrap_or(usize::MAX)
+        });
         Ok(
             json!({"settings":config,"locales":locales,"columns":refs,"pending":self.0.pending(id)?}),
         )
@@ -133,6 +158,7 @@ impl Library {
                 p.portrait.clear();
                 name == &entry.speaker || entry.text.contains(name)
             });
+            let mut sources = vec![];
             let mut refs = BTreeMap::new();
             for lang in &settings.locales {
                 if let Some(s) = entry
@@ -141,7 +167,9 @@ impl Library {
                     .and_then(|v| v.get(lang))
                     .and_then(Value::as_str)
                 {
-                    refs.insert(lang.clone(), s.into());
+                    if localize_core::qa("", &entry.text, s).errors.is_empty() {
+                        sources.push((format!("local-{lang}"), lang.clone(), s.to_owned()));
+                    }
                 }
             }
             for r in &settings.references {
@@ -149,11 +177,25 @@ impl Library {
                     if compatible(&entry, &b) {
                         let (other, lang, _) = self.0.languages(*r)?;
                         if other == engine {
-                            refs.insert(lang, b.text);
+                            sources.push((r.to_string(), lang, b.text));
                         }
                     }
                 }
             }
+            sources.sort_by_key(|(key, _, _)| {
+                settings
+                    .priority
+                    .iter()
+                    .position(|x| x == key)
+                    .unwrap_or(usize::MAX)
+            });
+            for (_, lang, text) in &sources {
+                refs.entry(lang).or_insert(text);
+            }
+            let order: Vec<_> = sources
+                .iter()
+                .map(|(_, lang, text)| json!([lang, text]))
+                .collect();
             let lines = self
                 .0
                 .neighbours(id, &entry)?
@@ -162,7 +204,7 @@ impl Library {
                 .map(|r| json!([r.speaker, r.text]))
                 .collect::<Vec<_>>();
             let speech = self.0.speech(id, &entry, settings.rules)?;
-            extra = json!({"story":settings.story,"speech":speech,"referencePriority":settings.priority,"speaker":entry.speaker,"nearby":lines,"glossary":terms,"references":refs,"characters":settings.characters,"style":settings.prompt});
+            extra = json!({"story":settings.story,"speech":speech,"referencePriority":order,"speaker":entry.speaker,"nearby":lines,"glossary":terms,"references":refs,"characters":settings.characters,"style":settings.prompt});
             if extra.to_string().len() > 32768 {
                 return Err("Ngữ cảnh quá dài.".into());
             }

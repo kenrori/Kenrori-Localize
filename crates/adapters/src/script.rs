@@ -10,6 +10,14 @@ fn map(name: &str) -> bool {
 }
 fn fields(name: &str) -> &'static [&'static str] {
     match name {
+        "Quests.json" | "Missions.json" | "Journal.json" | "CustomItems.json" => &[
+            "name",
+            "title",
+            "description",
+            "objective",
+            "summary",
+            "helpText",
+        ],
         "Actors.json" => &["name", "nickname", "profile"],
         "Classes.json" | "Enemies.json" | "Troops.json" => &["name"],
         "Items.json" | "Weapons.json" | "Armors.json" => &["name", "description"],

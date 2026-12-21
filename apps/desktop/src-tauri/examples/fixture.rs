@@ -103,6 +103,9 @@ Heal 100 HP[p]"##,
                 )?;
                 Value::Null
             }
+            "analyze" => {
+                json!({"story":"Một cuộc gặp gỡ","characters":{},"terms":{},"rules":[],"conflicts":[]})
+            }
             "models" => json!(["fixture"]),
             "wave" => {
                 let t = app.task(id(), None, None, true)?;

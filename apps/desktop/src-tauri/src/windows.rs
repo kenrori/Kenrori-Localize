@@ -372,6 +372,7 @@ pub fn start() {
             audit,
             queue,
             wave,
+            analyze,
             models,
             translate,
             choose_icon,
@@ -711,6 +712,29 @@ async fn wave(
             .transpose()?
             .unwrap_or_default();
         kenrori_localize::batch::wave(&lib, id, options, (&a, &b)).map_err(message)
+    })
+    .await
+    .map_err(message)?
+}
+
+#[tauri::command]
+async fn analyze(
+    state: State<'_, Session>,
+    id: Uuid,
+    service: Service,
+    segment: Option<String>,
+) -> Reply<kenrori_localize::story::Proposal> {
+    let lib = state.lib.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let task = {
+            let db = lib.lock().map_err(message)?;
+            match segment {
+                Some(key) => db.compare_references(id, &key),
+                None => db.sample_story(id),
+            }
+            .map_err(message)?
+        };
+        service.analyze(&task, &secret(&service)?).map_err(message)
     })
     .await
     .map_err(message)?

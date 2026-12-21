@@ -314,7 +314,9 @@ export function useBatch(
     },
   };
 }
+import type { Proposal } from "./Studio";
 export function Translator({
+  propose,
   job,
   p,
   v,
@@ -323,6 +325,7 @@ export function Translator({
   selected,
   lock,
 }: {
+  propose: (data: Proposal) => void;
   job: ReturnType<typeof useBatch>;
   p: Project;
   v: View;
@@ -333,6 +336,8 @@ export function Translator({
 }) {
   const [primary, one] = useState(() => load(p.id + "-A")),
     [secondary, two] = useState(() => load(p.id + "-B"));
+  const [proposal, suggest] = useState<Proposal>();
+  const [comparison, review] = useState<string[]>();
   const [scope, choose] = useState("single");
   const [price, rate] = useState("0");
   const [busy, busyAs] = useState(false),
@@ -551,6 +556,66 @@ export function Translator({
         {scope === "single" ? (
           <>
             <article className="quote">{e.text}</article>
+            {!machine(primary) && (
+              <details className="quote">
+                <summary>Phân tích cốt truyện và đối chiếu ngữ nghĩa</summary>
+                <small>
+                  Gửi tối đa 120 câu mẫu và tên người nói đến dịch vụ chính khi phân tích. Đối
+                  chiếu chỉ gửi câu hiện tại và các bản tham khảo phù hợp. Tính phí riêng theo
+                  dịch vụ.
+                </small>
+                <div className="line">
+                  <button
+                    disabled={!valid(primary)}
+                    onClick={() =>
+                      run(async () =>
+                        suggest(
+                          await invoke<Proposal>("analyze", {
+                            id: p.id,
+                            service: primary,
+                            segment: null,
+                          }),
+                        ),
+                      )
+                    }
+                  >
+                    Phân tích cốt truyện
+                  </button>
+                  <button
+                    disabled={!valid(primary) || !v.studio?.columns.length}
+                    onClick={() =>
+                      run(async () =>
+                        review(
+                          (
+                            await invoke<Proposal>("analyze", {
+                              id: p.id,
+                              service: primary,
+                              segment: e.id,
+                            })
+                          ).conflicts,
+                        ),
+                      )
+                    }
+                  >
+                    Đối chiếu ý nghĩa
+                  </button>
+                </div>
+                {comparison && (
+                  <p>{comparison.join(" · ") || "AI chưa phát hiện khác biệt."}</p>
+                )}
+                {proposal && (
+                  <>
+                    <p>{proposal.story}</p>
+                    <small>
+                      {Object.keys(proposal.characters).length} nhân vật ·{" "}
+                      {proposal.rules.length} cặp xưng hô ·{" "}
+                      {Object.keys(proposal.terms).length} thuật ngữ
+                    </small>
+                    <button onClick={() => propose(proposal)}>Xem lại trước khi lưu</button>
+                  </>
+                )}
+              </details>
+            )}
             <div className="line">
               <button
                 className="primary"

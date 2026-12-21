@@ -344,7 +344,7 @@ export function Workspace({
               </button>
             </span>
             {columns.map((c) => (
-              <span key={c.id} title="Bản tham khảo">
+              <span key={c.id} title={c.match ?? "Bản tham khảo"}>
                 <b className="locale">{c.language}</b>
               </span>
             ))}
@@ -382,9 +382,13 @@ export function Workspace({
                     {e.text}
                   </span>
                   {columns.map((c) => (
-                    <span key={c.id} lang={c.language} className="ref-cell">
+                    <span key={c.id} lang={c.language} className="ref-cell" title={c.match}>
                       {Object.hasOwn(c.rows, e.id) ? (
                         c.rows[e.id]
+                      ) : c.conflicts?.[e.id] ? (
+                        <em title="Khác mã, người nói hoặc ngữ cảnh. Không gửi cho AI.">
+                          ⚠ {c.conflicts[e.id]}
+                        </em>
                       ) : (
                         <em title="Không khớp dữ liệu hoặc ngữ cảnh">—</em>
                       )}

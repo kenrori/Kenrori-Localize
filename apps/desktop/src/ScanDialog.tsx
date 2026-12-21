@@ -20,6 +20,7 @@ import { LanguageField, languages, validCode } from "./Language";
 import { type Scan, engines, displayPath, abilities } from "./presentation";
 
 type Profile = {
+  locales?: string[];
   title?: string;
   code: string | null;
   kind: "likely" | "mixed" | "unknown";
@@ -88,6 +89,12 @@ function Evidence({
         </div>
         <span>{format(checked)} chuỗi đã kiểm tra</span>
       </div>
+      {!!profile.locales?.length && (
+        <p>
+          Phát hiện thư mục đối chiếu · {profile.locales.join(" · ")}. Chọn trong Tham khảo
+          sau khi trích xuất.
+        </p>
+      )}
       {Boolean(samples.length) && (
         <div className="samples">
           {samples.map((s, i) => (
@@ -198,7 +205,8 @@ export function ScanDialog({
           <FolderSearch />
           <h3>Hãy kiểm tra lại thư mục</h3>
           <p>
-            Chọn thư mục cài game chứa dữ liệu RPG Maker, Ren’Py, TyranoScript, Unity, KAG, WOLF, LiveMaker, Godot hoặc Unreal. Kiểm tra tệp nguồn đã giải nén.
+            Chọn thư mục cài game chứa dữ liệu RPG Maker, Ren’Py, TyranoScript, Unity, KAG,
+            WOLF, LiveMaker, Godot hoặc Unreal. Kiểm tra tệp nguồn đã giải nén.
           </p>
         </div>
       ) : (
