@@ -299,3 +299,34 @@ fn search_across_files_safe_revisions_history_flags_and_restore() -> Result<()> 
     assert_eq!(app.open_project(id)?.entries[0].translation, "Hồi 5");
     Ok(())
 }
+#[test]
+fn interchange_preserves_keys_escaping_and_revision() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    let mut p = sample("en", "=HYPERLINK() & <a>, \" \n");
+    p["entries"][0]["translation"] = json!("'Xin <a> & chào\n");
+    let id = lib.import(&serde_json::to_vec(&p)?, "Draft", false)?;
+    let other = lib.import(&serde_json::to_vec(&p)?, "Other", true)?;
+    for ext in ["xlsx", "xliff", "tmx", "csv"] {
+        let bytes = lib.export_format(id, ext)?;
+        assert!(lib.import_format(other, ext, &bytes).is_err());
+        assert_eq!(lib.import_format(id, ext, &bytes)?["rows"], json!([]));
+        if ext == "csv" {
+            assert!(String::from_utf8(bytes)?.contains("'=HYPERLINK"))
+        }
+    }
+    let csv = String::from_utf8(lib.export_format(id, "csv")?)?.replace("chào", "chào bạn");
+    assert_eq!(
+        lib.import_format(id, "csv", csv.as_bytes())?["rows"][0]["translation"],
+        "'Xin <a> & chào bạn\n"
+    );
+    assert!(lib.import_format(id, "csv", csv.as_bytes())?["conflicts"].is_array());
+    assert!(lib
+        .import_format(
+            id,
+            "tmx",
+            b"<!DOCTYPE tmx [<!ENTITY x 'foo'>]><tmx>&x;</tmx>"
+        )
+        .is_err());
+    Ok(())
+}

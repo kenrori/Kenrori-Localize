@@ -257,23 +257,28 @@ fn export_rows(state: State<'_, Session>, id: Uuid) -> Reply<bool> {
     use std::io::Write;
     let Some(path) = rfd::FileDialog::new()
         .set_file_name("kenrori-localize.json")
-        .add_filter("JSON", &["json"])
+        .add_filter("Kenrori", &["json", "xlsx", "csv", "xliff", "xlf", "tmx"])
         .save_file()
     else {
         return Ok(false);
     };
     let dir = local_path(path.parent().ok_or("Đường dẫn không hợp lệ")?, true).map_err(message)?;
-    if path
+    let ext = path
         .extension()
-        .is_none_or(|s| !s.eq_ignore_ascii_case("json"))
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_lowercase();
+    if path
+        .file_name()
+        .is_none_or(|s| s.to_string_lossy().contains(':'))
     {
-        return Err("Chọn tên tệp .json mới.".into());
+        return Err("Tên tệp không hợp lệ.".into());
     }
     let bytes = state
         .lib
         .lock()
         .map_err(message)?
-        .export_rows(id)
+        .export_format(id, &ext)
         .map_err(message)?;
     let mut f = fs::File::create_new(dir.join(path.file_name().ok_or("Thiếu tên tệp")?))
         .map_err(|_| "Chọn tệp mới và kiểm tra quyền ghi.")?;
@@ -285,12 +290,21 @@ fn export_rows(state: State<'_, Session>, id: Uuid) -> Reply<bool> {
 #[tauri::command]
 fn import_rows(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::Value>> {
     let Some(path) = rfd::FileDialog::new()
-        .add_filter("JSON", &["json"])
+        .add_filter("Kenrori", &["json", "xlsx", "csv", "xliff", "xlf", "tmx"])
         .pick_file()
     else {
         return Ok(None);
     };
-    let path = local_path(&path, false).map_err(message)?;
+    let dir = local_path(path.parent().ok_or("Thiếu thư mục")?, true).map_err(message)?;
+    let ext = path
+        .extension()
+        .and_then(|s| s.to_str())
+        .unwrap_or_default()
+        .to_lowercase();
+    let path = dir.join(path.file_name().ok_or("Thiếu tên tệp")?);
+    if !path.is_file() || path.is_symlink() || path.canonicalize().map_err(message)? != path {
+        return Err("Tệp không hợp lệ.".into());
+    }
     if path.metadata().map_err(message)?.len() > 256 * 1024 * 1024 {
         return Err("Tệp vượt 256 MiB.".into());
     }
@@ -299,7 +313,7 @@ fn import_rows(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::
         .lib
         .lock()
         .map_err(message)?
-        .exchange_preview(id, &bytes)
+        .import_format(id, &ext, &bytes)
         .map(Some)
         .map_err(message)
 }
