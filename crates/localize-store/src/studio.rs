@@ -26,7 +26,21 @@ pub struct Studio {
     pub locales: Vec<String>,
     pub characters: BTreeMap<String, Character>,
     pub prompt: String,
+    pub rules: Vec<SpeechRule>,
+    pub story: String,
+    pub priority: Vec<String>,
+    pub locked: Vec<String>,
     pub shared: BTreeMap<String, String>,
+}
+#[derive(Default, Serialize, Deserialize, Debug, Clone)]
+#[serde(default, deny_unknown_fields)]
+pub struct SpeechRule {
+    pub from: String,
+    pub to: String,
+    pub address: String,
+    pub file: String,
+    pub start: String,
+    pub end: String,
 }
 #[derive(Default, Serialize, Deserialize, Debug, Clone)]
 #[serde(default, deny_unknown_fields)]
@@ -78,6 +92,9 @@ impl Store {
         if config.references.len() + config.locales.len() > 5
             || config.references.contains(&id)
             || config.prompt.len() > 8192
+            || config.story.len() > 8192
+            || config.rules.len() > 1000
+            || config.priority.len() > 5
             || data.len() > 16 * 1024 * 1024
             || terms.len() > 1024 * 1024
         {
@@ -149,6 +166,61 @@ impl Store {
         }
         tx.commit()?;
         Ok(n)
+    }
+    pub fn window(&self, id: Uuid, limit: usize) -> Result<Vec<Entry>> {
+        if !(1..=64).contains(&limit) {
+            return Err("Kích thước lô không hợp lệ.".into());
+        }
+        let pair = self.pair(id)?;
+        let mut stmt=self.db.prepare("SELECT q.source,q.context,s.data FROM queue q LEFT JOIN segments s ON s.project_id=q.project_id AND s.legacy_id=q.segment WHERE q.project_id=? ORDER BY q.ordinal LIMIT ?")?;
+        let rows = stmt.query_map(params![id.to_string(), limit], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })?;
+        rows.map(|r| {
+            let (guard, ctx, raw) = r?;
+            let entry: Entry = serde_json::from_str(&raw)?;
+            if ctx != pair
+                || guard != serde_json::to_string(&entry)?
+                || entry.reviewed
+                || entry.skip
+                || !entry.translation.trim().is_empty()
+            {
+                return Err("Hàng đợi đã đổi, hãy chọn lại.".into());
+            }
+            Ok(entry)
+        })
+        .collect()
+    }
+    pub fn segment_history(&self, id: Uuid, key: &str) -> Result<Vec<serde_json::Value>> {
+        segment(&self.db, id, key)?;
+        let mut stmt=self.db.prepare("SELECT seq, json_extract(j.value,'$.revision'),json_extract(j.value,'$.translation') FROM changes c, json_each(c.prior) j WHERE project_id=? AND json_extract(j.value,'$.id')=? ORDER BY seq DESC LIMIT 100")?;
+        let rows=stmt.query_map(params![id.to_string(),key],|r|Ok(serde_json::json!({"seq":r.get::<_,u64>(0)?,"revision":r.get::<_,Option<u64>>(1)?.unwrap_or_default(),"text":r.get::<_,Option<String>>(2)?.unwrap_or_default()})))?;
+        Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
+    }
+    pub fn speech(
+        &self,
+        id: Uuid,
+        entry: &Entry,
+        rules: Vec<SpeechRule>,
+    ) -> Result<Vec<SpeechRule>> {
+        let mut result = vec![];
+        for rule in rules {
+            if rule.from != entry.speaker
+                || (!rule.file.is_empty() && rule.file != entry.file)
+                || rule.address.trim().is_empty()
+            {
+                continue;
+            }
+            let applies:bool=self.db.query_row("SELECT EXISTS(SELECT 1 FROM segments WHERE project_id=?1 AND legacy_id=?2 AND (?3='' OR ordinal >= (SELECT ordinal FROM segments WHERE project_id=?1 AND legacy_id=?3)) AND (?4='' OR ordinal <= (SELECT ordinal FROM segments WHERE project_id=?1 AND legacy_id=?4)))",params![id.to_string(),entry.id,rule.start,rule.end],|r|r.get(0))?;
+            if applies {
+                result.push(rule)
+            }
+        }
+        Ok(result)
     }
     pub fn next(&self, id: Uuid) -> Result<Option<Entry>> {
         let pair = self.pair(id)?;

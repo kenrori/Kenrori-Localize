@@ -4,7 +4,7 @@ use localize_store::Result;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
-#[derive(Deserialize, Default)]
+#[derive(Deserialize, Default, Clone)]
 #[serde(default, deny_unknown_fields)]
 pub struct Service {
     pub provider: String,
@@ -21,7 +21,7 @@ pub struct Task {
     pub extra: Value,
 }
 impl Service {
-    fn local(&self) -> bool {
+    pub(crate) fn local(&self) -> bool {
         matches!(self.provider.as_str(), "ollama" | "lmstudio")
     }
     pub fn address(&self) -> Result<String> {
@@ -123,8 +123,8 @@ impl Service {
             }
         })
     }
-    pub fn parse(&self, t: &Task, data: &Value) -> Result<String> {
-        let s = match self.provider.as_str() {
+    pub(crate) fn content<'a>(&self, data: &'a Value) -> Result<&'a str> {
+        match self.provider.as_str() {
             "claude" => &data["content"][0]["text"],
             "gemini" => &data["candidates"][0]["content"]["parts"][0]["text"],
             "google" => &data["data"]["translations"][0]["translatedText"],
@@ -134,7 +134,10 @@ impl Service {
         }
         .as_str()
         .filter(|s| !s.trim().is_empty())
-        .ok_or("Dịch vụ không trả về câu dịch.")?;
+        .ok_or_else(|| "Dịch vụ không trả về câu dịch.".into())
+    }
+    pub fn parse(&self, t: &Task, data: &Value) -> Result<String> {
+        let s = self.content(data)?;
         if !localize_core::qa(&t.engine, &t.entry.text, s)
             .errors
             .is_empty()
@@ -151,6 +154,19 @@ impl Service {
         self.post(t, draft, key, &address)
     }
     fn post(&self, t: &Task, draft: Option<&str>, key: &str, address: &str) -> Result<String> {
+        self.parse(t, &self.raw(&self.body(t, draft)?, key, address, 3)?)
+    }
+    pub(crate) fn raw(
+        &self,
+        payload: &Value,
+        key: &str,
+        address: &str,
+        attempts: usize,
+    ) -> Result<Value> {
+        if !self.local() && (key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic())) {
+            return Err("Hãy lưu khóa API hợp lệ.".into());
+        }
+
         let agent: ureq::Agent = ureq::Agent::config_builder()
             .proxy(None)
             .max_redirects(0)
@@ -158,8 +174,8 @@ impl Service {
             .timeout_global(Some(Duration::from_secs(60)))
             .build()
             .into();
-        let body = self.body(t, draft)?.to_string();
-        for attempt in 0..3 {
+        let body = payload.to_string();
+        for attempt in 0..attempts {
             let req = agent
                 .post(address)
                 .header("Content-Type", "application/json");
@@ -178,7 +194,7 @@ impl Service {
                 .send(body.as_bytes())
                 .map_err(|_| "Không kết nối được dịch vụ AI.")?;
             let status = res.status().as_u16();
-            if matches!(status, 429 | 503) && attempt < 2 {
+            if matches!(status, 429 | 503) && attempt + 1 < attempts {
                 let delay = res
                     .headers()
                     .get("retry-after")
@@ -202,10 +218,7 @@ impl Service {
                 .limit(128 * 1024)
                 .read_to_vec()
                 .map_err(|_| "Không đọc được kết quả AI.")?;
-            return self.parse(
-                t,
-                &serde_json::from_slice(&bytes).map_err(|_| "Phản hồi không hợp lệ.")?,
-            );
+            return serde_json::from_slice(&bytes).map_err(|_| "Phản hồi không hợp lệ.".into());
         }
         Err("Hết lượt thử.".into())
     }

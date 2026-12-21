@@ -91,11 +91,12 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
     let mut script = false;
     let mut header = None;
     let mut languages: Vec<(usize, String)> = vec![];
-    let mut context = String::new();
-    let mut msg = String::new();
-    let mut po_continuation = false;
+
     if mode != 0 && !file.ends_with(".ks") {
         return Err("Cần tài nguyên UTF-8".into());
+    }
+    if file.ends_with(".po") {
+        return po(&s, pos);
     }
     for (n, full) in s.split_inclusive('\n').enumerate() {
         let line = full.trim_end_matches(['\r', '\n']);
@@ -156,44 +157,20 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
                     tags = false
                 }
             }
-        } else if file.ends_with(".po") {
-            if po_continuation && line.starts_with('"') {
-                out.pop();
-            }
-            po_continuation = false;
-            if line.is_empty() {
-                context.clear();
-                msg.clear();
-            }
-            if line.starts_with('"') || line.starts_with("msgid_plural") {
-                msg.clear();
-                continue;
-            }
-            if let Some(v) = line.strip_prefix("msgctxt ") {
-                context = serde_json::from_str(v)?
-            }
-            if let Some(v) = line.strip_prefix("msgid ") {
-                msg = serde_json::from_str(v)?
-            }
-            if let Some(v) = line.strip_prefix("msgstr ") {
-                let _: String = serde_json::from_str(v)?;
-                if !msg.trim().is_empty() {
-                    let key = if context.is_empty() {
-                        msg.as_str()
-                    } else {
-                        &context
-                    };
-                    po_continuation = true;
-                    out.push(Span::new(key, &msg, start + 7..start + line.len(), "ui"))
-                }
-                context.clear();
-                msg.clear();
-            }
         } else {
             if line.is_empty() {
                 continue;
             }
-            let fields = csv(line)?;
+            let mut fields = csv(line)?;
+            if header.is_none() && file == "datafiles/locale.csv" {
+                // GMLocale labels a language column as "Français [fr]".
+                for (name, _) in fields.iter_mut().skip(1) {
+                    if let Some((_, tag)) = name.strip_suffix(']').and_then(|x| x.rsplit_once('['))
+                    {
+                        *name = tag.to_owned();
+                    }
+                }
+            }
             if let Some((a, b)) = header {
                 let old: &(String, Range<usize>) = fields.get(a).ok_or("Thiếu cột nguồn")?;
                 let dest: &(String, Range<usize>) = fields.get(b).ok_or("Thiếu cột đích")?;
@@ -216,9 +193,12 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
                 }
             } else {
                 let col = |key: &str| {
-                    fields
+                    let mut cols = fields
                         .iter()
-                        .position(|f| f.0.replace('_', "-").eq_ignore_ascii_case(key))
+                        .enumerate()
+                        .filter(|(_, f)| f.0.replace('_', "-").eq_ignore_ascii_case(key));
+                    let index = cols.next()?.0;
+                    cols.next().is_none().then_some(index)
                 };
                 let Some(b) = col(tgt) else { return Ok(vec![]) };
                 let a = if src == "und" {
@@ -326,6 +306,62 @@ pub fn wolf_events(raw: &[u8]) -> Result<Vec<Span>> {
                 a..a + text.len(),
                 kind,
             ));
+        }
+    }
+    Ok(out)
+}
+
+// GNU gettext singular units. A physical continuation belongs to the preceding field.
+fn po(s: &str, mut pos: usize) -> Result<Vec<Span>> {
+    let mut out = vec![];
+    let mut lines = s.split_inclusive('\n').peekable();
+    let (mut context, mut source) = (String::new(), String::new());
+    let mut plural = false;
+    while let Some(full) = lines.next() {
+        let line = full.trim_end_matches(['\n', '\r']);
+        let start = pos;
+        pos += full.len();
+        if line.trim().is_empty() {
+            context.clear();
+            source.clear();
+            plural = false;
+            continue;
+        }
+        if line.starts_with("msgid_plural") {
+            plural = true;
+            continue;
+        }
+        let Some((field, raw)) = line.split_once(' ') else {
+            continue;
+        };
+        if !matches!(field, "msgid" | "msgstr" | "msgctxt") {
+            continue;
+        }
+        let mut value: String = serde_json::from_str(raw)?;
+        let mut end = start + line.len();
+        while let Some(part) = lines.next_if(|l| l.starts_with('"')) {
+            let t = part.trim_end_matches(['\n', '\r']);
+            value.push_str(&serde_json::from_str::<String>(t)?);
+            end = pos + t.len();
+            pos += part.len();
+        }
+        match field {
+            "msgctxt" => context = value,
+            "msgid" => {
+                source = value;
+                plural = false
+            }
+            "msgstr" if !plural && !source.trim().is_empty() => {
+                let key = if context.is_empty() {
+                    &source
+                } else {
+                    &context
+                };
+                out.push(Span::new(key, &source, start + field.len() + 1..end, "ui"));
+                context.clear();
+                source.clear();
+            }
+            _ => (),
         }
     }
     Ok(out)

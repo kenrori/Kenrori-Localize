@@ -1,3 +1,4 @@
+import { ProjectTools } from "./ProjectTools";
 import { useState } from "react";
 import {
   ScanText,
@@ -14,13 +15,32 @@ import { invoke } from "@tauri-apps/api/core";
 import type { Entry, Project, View } from "./App";
 import { Modal } from "./Modal";
 import { decode, encode } from "./Editor";
-import { Translator } from "./Translator";
+import { Translator, useBatch } from "./Translator";
 import { FramePreview } from "./FramePreview";
-type Person = Record<
+export type Person = Record<
   "name" | "gender" | "personality" | "relationship" | "pronouns" | "style" | "portrait",
   string
 >;
+export type Rule = {
+  from: string;
+  to: string;
+  address: string;
+  file: string;
+  start: string;
+  end: string;
+};
+export type Proposal = {
+  story: string;
+  characters: Record<string, Person>;
+  terms: Record<string, string>;
+  rules: Rule[];
+  conflicts: string[];
+};
 type Settings = {
+  story?: string;
+  rules?: Rule[];
+  priority?: string[];
+  locked?: string[];
   references: string[];
   locales?: string[];
   prompt: string;
@@ -28,9 +48,16 @@ type Settings = {
   characters: Record<string, Person>;
 };
 export type StudioData = {
+  flags?: Record<string, [boolean, boolean]>;
   settings: Settings;
   locales?: string[];
-  columns: { id: string; language: string; rows: Record<string, string> }[];
+  columns: {
+    id: string;
+    language: string;
+    rows: Record<string, string>;
+    conflicts?: Record<string, string>;
+    match?: string;
+  }[];
   pending: number;
 };
 const tabs = [
@@ -60,7 +87,9 @@ export function Studio({
   update,
   go,
   blocked,
+  layout,
 }: {
+  layout: { focus: boolean; hideEditor: boolean; onFocus: () => void; onToggle: () => void };
   p: Project;
   v: View;
   e: Entry;
@@ -70,6 +99,7 @@ export function Studio({
   go: (e: Entry) => void;
   blocked: boolean;
 }) {
+  const job = useBatch(p.id, v, e, blocked, update);
   const [tab, open] = useState(-1),
     [busy, lock] = useState(false);
   const [config, edit] = useState<Settings>(
@@ -136,8 +166,53 @@ export function Studio({
         )
       : [];
   const index = v.entries.indexOf(e);
+  const priorities = [
+    ...(config.locales ?? []).map((lang) => "local-" + lang),
+    ...config.references,
+  ].sort((a, b) => {
+    const ix = (key: string) => {
+      const n = config.priority?.indexOf(key) ?? -1;
+      return n < 0 ? 100 : n;
+    };
+    return ix(a) - ix(b);
+  });
+  const rules = config.rules ?? [],
+    locked = config.locked ?? [];
+  function propose(data: Proposal) {
+    const saved = { ...config.characters };
+    for (const [name, person] of Object.entries(data.characters)) {
+      if (
+        locked.includes(name) ||
+        Object.hasOwn(saved, name) ||
+        ["__proto__", "constructor"].includes(name)
+      )
+        continue;
+      saved[name] = person;
+    }
+    const suggestions = data.rules
+      .filter(
+        (r) =>
+          !locked.includes(r.from) &&
+          !rules.some((old) => old.from === r.from && old.to === r.to),
+      )
+      .map((r) => ({ ...r, file: "", start: "", end: "" }));
+    edit({
+      ...config,
+      story: config.story || data.story,
+      characters: saved,
+      rules: [...rules, ...suggestions],
+    });
+    terms(encode({ ...data.terms, ...decode(common) }));
+    pick(Object.keys(saved)[0] ?? "");
+    open(2);
+  }
+  function changeRule(i: number, partial: Partial<Rule>) {
+    edit({ ...config, rules: rules.map((r, j) => (i === j ? { ...r, ...partial } : r)) });
+  }
+
   const filtered = issues.filter((i) => i.score <= limit);
-  const byId = tab === 6 ? new Map(v.entries.map((r) => [r.id, r])) : new Map<string, Entry>();
+  const byId =
+    tab === 6 ? new Map(v.entries.map((r) => [r.id, r])) : new Map<string, Entry>();
   return (
     <>
       <nav className="studio-nav" aria-label="Công cụ dự án">
@@ -145,14 +220,29 @@ export function Studio({
           <button
             key={name}
             className={i === 0 ? "ai-launch" : ""}
-            disabled={blocked}
+            disabled={blocked || (job.running && i !== 0)}
             onClick={() => show(i)}
           >
             <Icon />
             {name}
-            {i === 0 && !!v.studio?.pending && <b>{v.studio.pending}</b>}
+            {i === 0 && !!job.remaining && (
+              <b>
+                {job.running ? "Đang dịch · " : ""}
+                {job.remaining}
+              </b>
+            )}
           </button>
         ))}
+        <ProjectTools
+          p={p}
+          e={e}
+          v={v}
+          go={go}
+          blocked={blocked}
+          running={job.running}
+          update={update}
+          {...layout}
+        />
       </nav>
       {tab >= 0 && (
         <Modal
@@ -173,15 +263,25 @@ export function Studio({
         >
           <div className="studio-form">
             {tab === 0 && (
-              <Translator p={p} e={e} v={v} update={update} selected={selected} lock={lock} />
+              <Translator
+                job={job}
+                propose={propose}
+                p={p}
+                e={e}
+                v={v}
+                update={update}
+                selected={selected}
+                lock={lock}
+              />
             )}
             {tab === 1 && (
               <>
                 <strong>Ngôn ngữ đối chiếu</strong>
                 <small>
-                  Quét thêm thư mục từng bản ngôn ngữ của cùng game trong Thư viện. Chọn tối đa
-                  5 dự án cùng engine. Mỗi cột lấy nguyên văn của dự án đó. Câu lệch vị trí,
-                  ngữ cảnh hoặc biến sẽ để trống. Hãy kiểm tra phiên bản game trước khi dùng.
+                  Quét thêm thư mục từng bản ngôn ngữ của cùng game trong Thư viện. Chọn tối
+                  đa 5 dự án cùng engine. Mỗi cột lấy nguyên văn của dự án đó. Câu lệch vị
+                  trí, ngữ cảnh hoặc biến sẽ để trống. Hãy kiểm tra phiên bản game trước khi
+                  dùng.
                 </small>
                 {v.studio?.locales?.map((lang) => (
                   <label key={lang} className="tick quote">
@@ -227,6 +327,40 @@ export function Studio({
                     </span>
                   </label>
                 ))}
+                {priorities.length > 0 && (
+                  <section className="quote">
+                    <strong>Ưu tiên đối chiếu</strong>
+                    {priorities.map((key, i) => {
+                      const col = v.studio?.columns.find((c) => c.id === key);
+                      return (
+                        <div key={key} className="between">
+                          <div>
+                            {i + 1}.{" "}
+                            {others.find((x) => x.id === key)?.name ??
+                              key.slice(6).toUpperCase()}
+                            {col && (
+                              <small>
+                                {col.match} · {Object.keys(col.rows).length} câu ·{" "}
+                                {Object.keys(col.conflicts ?? {}).length} lệch
+                              </small>
+                            )}
+                          </div>
+                          <button
+                            disabled={!i}
+                            onClick={() =>
+                              edit({
+                                ...config,
+                                priority: [key, ...priorities.filter((k) => k !== key)],
+                              })
+                            }
+                          >
+                            Ưu tiên
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </section>
+                )}
                 <label>
                   Chỉ dẫn riêng cho AI
                   <textarea
@@ -240,6 +374,22 @@ export function Studio({
             )}
             {tab === 2 && (
               <>
+                <label>
+                  Tóm tắt cốt truyện
+                  <textarea
+                    rows={3}
+                    value={config.story ?? ""}
+                    onChange={(event) => edit({ ...config, story: event.target.value })}
+                  />
+                </label>
+                <small>
+                  AI chỉ gợi ý. Kiểm tra lại nhân vật và xưng hô trước khi lưu. Thuật ngữ đề
+                  xuất dùng chung cho cặp ngôn ngữ.
+                </small>
+                <details>
+                  <summary>Kiểm tra thuật ngữ</summary>
+                  <textarea value={common} onChange={(event) => terms(event.target.value)} />
+                </details>
                 <label>
                   Tên gốc hoặc người nói
                   <input
@@ -263,51 +413,157 @@ export function Studio({
                 </div>
                 {who && (
                   <>
-                    <div className="portrait-line">
-                      <button
-                        title="Chọn chân dung"
-                        onClick={async () => {
-                          try {
-                            const portrait = await invoke<string | null>("choose_icon");
-                            if (portrait) setPerson({ portrait });
-                          } catch (err) {
-                            report(String(err));
-                          }
-                        }}
-                      >
-                        {person.portrait ? (
-                          <img src={person.portrait} alt="" />
-                        ) : (
-                          <ImagePlus />
-                        )}
-                      </button>
-                      <div>
-                        <strong>{who}</strong>
-                        <small>Chân dung chỉ hiển thị trên máy.</small>
+                    <label className="tick">
+                      <input
+                        type="checkbox"
+                        checked={locked.includes(who)}
+                        onChange={(event) =>
+                          edit({
+                            ...config,
+                            locked: event.target.checked
+                              ? [...locked, who]
+                              : locked.filter((x) => x !== who),
+                          })
+                        }
+                      />
+                      Khóa hồ sơ và xưng hô
+                    </label>
+                    <fieldset disabled={locked.includes(who)}>
+                      <div className="portrait-line">
+                        <button
+                          title="Chọn chân dung"
+                          onClick={async () => {
+                            try {
+                              const portrait = await invoke<string | null>("choose_icon");
+                              if (portrait) setPerson({ portrait });
+                            } catch (err) {
+                              report(String(err));
+                            }
+                          }}
+                        >
+                          {person.portrait ? (
+                            <img src={person.portrait} alt="" />
+                          ) : (
+                            <ImagePlus />
+                          )}
+                        </button>
+                        <div>
+                          <strong>{who}</strong>
+                          <small>Chân dung chỉ hiển thị trên máy.</small>
+                        </div>
                       </div>
-                    </div>
-                    <div className="studio-pair">
-                      {Object.entries(fields).map(([k, label]) => (
-                        <label key={k}>
-                          {label}
-                          <input
-                            value={person[k as keyof Person] || ""}
-                            onChange={(event) => setPerson({ [k]: event.target.value })}
-                          />
-                        </label>
-                      ))}
-                    </div>
-                    {Object.hasOwn(config.characters, who) && (
+                      <div className="studio-pair">
+                        {Object.entries(fields).map(([k, label]) => (
+                          <label key={k}>
+                            {label}
+                            <input
+                              value={person[k as keyof Person] || ""}
+                              onChange={(event) => setPerson({ [k]: event.target.value })}
+                            />
+                          </label>
+                        ))}
+                      </div>
+                      <strong>Xưng hô của {who}</strong>
+                      {rules.map((rule, i) =>
+                        rule.from !== who ? null : (
+                          <section className="quote studio-form" key={i}>
+                            <div className="studio-pair">
+                              <label>
+                                Với nhân vật
+                                <input
+                                  list="characters"
+                                  value={rule.to}
+                                  onChange={(event) =>
+                                    changeRule(i, { to: event.target.value })
+                                  }
+                                />
+                              </label>
+                              <label>
+                                Cặp xưng hô
+                                <input
+                                  placeholder="Tớ – cậu"
+                                  value={rule.address}
+                                  onChange={(event) =>
+                                    changeRule(i, { address: event.target.value })
+                                  }
+                                />
+                              </label>
+                            </div>
+                            <label className="tick">
+                              <input
+                                type="checkbox"
+                                checked={!!rule.file}
+                                onChange={(event) =>
+                                  changeRule(i, { file: event.target.checked ? e.file : "" })
+                                }
+                              />
+                              Chỉ áp dụng trong {rule.file || e.file}
+                            </label>
+                            <div className="line">
+                              <button
+                                onClick={() =>
+                                  changeRule(i, { start: rule.start ? "" : e.id })
+                                }
+                              >
+                                {rule.start ? "Xóa mốc đầu" : "Từ câu đang chọn"}
+                              </button>
+                              <button
+                                onClick={() => changeRule(i, { end: rule.end ? "" : e.id })}
+                              >
+                                {rule.end ? "Xóa mốc cuối" : "Đến câu đang chọn"}
+                              </button>
+                              <button
+                                onClick={() =>
+                                  edit({ ...config, rules: rules.filter((_, j) => i !== j) })
+                                }
+                              >
+                                Bỏ cặp
+                              </button>
+                            </div>
+                            {(rule.start || rule.end) && (
+                              <small>
+                                {rule.start || "Đầu dự án"} → {rule.end || "Cuối dự án"}
+                              </small>
+                            )}
+                          </section>
+                        ),
+                      )}
                       <button
-                        onClick={() => {
-                          const next = { ...config.characters };
-                          delete next[who];
-                          edit({ ...config, characters: next });
-                        }}
+                        onClick={() =>
+                          edit({
+                            ...config,
+                            rules: [
+                              ...rules,
+                              {
+                                from: who,
+                                to: "",
+                                address: "",
+                                file: "",
+                                start: "",
+                                end: "",
+                              },
+                            ],
+                          })
+                        }
                       >
-                        Bỏ hồ sơ
+                        Thêm cặp xưng hô
                       </button>
-                    )}
+                      {Object.hasOwn(config.characters, who) && (
+                        <button
+                          onClick={() => {
+                            const next = { ...config.characters };
+                            delete next[who];
+                            edit({
+                              ...config,
+                              characters: next,
+                              rules: rules.filter((r) => r.from !== who),
+                            });
+                          }}
+                        >
+                          Bỏ hồ sơ
+                        </button>
+                      )}
+                    </fieldset>
                   </>
                 )}
               </>

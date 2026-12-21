@@ -1,5 +1,9 @@
+pub mod batch;
 pub mod cloud;
+pub mod distribution;
+mod exchange;
 mod profile;
+pub mod story;
 mod studio;
 pub use profile::icon;
 mod bridge;
@@ -138,7 +142,7 @@ impl Detection {
         {
             return Err("Hãy chọn hai ngôn ngữ khác nhau.".into());
         }
-        let project = if self.capabilities.trial {
+        let mut project = if self.capabilities.trial {
             localize_adapters::clean_extract(
                 &self.root,
                 &self.engine,
@@ -151,6 +155,12 @@ impl Detection {
         if project.entries.is_empty() && self.engine != "unity" {
             return Err("Không có câu nào trong các tệp được hỗ trợ.".into());
         }
+        if self.capabilities.trial {
+            localize_adapters::parallel::attach(&self.root, &mut project.entries, source);
+        }
+        if self.engine == "renpy" {
+            localize_adapters::parallel::renpy(&self.root, &mut project.entries, source)
+        }
         Ok(project)
     }
     pub fn inspect_language(&self) -> Result<serde_json::Value> {
@@ -158,6 +168,17 @@ impl Detection {
             return Err("Thư mục đã thay đổi, hãy quét lại.".into());
         }
         let mut out = localize_adapters::language::inspect(&self.root, &self.engine)?;
+        if self.capabilities.trial {
+            out["locales"] = serde_json::json!(localize_adapters::parallel::folders(&self.root)
+                .keys()
+                .collect::<Vec<_>>());
+        }
+        if self.engine == "renpy" {
+            out["locales"] =
+                serde_json::json!(localize_adapters::parallel::translations(&self.root)
+                    .keys()
+                    .collect::<Vec<_>>());
+        }
         out["title"] = self.display_name().into();
         Ok(out)
     }
@@ -279,7 +300,10 @@ impl Library {
         if root.canonicalize()? != root || root.to_string_lossy() != p.root {
             return Err("Hãy chọn lại đúng bản cài ban đầu.".into());
         }
-        localize_adapters::clean_extract(root, &p.engine, &p.source_lang, &p.target_lang)
+        let mut candidate =
+            localize_adapters::clean_extract(root, &p.engine, &p.source_lang, &p.target_lang)?;
+        localize_adapters::parallel::attach(root, &mut candidate.entries, &p.source_lang);
+        Ok(candidate)
     }
     pub fn preview_update(&self, id: Uuid, root: &Path) -> Result<localize_store::Plan> {
         self.0.preview_update(id, self.candidate(id, root)?)

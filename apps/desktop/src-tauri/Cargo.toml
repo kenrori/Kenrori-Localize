@@ -1,10 +1,16 @@
 [package]
 name = "kenrori-localize"
-version = "0.4.0-beta.6"
+version = "0.4.0-beta.7"
 edition = "2021"
 publish = false
 
 [dependencies]
+regex="1"
+semver="=1.0.28"
+sha2="=0.10.9"
+csv="=1.4.0"
+roxmltree="=0.21.1"
+zip={version="=6.0.0",default-features=false,features=["deflate-flate2-zlib-rs"]}
 form_urlencoded="1.2"
 url = "2"
 ureq = { version = "=3.6.0", default-features = false, features=["rustls"] }
@@ -19,6 +25,7 @@ serde_json.workspace = true
 uuid.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+windows={version="=0.62.2",features=["Media_Ocr","Graphics_Imaging","Storage_Streams","Globalization","Win32_System_WinRT"]}
 tauri = { version = "2", features = ["custom-protocol"] }
 rfd = "0.15"
 windows-sys = { version="0.61", features=["Win32_Security_Credentials"] }

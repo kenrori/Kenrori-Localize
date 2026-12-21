@@ -5,9 +5,9 @@ Mở kenrori-localize.exe để dịch. Không cần cài Python, Rust hoặc No
 Bản Beta chưa ký số. Chỉ dùng gói từ GitHub Releases của kenrori/Kenrori-Localize.
 Đối chiếu SHA-256 trước khi mở. SHA256SUMS.txt bên trong ZIP dùng để kiểm tra từng tệp.
 
-Nâng cấp từ Beta 4 hoặc Beta 5
+Nâng cấp từ Beta 4, Beta 5 hoặc Beta 6
 Đóng ứng dụng và sao lưu thư mục dữ liệu trước khi mở bản mới. Chừa đủ chỗ cho
-một bản sao thư viện. Beta 6 tạo bản .bak trước khi nâng cấp SQLite.
+một bản sao thư viện. Beta 7 tạo bản .bak trước khi nâng cấp SQLite.
 Muốn quay lại bản cũ, dùng bản sao thư viện trước khi nâng cấp.
 
 Bắt đầu
@@ -79,3 +79,17 @@ Công cụ Beta 6
   LiveMaker bị giới hạn bởi CP932 với dữ liệu nhị phân. Godot và Unreal cần
   nhập hoặc biên dịch lại tài nguyên bằng công cụ của engine.
   https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA6.md
+
+Công cụ Beta 7
+- Đóng ứng dụng và sao lưu %LOCALAPPDATA%\com.kenrori.localize trước khi mở bản mới.
+  Để quay lại, gỡ các bản dịch đã cài, đóng ứng dụng và dùng bản sao cũ với Beta 6.
+- Chọn Tham khảo để xếp thứ tự các ngôn ngữ. Nhân vật cho phép đặt xưng hô theo cảnh.
+- Dịch AI chạy nền khi mở dự án. Phí và ngân sách ước tính lại mỗi lần tiếp tục.
+  Bật dịch vụ dự phòng có thể gửi câu sang nhà cung cấp khác và tạo thêm phí.
+- Dùng Tìm toàn dự án và Lịch sử câu. Tiến độ và bản sao lưu mốc trong thư viện.
+- Dán ảnh chụp vào Ảnh & OCR để tra câu trên máy. Cần gói OCR trong Windows.
+- Giữ cấu trúc mẫu XLSX, CSV, XLIFF, TMX. Thử gói bản dịch trên bản sao sạch.
+- Nhấn số phiên bản để kiểm tra bản mới. Tải và đối chiếu SHA-256 rồi tự giải nén.
+- Xem định dạng RPG Maker 2000/2003, GameMaker, Cocos2d-x, HTML5,
+  Pixel Game Maker MV và Visual Novel Maker cùng giới hạn về mã hóa tại
+  https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA7.md

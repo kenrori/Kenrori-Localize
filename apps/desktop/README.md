@@ -6,6 +6,20 @@ Tìm theo tên, engine, ngôn ngữ, UUID hoặc đường dẫn. Khi hai tên g
 
 ![Thư viện với dữ liệu minh họa](library.png)
 
+## Beta 7 trên Windows
+
+Trước khi nâng cấp, hãy đóng ứng dụng, sao lưu cả thư mục `%LOCALAPPDATA%\com.kenrori.localize` rồi giải nén ZIP sang thư mục riêng. Khi nâng cấp SQLite lên schema 7, ứng dụng cũng tạo một bản .bak. Để quay lại Beta 6, gỡ các bản dịch đã cài bằng Beta 7, đóng ứng dụng và dùng thư viện đã sao lưu với bản cũ.
+
+1. **Quét game** trên bản sao sạch. Đọc mẫu câu và kiểm tra mã nguồn. Game nhiều ngôn ngữ có thể cần chọn thủ công. Trong **Tham khảo**, chọn và xếp thứ tự tối đa 5 cột. Có thể dùng dự án khác cùng engine, thư mục ngôn ngữ MV/MZ, tệp tl của Ren’Py hoặc bảng đa ngôn ngữ được hỗ trợ. Câu không khớp biến hay số cần kiểm tra riêng. Đối chiếu theo khóa vẫn cần người dịch đọc lại.
+2. **Dịch AI** cho phép chọn câu, tệp, phần đã đánh dấu hoặc cả dự án. Tải danh sách mô hình khi dịch vụ hỗ trợ. Chỉ bật trực tuyến và gửi ngữ cảnh nếu bạn có quyền. Phân tích cốt truyện gửi tối đa 120 câu mẫu và tên người nói, kết quả cần xác nhận. Trong **Nhân vật**, thêm ảnh, khóa hồ sơ và đặt cặp xưng hô theo người nói, tệp hay khoảng câu. Có thể yêu cầu so sánh ý nghĩa các bản tham khảo.
+3. Thử một lô nhỏ, kiểm tra QA rồi tăng lên tối đa 16 câu mỗi yêu cầu và 4 yêu cầu song song. Chỉ câu trống chưa duyệt được xếp hàng. Tùy chọn thử lại và dịch vụ dự phòng có thể tạo thêm phí. Đơn giá do bạn nhập, ngân sách ước tính áp dụng cho từng lượt chạy và tính lại khi tiếp tục. Hãy đặt hạn mức tại nhà cung cấp. Đóng bảng để biên tập tiếp. Khi rời dự án, hàng đợi dừng sau lô hiện tại. Chờ lô kết thúc trước khi đóng ứng dụng.
+4. Mở các tệp từ cây để chuyển nhanh qua thẻ. Dùng **Chế độ tập trung**, **Yêu thích**, **Để xem lại**, **Lịch sử câu** và **Tìm toàn dự án**. Xem trước kết quả regex trước khi thay. **Tiến độ và bản sao** đếm lượt sửa và duyệt theo ngày, có mốc thủ công và tùy chọn lưu khi có chỉnh sửa cách mốc trước ít nhất 24 giờ. Các mốc nằm trong cùng SQLite, cần sao lưu riêng đề phòng mất ổ đĩa.
+5. **Ảnh & OCR** cho phép nhập câu, chọn tệp hoặc dán ảnh từ Win + Shift + S. Cài gói OCR phù hợp trong Windows. Ảnh được xử lý trên máy. Nhấn kết quả để chuyển đến câu. Đây là tra cứu theo ảnh do bạn chọn.
+6. **Xuất dịch** và **Nhập dịch** dùng JSON hoặc mẫu XLSX, CSV, XLIFF và TMX do Kenrori tạo. Chỉ sửa cột bản dịch, giữ khóa và phiên bản, tránh công thức. **Đóng gói** tạo ZIP kèm Patcher từ phần thay đổi, có thể chỉ lấy câu đã duyệt. Kiểm tra quyền phân phối và thử cài, gỡ trên bản sao.
+7. Nhấn **số phiên bản** trong thư viện để kiểm tra GitHub và tải ZIP có đối chiếu SHA-256. Kiểm tra khi mở thư viện tắt mặc định. Bản Beta chưa ký số. Tự đóng ứng dụng và giải nén vào thư mục riêng.
+
+[Xem các định dạng, giấy phép mẫu và bằng chứng kiểm thử](../../docs/localize/BETA7.md).
+
 ## Beta 6 trên Windows
 
 Trước khi mở Beta 6, đóng các bản cũ và sao lưu toàn bộ thư mục %LOCALAPPDATA%\com.kenrori.localize. SQLite tạo thêm một bản .bak trước khi nâng cấp lên schema 6. Giữ bản sao đó để quay lại Beta 5. Các dự án cũ vẫn giữ nguyên tên và mã dự án.

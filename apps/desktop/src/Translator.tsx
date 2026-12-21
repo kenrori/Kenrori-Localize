@@ -1,4 +1,4 @@
-import { useState, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Pause, Play, ShieldCheck, KeyRound, Check, Languages } from "lucide-react";
 import type { Project, Entry, View } from "./App";
@@ -37,7 +37,7 @@ function load(key: string): Service {
     provider: data?.provider || "",
     model: data?.model || "",
     online: false,
-    context: false,
+    context: data?.context === true,
     endpoint: data?.endpoint || "",
   };
 }
@@ -58,6 +58,9 @@ function Provider({
   label: string;
   run: (f: () => Promise<void>) => Promise<void>;
 }) {
+  const [models, list] = useState<string[]>([]);
+  const datalist = "models-" + label.replaceAll(" ", "-");
+  useEffect(() => list([]), [s.provider, s.endpoint]);
   const [key, input] = useState("");
   const online = remote(s);
   const credential = (value: string) =>
@@ -89,6 +92,7 @@ function Provider({
           <label>
             Mô hình
             <input
+              list={models.length ? datalist : undefined}
               placeholder="Tên mô hình từ nhà cung cấp"
               value={s.model}
               onChange={(e) => change({ ...s, model: e.target.value })}
@@ -108,6 +112,30 @@ function Provider({
             }}
           />
         </label>
+      )}
+      {models.length > 0 && (
+        <datalist id={datalist}>
+          {models.map((m) => (
+            <option key={m} value={m} />
+          ))}
+        </datalist>
+      )}
+      {!!s.provider && (
+        <div className="line">
+          <button
+            disabled={online && !s.online}
+            onClick={() =>
+              run(async () => list(await invoke<string[]>("models", { service: s })))
+            }
+          >
+            Kiểm tra kết nối{machine(s) ? "" : " và tải danh sách"}
+          </button>
+          {models.length > 0 && (
+            <small>
+              {models.length} {machine(s) ? "ngôn ngữ" : "mô hình"} khả dụng
+            </small>
+          )}
+        </div>
       )}
       {online && (
         <>
@@ -153,7 +181,143 @@ function Provider({
   );
 }
 type Changes = { rows: Entry[]; notices: Record<string, Issue> };
+type Stats = {
+  pending: number;
+  calls: number;
+  tokens: number;
+  cost: number;
+  estimated: boolean;
+  backup: number;
+  error: string;
+};
+type Options = {
+  primary: Service;
+  backup: Service | null;
+  workers: number;
+  size: number;
+  price: number;
+  remaining: number | null;
+  retry: boolean;
+};
+export function useBatch(
+  id: string,
+  v: View,
+  e: Entry,
+  blocked: boolean,
+  update: (v: View, e: Entry) => void,
+) {
+  const [running, start] = useState(false),
+    [status, show] = useState(""),
+    [error, report] = useState(""),
+    [totals, total] = useState(""),
+    [remaining, count] = useState(v.studio?.pending ?? 0);
+  const pause = useRef(false),
+    alive = useRef(true),
+    changes = useRef<Changes>({ rows: [], notices: {} });
+  const [version, bump] = useState(0);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+      pause.current = true;
+    };
+  }, []);
+  useEffect(() => {
+    if (blocked || !changes.current.rows.length) return;
+    const diff = changes.current;
+    changes.current = { rows: [], notices: {} };
+    const revisions = new Map(diff.rows.map((r) => [r.id, r.revision]));
+    for (const old of v.entries)
+      if ((revisions.get(old.id) ?? -1) <= old.revision) revisions.delete(old.id);
+    diff.rows = diff.rows.filter((r) => revisions.has(r.id));
+    const next = apply(v, diff);
+    if (next.studio) next.studio = { ...next.studio, pending: remaining };
+    update(next, next.entries.find((x) => x.id === e.id) ?? e);
+  }, [version, blocked]);
+  async function batch(keys: string[] | null, options: Options) {
+    if (running) return;
+    start(true);
+    pause.current = false;
+    report("");
+    total("");
+    show("Đang chuẩn bị…");
+    const begin = Date.now();
+    let tokens = 0,
+      cost = 0,
+      calls = 0,
+      backup = 0,
+      estimate = false;
+    try {
+      let n = keys ? await invoke<number>("queue", { id, keys }) : remaining;
+      count(n);
+      const initial = n;
+      while (n > 0 && alive.current && !pause.current) {
+        const changed = await invoke<Changes & { stats: Stats }>("wave", {
+          id,
+          options: {
+            ...options,
+            remaining:
+              options.remaining === null ? null : Math.max(0, options.remaining - cost),
+          },
+        });
+        if (!alive.current) return;
+        const stats = changed.stats;
+        calls += stats.calls;
+        tokens += stats.tokens;
+        backup += stats.backup;
+        estimate ||= stats.estimated;
+        cost += stats.cost;
+        changes.current.rows.push(...changed.rows);
+        Object.assign(changes.current.notices, changed.notices);
+        n = stats.pending;
+        count(n);
+        bump((k) => k + 1);
+        const done = initial - n;
+        const eta = done ? Math.ceil((((Date.now() - begin) / 1000) * n) / done) : 0;
+        total(
+          [
+            calls + " lượt gọi",
+            (estimate ? "≈ " : "") + tokens.toLocaleString("vi-VN") + " token",
+            options.price ? cost.toFixed(5) + " USD" : "",
+            backup ? backup + " lượt dự phòng" : "",
+            eta ? "Còn khoảng " + Math.floor(eta / 60) + " phút " + (eta % 60) + " giây" : "",
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        );
+        show("Đã xử lý " + done + " / " + initial + " câu");
+        if (stats.error) throw Error(stats.error);
+        if (!changed.rows.length && n) throw Error("Hàng đợi đã thay đổi, hãy kiểm tra lại.");
+      }
+      show(
+        n
+          ? "Đã tạm dừng · Có thể tiếp tục sau khi mở lại."
+          : "Hoàn thành · Bản nháp đang chờ duyệt.",
+      );
+    } catch (err) {
+      report(String(err));
+      show("Đã dừng hàng đợi.");
+    } finally {
+      start(false);
+    }
+  }
+  return {
+    running,
+    status,
+    error,
+    totals,
+    remaining,
+    batch,
+    stop: () => {
+      pause.current = true;
+      show("Đang đợi lô hiện tại…");
+    },
+  };
+}
+import type { Proposal } from "./Studio";
 export function Translator({
+  propose,
+  job,
   p,
   v,
   e,
@@ -161,6 +325,8 @@ export function Translator({
   selected,
   lock,
 }: {
+  propose: (data: Proposal) => void;
+  job: ReturnType<typeof useBatch>;
   p: Project;
   v: View;
   e: Entry;
@@ -168,8 +334,10 @@ export function Translator({
   selected: Set<string>;
   lock: (b: boolean) => void;
 }) {
-  const [primary, one] = useState(() => load("providerA")),
-    [secondary, two] = useState(() => load("providerB"));
+  const [primary, one] = useState(() => load(p.id + "-A")),
+    [secondary, two] = useState(() => load(p.id + "-B"));
+  const [proposal, suggest] = useState<Proposal>();
+  const [comparison, review] = useState<string[]>();
   const [scope, choose] = useState("single");
   const [price, rate] = useState("0");
   const [busy, busyAs] = useState(false),
@@ -177,8 +345,26 @@ export function Translator({
     [status, show] = useState("");
   const [answers, set] = useState<{ value: string; label: string }[]>([]);
   const [more, compare] = useState(false);
-  const [remaining, count] = useState(v.studio?.pending || 0);
-  const pause = useRef(false);
+  const { remaining } = job;
+  const [size, setSize] = useState(4),
+    [workers, setWorkers] = useState(2),
+    [budget, setBudget] = useState(""),
+    [retry, setRetry] = useState(false),
+    [backup, setBackup] = useState(false);
+  const ready = validOptions();
+  function validOptions() {
+    return (
+      Number(price) >= 0 &&
+      (!budget || (Number(price) > 0 && Number(budget) > 0)) &&
+      (!backup ||
+        !!(
+          secondary.provider &&
+          (!remote(secondary) || secondary.online) &&
+          (machine(secondary) || secondary.model.trim())
+        ))
+    );
+  }
+
   const candidates = useMemo(
     () =>
       v.entries.filter(
@@ -209,8 +395,13 @@ export function Translator({
     (a ? one : two)(s);
     if (!s.endpoint.includes("?") && !s.endpoint.includes("@"))
       localStorage.setItem(
-        a ? "providerA" : "providerB",
-        JSON.stringify({ provider: s.provider, model: s.model, endpoint: s.endpoint }),
+        p.id + (a ? "-A" : "-B"),
+        JSON.stringify({
+          provider: s.provider,
+          model: s.model,
+          endpoint: s.endpoint,
+          context: s.context,
+        }),
       );
   }
   async function run(f: () => Promise<void>) {
@@ -243,51 +434,96 @@ export function Translator({
       ]);
     });
   }
-  async function batch(resume: boolean) {
-    pause.current = false;
-    busyAs(true);
-    lock(true);
+  function batch(resume: boolean) {
     report("");
     show("");
-    const done: Changes = { rows: [], notices: {} };
-    let n = remaining;
-    try {
-      if (!resume)
-        n = await invoke<number>("queue", { id: p.id, keys: candidates.map((r) => r.id) });
-      count(n);
-      const total = n;
-      while (n > 0 && !pause.current) {
-        const changed = await invoke<Changes>("translate", { id: p.id, service: primary });
-        n--;
-        count(n);
-        done.rows.push(...changed.rows);
-        Object.assign(done.notices, changed.notices);
-        show(
-          "Đã lưu " +
-            (total - n).toLocaleString("vi-VN") +
-            " / " +
-            total.toLocaleString("vi-VN") +
-            " bản nháp",
-        );
-      }
-      show(
-        n
-          ? "Đã tạm dừng · Có thể tiếp tục sau khi mở lại."
-          : "Hoàn thành · Bản nháp đang chờ duyệt.",
-      );
-    } catch (err) {
-      report(String(err));
-    } finally {
-      let view = apply(v, done);
-      if (view.studio) view = { ...view, studio: { ...view.studio, pending: n } };
-      update(view, view.entries.find((r) => r.id === e.id) ?? e);
-      busyAs(false);
-      lock(false);
-    }
+    return job.batch(resume ? null : candidates.map((r) => r.id), {
+      primary,
+      backup: backup ? secondary : null,
+      size,
+      workers,
+      price: Number(price),
+      remaining: budget ? Number(budget) : null,
+      retry,
+    });
   }
+  const controls = (
+    <div className="connection">
+      <div className="studio-pair">
+        <label>
+          Câu mỗi yêu cầu
+          <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
+            {[1, 2, 4, 8, 16].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Yêu cầu song song
+          <select value={workers} onChange={(e) => setWorkers(Number(e.target.value))}>
+            {[1, 2, 3, 4].map((n) => (
+              <option key={n}>{n}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label>
+        Ngân sách lượt chạy (USD) · tính lại khi tiếp tục
+        <input
+          type="number"
+          min="0.01"
+          placeholder="Không giới hạn"
+          value={budget}
+          onChange={(e) => setBudget(e.target.value)}
+        />
+      </label>
+      <small>
+        Nhập đơn giá cao nhất của các dịch vụ. Dừng trước khi gửi nếu không đủ dự phòng cả
+        lượt thử lại. Dùng số token API trả về hoặc ước lượng khi thiếu. Phí thực tế tùy nhà
+        cung cấp.
+      </small>
+      <label className="tick">
+        <input type="checkbox" checked={retry} onChange={(e) => setRetry(e.target.checked)} />
+        Thử lại một lần khi lỗi kết nối hoặc QA
+      </label>
+      <label className="tick">
+        <input
+          type="checkbox"
+          checked={backup}
+          onChange={(e) => setBackup(e.target.checked)}
+        />
+        Cho phép chuyển lô lỗi sang dịch vụ dự phòng
+      </label>
+      {backup && (
+        <Provider
+          s={secondary}
+          change={(s) => save(s, false)}
+          label="Dịch vụ dự phòng"
+          run={run}
+        />
+      )}
+    </div>
+  );
   return (
     <div className="studio-form">
-      <fieldset disabled={busy}>
+      {(job.running || job.status) && (
+        <div className="quote" role="status">
+          <strong>{job.status}</strong>
+          <small>{job.totals}</small>
+          {job.running && (
+            <>
+              <small>
+                Có thể đóng bảng để sửa các câu khác. Rời dự án sẽ tạm dừng sau lô hiện tại.
+              </small>
+              <button onClick={job.stop}>
+                <Pause /> Tạm dừng
+              </button>
+            </>
+          )}
+          {job.error && <div role="alert">{job.error}</div>}
+        </div>
+      )}
+      <fieldset disabled={busy || job.running}>
         <Provider s={primary} change={(s) => save(s, true)} label="Dịch vụ chính" run={run} />
         <div className="studio-pair">
           <label>
@@ -320,6 +556,66 @@ export function Translator({
         {scope === "single" ? (
           <>
             <article className="quote">{e.text}</article>
+            {!machine(primary) && (
+              <details className="quote">
+                <summary>Phân tích cốt truyện và đối chiếu ngữ nghĩa</summary>
+                <small>
+                  Gửi tối đa 120 câu mẫu và tên người nói đến dịch vụ chính khi phân tích. Đối
+                  chiếu chỉ gửi câu hiện tại và các bản tham khảo phù hợp. Tính phí riêng theo
+                  dịch vụ.
+                </small>
+                <div className="line">
+                  <button
+                    disabled={!valid(primary)}
+                    onClick={() =>
+                      run(async () =>
+                        suggest(
+                          await invoke<Proposal>("analyze", {
+                            id: p.id,
+                            service: primary,
+                            segment: null,
+                          }),
+                        ),
+                      )
+                    }
+                  >
+                    Phân tích cốt truyện
+                  </button>
+                  <button
+                    disabled={!valid(primary) || !v.studio?.columns.length}
+                    onClick={() =>
+                      run(async () =>
+                        review(
+                          (
+                            await invoke<Proposal>("analyze", {
+                              id: p.id,
+                              service: primary,
+                              segment: e.id,
+                            })
+                          ).conflicts,
+                        ),
+                      )
+                    }
+                  >
+                    Đối chiếu ý nghĩa
+                  </button>
+                </div>
+                {comparison && (
+                  <p>{comparison.join(" · ") || "AI chưa phát hiện khác biệt."}</p>
+                )}
+                {proposal && (
+                  <>
+                    <p>{proposal.story}</p>
+                    <small>
+                      {Object.keys(proposal.characters).length} nhân vật ·{" "}
+                      {proposal.rules.length} cặp xưng hô ·{" "}
+                      {Object.keys(proposal.terms).length} thuật ngữ
+                    </small>
+                    <button onClick={() => propose(proposal)}>Xem lại trước khi lưu</button>
+                  </>
+                )}
+              </details>
+            )}
             <div className="line">
               <button
                 className="primary"
@@ -389,13 +685,13 @@ export function Translator({
           </>
         ) : (
           <>
+            {controls}
             <small>
-              Chỉ dịch câu trống, bỏ qua câu đã duyệt. Mỗi câu được lưu riêng vào thư viện. Giữ
-              cửa sổ mở khi đang chạy.
+              Chỉ dịch câu trống, bỏ qua câu đã duyệt. Có thể đóng bảng và tiếp tục biên tập.
             </small>
             <button
               className="primary"
-              disabled={!valid(primary) || !candidates.length}
+              disabled={!ready || !valid(primary) || !candidates.length}
               onClick={() => batch(false)}
             >
               <Play /> {remaining ? "Thay hàng đợi và dịch" : "Dịch"}{" "}
@@ -403,22 +699,13 @@ export function Translator({
             </button>
           </>
         )}
+        {remaining > 0 && scope === "single" && controls}
         {remaining > 0 && (
-          <button disabled={!valid(primary)} onClick={() => batch(true)}>
+          <button disabled={!ready || !valid(primary)} onClick={() => batch(true)}>
             Tiếp tục {remaining} câu còn lại với dịch vụ chính
           </button>
         )}
       </fieldset>
-      {busy && remaining > 0 && (
-        <button
-          onClick={() => {
-            pause.current = true;
-            show("Đang đợi câu cuối…");
-          }}
-        >
-          <Pause /> Tạm dừng sau câu này
-        </button>
-      )}
       {status && <div role="status">{status}</div>}
       {error && <div role="alert">{error}</div>}
     </div>

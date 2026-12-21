@@ -1,3 +1,4 @@
+import { Releases } from "./Utilities";
 import { ScanDialog } from "./ScanDialog";
 import { Modal } from "./Modal";
 import { ProjectLibrary, type Shelf } from "./ProjectLibrary";
@@ -174,7 +175,9 @@ export default function App() {
     const { id, source: expected } = correcting;
     void run(async () => {
       await invoke("correct_source", { id, expected, source });
-      setCurrent((prev) => (prev?.p.id === id ? { ...prev, p: { ...prev.p, source } } : prev));
+      setCurrent((prev) =>
+        prev?.p.id === id ? { ...prev, p: { ...prev.p, source } } : prev,
+      );
       close();
       await refresh();
     });
@@ -204,9 +207,13 @@ export default function App() {
           <span>Kenrori Localize</span>
         </div>
         {!p && (
-          <small className="local-mode">
-            <ShieldCheck /> Dữ liệu trên máy
-          </small>
+          <>
+            {" "}
+            <Releases />
+            <small className="local-mode">
+              <ShieldCheck /> Dữ liệu trên máy
+            </small>
+          </>
         )}
         {p && v && (
           <>
@@ -351,7 +358,13 @@ export default function App() {
         />
       )}
       {Array.isArray(dialog) ? (
-        <ScanDialog games={dialog} busy={busy} close={close} extract={extract} error={alert} />
+        <ScanDialog
+          games={dialog}
+          busy={busy}
+          close={close}
+          extract={extract}
+          error={alert}
+        />
       ) : (
         dialog && (
           <Modal

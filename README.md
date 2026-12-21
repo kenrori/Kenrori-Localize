@@ -2,15 +2,17 @@
 
 Ứng dụng biên tập chính cho Windows x64 dùng Rust, SQLite và Tauri 2. Bạn có thể dịch thủ công ngoại tuyến, dùng font cục bộ, quản lý nhiều dự án và trao đổi gói dịch với điện thoại. AI tắt mặc định trên desktop. Bản Beta hỗ trợ Windows 10/11 x64 với Microsoft Edge WebView2.
 
-**[Tải Kenrori Localize v0.4.0-beta.6 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.6)**
+**[Tải Kenrori Localize v0.4.0-beta.7 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.7)**
 
-Chọn `Kenrori-Localize-v0.4.0-beta.6-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
+Chọn `Kenrori-Localize-v0.4.0-beta.7-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
 
 ```powershell
-Get-FileHash .\Kenrori-Localize-v0.4.0-beta.6-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Kenrori-Localize-v0.4.0-beta.7-windows-x64.zip -Algorithm SHA256
 ```
 
-**[Mới trong Beta 6](apps/desktop/README.md#beta-6-trên-windows)** · Tên và biểu tượng game, bản tham khảo đa ngôn ngữ, hồ sơ nhân vật, kiểm tra bản dịch và hàng đợi AI tùy chọn. Bổ sung [tám bộ đọc và ghi Rust](docs/localize/BETA6.md) cho RPG Maker XP, VX, VX Ace, WOLF, KAG, Godot, Unreal và LiveMaker. Kiểm tra định dạng trước khi cài.
+**[Mới trong Beta 7](apps/desktop/README.md#beta-7-trên-windows)** · Dịch nền theo lô, tham khảo theo ngôn ngữ, xưng hô theo cảnh, tìm và thay thế toàn dự án, lịch sử câu, OCR Windows và tạo gói phát hành. [Mẫu thử và giới hạn](docs/localize/BETA7.md) gồm RPG Maker 2000/2003, Visual Novel Maker, Pixel Game Maker MV, GameMaker, Cocos2d-x và HTML5. Đóng ứng dụng và sao lưu thư viện trước khi nâng cấp.
+
+**[Beta 6](apps/desktop/README.md#beta-6-trên-windows)** · Tên và biểu tượng game, bản tham khảo đa ngôn ngữ, hồ sơ nhân vật, kiểm tra bản dịch và hàng đợi AI tùy chọn. Bổ sung [tám bộ đọc và ghi Rust](docs/localize/BETA6.md) cho RPG Maker XP, VX, VX Ace, WOLF, KAG, Godot, Unreal và LiveMaker. Kiểm tra định dạng trước khi cài.
 
 [Quản lý thùng rác](apps/desktop/README.md#thùng-rác-và-dung-lượng). Xem dung lượng từng dự án, chọn nhiều để xóa hoặc khôi phục và xác nhận trước khi xóa vĩnh viễn. Đóng ứng dụng, sao lưu thư viện và đảm bảo đủ chỗ cho một bản sao SQLite trước khi nâng cấp.
 

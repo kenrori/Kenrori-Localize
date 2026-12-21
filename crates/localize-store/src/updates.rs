@@ -182,9 +182,9 @@ fn diff(old: &Project, mut new: Project) -> Result<(Plan, Project)> {
     Ok((plan, new))
 }
 
-fn freeze(tx: &Connection, p: &Project) -> Result<()> {
+pub(crate) fn freeze(tx: &Connection, p: &Project) -> Result<()> {
     let raw = serde_json::to_vec(p)?;
-    tx.execute("INSERT INTO snapshots(id,project,build,digest,data) VALUES(?,?,?,?,?) ON CONFLICT(project,digest) DO NOTHING",params![Uuid::new_v4().to_string(),p.project_id.ok_or("Thiếu dự án")?.to_string(),field(p,"build_id")?,hash(&raw),raw])?;
+    tx.execute("INSERT INTO snapshots(id,project,build,digest,data) VALUES(?,?,?,?,?) ON CONFLICT(project,digest) DO NOTHING",params![Uuid::new_v4().to_string(),p.project_id.ok_or("Thiếu dự án")?.to_string(),field(p,"build_id").unwrap_or("local"),hash(&raw),raw])?;
     Ok(())
 }
 fn switch(tx: &Connection, old: Project, mut new: Project) -> Result<()> {
@@ -211,6 +211,7 @@ fn switch(tx: &Connection, old: Project, mut new: Project) -> Result<()> {
         "UPDATE projects SET metadata=?,last_file='',last_id='' WHERE id=?",
         params![serde_json::to_string(&new)?, id],
     )?;
+    tx.execute("DELETE FROM flags WHERE project=?", [&id])?;
     tx.execute("DELETE FROM queue WHERE project_id=?", [&id])?;
     tx.execute("DELETE FROM changes WHERE project_id=?", [&id])?;
     tx.execute("DELETE FROM segments WHERE project_id=?", [&id])?;

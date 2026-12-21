@@ -117,3 +117,133 @@ fn unreal_and_wolf_text_formats() -> Result<()> {
     check("unreal","Game.uproject","Content/Localization/Game/vi/Game.archive",br#"{"FormatVersion":2,"Namespace":"","Children":[{"Key":"Door","Source":{"Text":"Open"},"Translation":{"Text":"Old"}}]}"#,"Open","Mở")?;
     check("wolf","test.txt","texts/MapData/Island/Event_0001.txt",b"EVENT_ID=1\r\nEVENT_PAGE=1\r\n[101][0,1]<0>()(\"Hello\")\r\n[103][0,1]<0>()(\"Skip\")\r\n","Hello","Xin chào")
 }
+
+#[test]
+fn po_multiline_and_plural_guard() -> Result<()> {
+    for (engine, marker, path) in [
+        ("godot", "project.godot", "vi.po"),
+        (
+            "unreal",
+            "Demo.uproject",
+            "Content/Localization/Story/vi/Story.po",
+        ),
+    ] {
+        check(engine,marker,path,b"msgid \"\"\n\"Hello \"\n\"world\"\nmsgstr \"\"\n\"old \"\n\"value\"\n\nmsgid \"apple\"\nmsgid_plural \"apples\"\nmsgstr[0] \"apples\"\n","Hello world","Xin chào")?;
+    }
+    Ok(())
+}
+
+#[test]
+fn lcf_variable_lengths_and_encoding() -> Result<()> {
+    let data = b"\x0bLcfDataBase\x0b\x0e\x01\x01\x01\x04Hero\x03\x03NPC\x00\x15\x02ab";
+    check(
+        "rpgmaker_2k",
+        "RPG_RT.lmt",
+        "RPG_RT.ldb",
+        data,
+        "Hero",
+        &"Z".repeat(133),
+    )?;
+    for (bytes, s) in [(&data[..20], "Hero"), (&data[..], "Thử nghiệm")] {
+        let edits = std::collections::BTreeMap::from([("RPG_RT.ldb:11/1/1".into(), s.into())]);
+        assert!(localize_adapters::extended::render(
+            "rpgmaker_2k",
+            "RPG_RT.ldb",
+            bytes,
+            "en",
+            "vi",
+            &edits
+        )
+        .is_err());
+    }
+    Ok(())
+}
+#[test]
+fn gamemaker_language_columns() -> Result<()> {
+    check(
+        "gamemaker",
+        "Game.yyp",
+        "datafiles/locale.csv",
+        b",English [en],Vietnamese [vi]\r\nhello,Hello,\r\n",
+        "Hello",
+        "Xin chào",
+    )
+}
+
+#[test]
+fn json_locale_slots_and_references() -> Result<()> {
+    for (engine, marker, dir) in [
+        ("html5", "index.html", "locales"),
+        (
+            "cocos2dx",
+            ".cocos-project.json",
+            "Resources/res/ui/strings",
+        ),
+    ] {
+        let file = format!("{dir}/en.json");
+        check(
+            engine,
+            marker,
+            &file,
+            br#"{"start":"Begin","info":true}"#,
+            "Begin",
+            "Bắt đầu",
+        )?;
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path().canonicalize()?;
+        fs::create_dir_all(root.join(dir))?;
+        fs::write(root.join(marker), "")?;
+        fs::write(root.join(&file), r#"{"a/b":{"start":"Begin"}}"#)?;
+        fs::write(
+            root.join(dir).join("fr.json"),
+            r#"{"a/b":{"start":"Début"}}"#,
+        )?;
+        let p = localize_adapters::text::extract(&root, engine, "en", "vi")?;
+        assert_eq!(p.entries.len(), 1);
+        assert_eq!(p.entries[0].extra["parallel"]["fr"], "Début");
+        assert!(localize_adapters::text::extract(&root, engine, "ja", "vi").is_err());
+    }
+    Ok(())
+}
+#[test]
+fn pixel_project_localized_text_only() -> Result<()> {
+    let doc=br#"{"gameInformation":{"language":["en_US","ja"]},"textList":[{"id":7,"folder":true,"children":[{"id":9,"folder":false,"text":{"en_US":"Hello","ja":"JP"}}]}],"objectList":[],"sceneList":[],"script":{"text":"Hello"}}"#;
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?;
+    fs::create_dir(root.join("data"))?;
+    let f = root.join("data/project.json");
+    fs::write(&f, doc)?;
+    let mut p = localize_adapters::text::extract(&root, "pgmmv", "en-US", "vi")?;
+    assert_eq!(p.entries.len(), 1);
+    assert_eq!(p.entries[0].extra["parallel"]["ja"], "JP");
+    p.entries[0].translation = "Xin chào".into();
+    install(&root, &create(&p, "test", "fixture", true)?)?;
+    assert_eq!(
+        fs::read_to_string(&f)?,
+        std::str::from_utf8(doc)?.replacen("Hello", "Xin chào", 1)
+    );
+    remove(&root)?;
+    assert_eq!(fs::read(f)?, doc);
+    Ok(())
+}
+#[test]
+fn visual_novel_maker_preserves_scripts_and_mirrors() -> Result<()> {
+    let doc=br#"{"uid":"1234567890ABCDEF","items":{"type":"vn.scene","commands":[{"id":"gs.ShowMessage","uid":"0000000000000001","params":{"message":{"lcId":"0123456789012345","defaultText":"Hi"}}},{"id":"gs.Script","params":{"text":{"defaultText":"Hi"}}}],"localizableStrings":{"0123456789012345":{"t":"Hi"}}}}"#;
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?;
+    fs::create_dir(root.join("data"))?;
+    fs::write(root.join("data/SUMMARIES.json"), "{}")?;
+    fs::write(root.join("Game.vnproject"), "")?;
+    let file = root.join("data/1234567890ABCDEF.json");
+    fs::write(&file, doc)?;
+    let mut p = localize_adapters::text::extract(&root, "vnm", "en", "vi")?;
+    assert_eq!(p.entries.len(), 1);
+    p.entries[0].translation = "Chào".into();
+    install(&root, &create(&p, "test", "fixture", true)?)?;
+    let after = fs::read_to_string(&file)?;
+    assert_eq!(after.matches("Chào").count(), 2);
+    assert!(after.contains(r#""defaultText":"Hi""#));
+    remove(&root)?;
+    assert_eq!(fs::read(file)?, doc);
+    Ok(())
+}

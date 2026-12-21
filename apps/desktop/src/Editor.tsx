@@ -414,7 +414,7 @@ export function Editor({
         >
           <Database /> Bộ nhớ
         </button>
-        <button
+        <button title="Đặt đuôi tệp .json, .xlsx, .csv, .xliff hoặc .tmx khi lưu"
           onClick={() =>
             execute(async () =>
               (await invoke("export_rows", { id })) ? "Đã xuất tệp" : "",
@@ -424,7 +424,7 @@ export function Editor({
           <Download />
           Xuất dịch
         </button>
-        <button
+        <button title="Nhập lại đúng tệp đã xuất · JSON, Excel, CSV, XLIFF hoặc TMX"
           onClick={() =>
             execute(async () => {
               const result = await invoke<

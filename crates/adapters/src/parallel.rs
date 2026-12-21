@@ -1,0 +1,319 @@
+//! Optional MV/MZ locale directories. Match structural keys in the same read-only scan.
+use super::*;
+use std::collections::{BTreeSet, HashMap};
+fn locale(s: &str) -> Option<String> {
+    let normalized = s.replace('_', "-");
+    let mut parts = normalized.split('-');
+    let language = parts.next()?.to_ascii_lowercase();
+    if !matches!(
+        language.as_str(),
+        "ja" | "zh"
+            | "ko"
+            | "vi"
+            | "es"
+            | "en"
+            | "de"
+            | "fr"
+            | "ru"
+            | "it"
+            | "pt"
+            | "pl"
+            | "id"
+            | "th"
+            | "tr"
+            | "uk"
+            | "nl"
+            | "ar"
+    ) {
+        return None;
+    }
+    if let Some(area) = parts.next() {
+        if parts.next().is_some()
+            || !(2..=4).contains(&area.len())
+            || !area.bytes().all(|c| c.is_ascii_alphabetic())
+        {
+            return None;
+        }
+        return Some(format!("{language}-{}", area.to_ascii_uppercase()));
+    }
+    Some(language)
+}
+pub fn folders(root: &Path) -> BTreeMap<String, PathBuf> {
+    let mut out = BTreeMap::new();
+    let mut ambiguous = BTreeSet::new();
+    for dir in ["", "data", "locale", "locales", "lang", "languages", "i18n"] {
+        let folder = root.join(dir);
+        if !folder.canonicalize().is_ok_and(|r| r == folder) {
+            continue;
+        }
+        let Ok(ls) = fs::read_dir(&folder) else {
+            continue;
+        };
+        for item in ls.take(4096).flatten() {
+            let name = item.file_name().to_string_lossy().into_owned();
+            let Some(lang) = locale(
+                name.strip_prefix("data_")
+                    .or_else(|| name.strip_prefix("data-"))
+                    .unwrap_or(&name),
+            ) else {
+                continue;
+            };
+            let mut path = item.path();
+            if !item.file_type().is_ok_and(|t| t.is_dir())
+                || !path.canonicalize().is_ok_and(|p| p == path)
+            {
+                continue;
+            }
+            if path.join("data").is_dir() {
+                path = path.join("data")
+            }
+            if !path.canonicalize().is_ok_and(|p| p == path)
+                || ![
+                    "System.json",
+                    "Actors.json",
+                    "Map001.json",
+                    "Items.json",
+                    "CommonEvents.json",
+                ]
+                .iter()
+                .any(|f| path.join(f).is_file())
+            {
+                continue;
+            }
+            if out.insert(lang.clone(), path).is_some() {
+                ambiguous.insert(lang);
+            }
+        }
+    }
+    out.retain(|lang, _| !ambiguous.contains(lang));
+    out.into_iter().take(16).collect()
+}
+pub fn attach(root: &Path, entries: &mut [Entry], source: &str) {
+    let mut files: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (i, e) in entries.iter().enumerate() {
+        files.entry(e.file.clone()).or_default().push(i);
+    }
+    let mut budget = 96 * 1024 * 1024u64;
+    for (lang, path) in folders(root) {
+        if lang.eq_ignore_ascii_case(source) {
+            continue;
+        }
+        for (file, indices) in &files {
+            let Some(name) = file.strip_prefix("data/") else {
+                continue;
+            };
+            if !script::supported(name) || name.contains(['/', ':', '\\']) {
+                continue;
+            }
+            let file = path.join(name);
+            if !file.canonicalize().is_ok_and(|p| p == file) {
+                continue;
+            }
+            let Ok(meta) = file.metadata() else { continue };
+            if !meta.is_file() || meta.len() > budget.min(16 * 1024 * 1024) {
+                continue;
+            }
+            budget -= meta.len();
+            let Ok(raw) = fs::read_to_string(file) else {
+                continue;
+            };
+            let Ok(value) = serde_json::from_str(raw.trim_start_matches('\u{feff}')) else {
+                continue;
+            };
+            let mut others = vec![];
+            if script::collect(name, &value, &mut others).is_err() {
+                continue;
+            }
+            let by_id: HashMap<_, _> = others.iter().map(|e| (&e.id, e)).collect();
+            for i in indices {
+                let e = &mut entries[*i];
+                let Some(b) = by_id.get(&e.id) else { continue };
+                if b.kind != e.kind
+                    || e.loc != b.loc
+                    || e.speaker != b.speaker
+                    || e.extra.get("object_id") != b.extra.get("object_id")
+                    || e.extra.get("context") != b.extra.get("context")
+                {
+                    continue;
+                }
+                let field = if qa("", &e.text, &b.text).errors.is_empty() {
+                    "parallel"
+                } else {
+                    "parallel_warning"
+                };
+                e.extra.entry(field.into()).or_insert_with(|| json!({}))[&lang] = json!(b.text);
+            }
+        }
+    }
+}
+
+pub fn translations(root: &Path) -> BTreeMap<String, PathBuf> {
+    let folder = root.join("game/tl");
+    let mut out = BTreeMap::new();
+    if folder.canonicalize().ok().as_ref() != Some(&folder) {
+        return out;
+    }
+    let Ok(ls) = fs::read_dir(folder) else {
+        return out;
+    };
+    for path in ls.take(256).flatten().map(|f| f.path()) {
+        if path.canonicalize().ok().as_ref() != Some(&path) || !path.is_dir() {
+            continue;
+        }
+        let name = path
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .to_ascii_lowercase();
+        let lang = match name.as_str() {
+            "schinese" | "simplified_chinese" => "zh-CN",
+            "tchinese" | "traditional_chinese" => "zh-TW",
+            "japanese" => "ja",
+            "english" => "en",
+            "french" => "fr",
+            "vietnamese" => "vi",
+            "korean" => "ko",
+            "spanish" => "es",
+            "russian" => "ru",
+            "czech" => "cs",
+            "danish" => "da",
+            "german" => "de",
+            "italian" => "it",
+            "ukrainian" => "uk",
+            "malay" => "ms",
+            "portuguese" => "pt",
+            _ => {
+                if let Some(code) = locale(&name) {
+                    out.insert(code, path);
+                }
+                continue;
+            }
+        };
+        out.insert(lang.to_string(), path);
+    }
+    out
+}
+pub fn renpy(root: &Path, entries: &mut [Entry], source: &str) {
+    let mut files = BTreeMap::<String, Vec<usize>>::new();
+    for (i, e) in entries.iter().enumerate() {
+        files.entry(e.file.clone()).or_default().push(i)
+    }
+    let mut budget = 64 * 1024 * 1024;
+    for (lang, dir) in translations(root).into_iter().take(24) {
+        if source.eq_ignore_ascii_case(&lang) {
+            continue;
+        }
+        for (file, idx) in &files {
+            let Some(relative) = file.strip_prefix("game/") else {
+                continue;
+            };
+            if relative
+                .split('/')
+                .any(|x| x.starts_with('.') || x.contains(['\\', ':']))
+            {
+                continue;
+            }
+            let path = dir.join(relative);
+            if path.canonicalize().ok().as_ref() != Some(&path) || !path.is_file() {
+                continue;
+            }
+            let Ok(meta) = path.metadata() else { continue };
+            if meta.len() > budget || meta.len() > 8 * 1024 * 1024 {
+                continue;
+            }
+            budget -= meta.len();
+            let Ok(raw) = fs::read_to_string(path) else {
+                continue;
+            };
+            let mut old = None;
+            let mut lineno = None;
+            let mut block = false;
+            let mut map = BTreeMap::<usize, Option<(Entry, Entry)>>::new();
+            for line in raw.trim_start_matches('\u{feff}').lines().map(str::trim) {
+                if line.is_empty() {
+                    continue;
+                }
+                if let Some((name, n)) = line
+                    .strip_prefix("# ")
+                    .and_then(|s| s.rsplit_once(':'))
+                    .filter(|(_, n)| n.parse::<usize>().is_ok())
+                {
+                    old = None;
+                    lineno = if name == file || name == relative {
+                        n.parse().ok()
+                    } else {
+                        None
+                    };
+                    block = false;
+                    continue;
+                }
+                if line.starts_with("translate ") {
+                    block = line.ends_with(':');
+                    old = None;
+                    continue;
+                }
+                if !block {
+                    continue;
+                }
+                if let Some(s) = line.strip_prefix("# ") {
+                    old = Some(s);
+                    continue;
+                }
+                if let (Some(n), Some(s)) = (lineno.take(), old.take()) {
+                    let mut a = vec![];
+                    let mut b = vec![];
+                    text::renpy(file, s, &mut a);
+                    text::renpy(file, line, &mut b);
+                    if a.len() == 1 && b.len() == 1 && a[0].speaker == b[0].speaker {
+                        map.entry(n)
+                            .and_modify(|r| *r = None)
+                            .or_insert(Some((a.remove(0), b.remove(0))));
+                    }
+                }
+            }
+            // Some approved localizations have a header line inserted or removed.
+            // Require independent anchors and a dominant single offset in this file.
+            let mut votes = BTreeMap::<i64, usize>::new();
+            let mut anchors = BTreeSet::new();
+            for i in idx {
+                let e = &entries[*i];
+                if e.text.chars().count() < 12 || !anchors.insert(&e.text) {
+                    continue;
+                }
+                let Some(n) = e.loc[0].as_i64() else { continue };
+                let matching: Vec<_> = (-3..=3)
+                    .filter(|delta| {
+                        map.get(&((n + delta) as usize))
+                            .and_then(Option::as_ref)
+                            .is_some_and(|(a, _)| {
+                                a.text == e.text && a.speaker == e.speaker && a.kind == e.kind
+                            })
+                    })
+                    .collect();
+                if matching.len() == 1 {
+                    *votes.entry(matching[0]).or_default() += 1
+                }
+            }
+            let delta = votes
+                .iter()
+                .find(|(_, v)| **v >= 3 && **v * 100 >= votes.values().sum::<usize>() * 85)
+                .map_or(0, |(k, _)| *k);
+            for i in idx {
+                let e = &mut entries[*i];
+                let Some(n) = e.loc[0].as_u64() else { continue };
+                let Some(Some((a, b))) = map.get(&((n as i64 + delta) as usize)) else {
+                    continue;
+                };
+                if e.speaker != a.speaker || e.text != a.text || e.kind != a.kind {
+                    continue;
+                }
+                let key = if qa("renpy", &e.text, &b.text).errors.is_empty() {
+                    "parallel"
+                } else {
+                    "parallel_warning"
+                };
+                e.extra.entry(key.into()).or_insert_with(|| json!({}))[&lang] = json!(b.text);
+            }
+        }
+    }
+}

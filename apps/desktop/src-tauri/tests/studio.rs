@@ -72,7 +72,7 @@ fn references_queue_and_revision() -> Result<()> {
     drop(app);
     let mut app = Library::open(&file)?;
     let t = app.task(id, None, None, true)?;
-    assert_eq!(t.extra["references"]["en"], "Hero");
+    assert_eq!(t.extra["referencePriority"], json!([["en", "Hero"]]));
     assert_eq!(t.extra["glossary"]["勇者"], "Anh hùng");
     assert!(app.task(id, None, None, false)?.extra.is_null());
     app.finish(id, &t.entry, "勇者")?;
@@ -184,5 +184,187 @@ fn embedded_languages_and_shared_reviewed_memory() -> Result<()> {
         serde_json::from_value(json!({"action":"memory","segment":v.entries[0].id}))?,
     )?;
     assert_eq!(matches, json!(["Bắt đầu"]));
+    Ok(())
+}
+
+#[test]
+fn discovers_parallel_assets_rejects_numbers_and_preserves_quests() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("game");
+    for f in ["js", "data", "locales/en/data", "data_zh-CN"] {
+        fs::create_dir_all(root.join(f))?
+    }
+    fs::write(root.join("js/rpg_core.js"), "")?;
+    fs::write(root.join("data/System.json"), r#"{"gameTitle":"冒険 10"}"#)?;
+    fs::write(
+        root.join("data/Quests.json"),
+        r#"[null,{"id":1,"title":"冒険","objective":"海","internal":"do_not_edit"}]"#,
+    )?;
+    fs::write(
+        root.join("locales/en/data/System.json"),
+        r#"{"gameTitle":"Adventure 10"}"#,
+    )?;
+    fs::write(
+        root.join("data_zh-CN/System.json"),
+        r#"{"gameTitle":"冒险 11"}"#,
+    )?;
+    let hit = scan(&root)?.remove(0);
+    assert_eq!(hit.inspect_language()?["locales"], json!(["en", "zh-CN"]));
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    let id = lib.extract_game(&hit, "ja", "vi")?;
+    let key = "data/System.json:/gameTitle";
+    lib.configure(
+        id,
+        Studio {
+            locales: vec!["zh-CN".into(), "en".into()],
+            priority: vec!["local-en".into()],
+            ..Default::default()
+        },
+    )?;
+    let view = lib.open_project(id)?;
+    assert_eq!(view.studio["columns"][0]["rows"][key], "Adventure 10");
+    assert_eq!(view.studio["columns"][1]["conflicts"][key], "冒险 11");
+    let task = lib.task(id, Some(key), Some(0), true)?;
+    assert_eq!(
+        task.extra["referencePriority"],
+        json!([["en", "Adventure 10"]])
+    );
+    assert_eq!(view.entries.len(), 3);
+    lib.editor(id,serde_json::from_value(json!({"action":"save","edits":[{"id":"data/Quests.json:/1/title","revision":0,"translation":"Phiêu lưu","reviewed":false}]}))?)?;
+    let trial = lib.build_trial(id, &root, tmp.path())?;
+    assert!(fs::read_to_string(trial.join("data/Quests.json"))?.contains("Phiêu lưu"));
+    assert!(fs::read_to_string(root.join("data/Quests.json"))?.contains("冒険"));
+    Ok(())
+}
+#[test]
+fn story_rules_limited_to_speaker_and_arc() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    let mut game = sample("en", "Hello");
+    for e in game["entries"].as_array_mut().unwrap() {
+        e["speaker"] = json!("Mai");
+    }
+    let id = lib.import(&serde_json::to_vec(&game)?, "Arc", false)?;
+    lib.configure(id,serde_json::from_value(json!({"story":"Friends","rules":[{"from":"Mai","to":"Lan","address":"tớ-cậu","start":"farewell"}]}))?)?;
+    assert_eq!(
+        lib.task(id, Some("hero"), Some(0), true)?.extra["speech"],
+        json!([])
+    );
+    assert_eq!(
+        lib.task(id, Some("farewell"), Some(0), true)?.extra["speech"],
+        json!([{"from":"Mai","to":"Lan","address":"tớ-cậu"}])
+    );
+    assert!(lib
+        .task(id, Some("farewell"), Some(0), false)?
+        .extra
+        .is_null());
+    Ok(())
+}
+
+#[test]
+fn search_across_files_safe_revisions_history_flags_and_restore() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let file = tmp.path().join("library");
+    let mut app = Library::open(&file)?;
+    let mut data = sample("en", "Heal 5");
+    data["entries"][0]["translation"] = json!("Hồi 5");
+    data["entries"][1]["file"] = json!("data/Text.json");
+    data["entries"][1]["translation"] = json!("Hồi");
+    data["entries"][1]["reviewed"] = json!(true);
+    let id = app.import(&serde_json::to_vec(&data)?, "Story", false)?;
+    let mut cmd = |v| app.editor(id, serde_json::from_value(v)?);
+    cmd(json!({"action":"mark","segment":"hero","star":true,"later":false}))?;
+    cmd(json!({"action":"checkpoint","auto":true}))?;
+    let copies = cmd(json!({"action":"checkpoint","auto":null}))?;
+    let snapshot = &copies["copies"][0]["id"];
+    let q = |r: &str| json!({"action":"search","query":r"^hồi(.*)$","sensitive":false,"regex":true,"replacement":r,"offset":0});
+    assert_eq!(cmd(q("Phục hồi 9"))?["edits"], json!([]));
+    let changes = cmd(q("Phục hồi$1"))?;
+    assert_eq!(changes["found"], 2);
+    assert_eq!(changes["edits"].as_array().unwrap().len(), 1);
+    let v = cmd(json!({"action":"save","edits":changes["edits"]}))?;
+    assert_eq!(v["rows"][0]["translation"], "Phục hồi 5");
+    assert!(cmd(json!({"action":"save","edits":changes["edits"]})).is_err());
+    assert_eq!(
+        cmd(json!({"action":"segment_history","segment":"hero"}))?[0]["text"],
+        "Hồi 5"
+    );
+    assert_eq!(cmd(json!({"action":"activity"}))?["days"][0][1], 1);
+    let mut app = Library::open(&file)?;
+    assert_eq!(
+        app.open_project(id)?.studio["flags"]["hero"],
+        json!([true, false])
+    );
+    app.restore(id, serde_json::from_value(snapshot.clone())?)?;
+    assert_eq!(app.open_project(id)?.entries[0].translation, "Hồi 5");
+    Ok(())
+}
+#[test]
+fn interchange_preserves_keys_escaping_and_revision() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    let mut p = sample("en", "=HYPERLINK() & <a>, \" \n");
+    p["entries"][0]["translation"] = json!("'Xin <a> & chào\n");
+    let id = lib.import(&serde_json::to_vec(&p)?, "Draft", false)?;
+    let other = lib.import(&serde_json::to_vec(&p)?, "Other", true)?;
+    for ext in ["xlsx", "xliff", "tmx", "csv"] {
+        let bytes = lib.export_format(id, ext)?;
+        assert!(lib.import_format(other, ext, &bytes).is_err());
+        assert_eq!(lib.import_format(id, ext, &bytes)?["rows"], json!([]));
+        if ext == "csv" {
+            assert!(String::from_utf8(bytes)?.contains("'=HYPERLINK"))
+        }
+    }
+    let csv = String::from_utf8(lib.export_format(id, "csv")?)?.replace("chào", "chào bạn");
+    assert_eq!(
+        lib.import_format(id, "csv", csv.as_bytes())?["rows"][0]["translation"],
+        "'Xin <a> & chào bạn\n"
+    );
+    assert!(lib.import_format(id, "csv", csv.as_bytes())?["conflicts"].is_array());
+    assert!(lib
+        .import_format(
+            id,
+            "tmx",
+            b"<!DOCTYPE tmx [<!ENTITY x 'foo'>]><tmx>&x;</tmx>"
+        )
+        .is_err());
+    Ok(())
+}
+
+#[test]
+fn localized_streaming_assets_and_renpy_tl() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("Game");
+    fs::create_dir_all(root.join("Demo_Data/StreamingAssets"))?;
+    fs::write(root.join("Demo_Data/globalgamemanagers"), "fixture")?;
+    fs::write(root.join("Demo_Data/StreamingAssets/dialog.csv"),"Key,Id,Japanese(ja),English(en),Chinese(zh-CN)\nGREET,123,こんばんは,Good evening,晚上好\n")?;
+    let mut app = Library::open(&tmp.path().join("db"))?;
+    let id = app.extract_game(&scan(&root)?.remove(0), "ja", "vi")?;
+    let v = app.open_project(id)?;
+    assert_eq!(v.entries.len(), 1);
+    assert_eq!(v.entries[0].text, "こんばんは");
+    assert_eq!(v.studio["locales"], json!(["en", "zh-CN"]));
+    fs::create_dir_all(root.join("game/tl/french"))?;
+    fs::write(
+        root.join("game/script.rpy"),
+        "label start:\n    a \"Hello!\"\n    a \"Goodbye!\"\n",
+    )?;
+    fs::write(root.join("game/tl/french/script.rpy"),"# game/script.rpy:2\ntranslate french start_abc:\n    # a \"Hello!\"\n    a \"Bonjour !\"\n# game/script.rpy:3\ntranslate french start_efg:\n    # a \"Other!\"\n    a \"Autre !\"\n")?;
+    let hit = scan(&root)?
+        .into_iter()
+        .find(|h| h.engine == "renpy")
+        .unwrap();
+    let id = app.extract_game(&hit, "en", "vi")?;
+    app.configure(
+        id,
+        Studio {
+            locales: vec!["fr".into()],
+            ..Default::default()
+        },
+    )?;
+    let v = app.open_project(id)?;
+    let rows = &v.studio["columns"][0]["rows"];
+    assert_eq!(rows.as_object().unwrap().len(), 1);
+    assert_eq!(rows[&v.entries[0].id], "Bonjour !");
     Ok(())
 }
