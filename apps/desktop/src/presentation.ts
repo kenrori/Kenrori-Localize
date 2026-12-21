@@ -16,10 +16,14 @@ export type Preview = {
 };
 export const engines: Record<string, string> = {
   rpgmaker_mv: "RPG Maker MV",
+  rpgmaker_2k: "RPG Maker 2000 / 2003 · LDB",
   rpgmaker_xp: "RPG Maker XP",
   rpgmaker_vx: "RPG Maker VX",
   rpgmaker_vxace: "RPG Maker VX Ace",
   kirikiri: "KiriKiri / KAG",
+  gamemaker: "GameMaker · GMLocale",
+  html5: "HTML5 · locales JSON",
+  cocos2dx: "Cocos2d-x · JSON",
   godot: "Godot",
   unreal: "Unreal Engine",
   wolf: "WOLF RPG Editor",

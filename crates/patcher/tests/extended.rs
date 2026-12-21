@@ -132,3 +132,76 @@ fn po_multiline_and_plural_guard() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn lcf_variable_lengths_and_encoding() -> Result<()> {
+    let data = b"\x0bLcfDataBase\x0b\x0e\x01\x01\x01\x04Hero\x03\x03NPC\x00\x15\x02ab";
+    check(
+        "rpgmaker_2k",
+        "RPG_RT.lmt",
+        "RPG_RT.ldb",
+        data,
+        "Hero",
+        &"Z".repeat(133),
+    )?;
+    for (bytes, s) in [(&data[..20], "Hero"), (&data[..], "Thử nghiệm")] {
+        let edits = std::collections::BTreeMap::from([("RPG_RT.ldb:11/1/1".into(), s.into())]);
+        assert!(localize_adapters::extended::render(
+            "rpgmaker_2k",
+            "RPG_RT.ldb",
+            bytes,
+            "en",
+            "vi",
+            &edits
+        )
+        .is_err());
+    }
+    Ok(())
+}
+#[test]
+fn gamemaker_language_columns() -> Result<()> {
+    check(
+        "gamemaker",
+        "Game.yyp",
+        "datafiles/locale.csv",
+        b",English [en],Vietnamese [vi]\r\nhello,Hello,\r\n",
+        "Hello",
+        "Xin chào",
+    )
+}
+
+#[test]
+fn json_locale_slots_and_references() -> Result<()> {
+    for (engine, marker, dir) in [
+        ("html5", "index.html", "locales"),
+        (
+            "cocos2dx",
+            ".cocos-project.json",
+            "Resources/res/ui/strings",
+        ),
+    ] {
+        let file = format!("{dir}/en.json");
+        check(
+            engine,
+            marker,
+            &file,
+            br#"{"start":"Begin","info":true}"#,
+            "Begin",
+            "Bắt đầu",
+        )?;
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path().canonicalize()?;
+        fs::create_dir_all(root.join(dir))?;
+        fs::write(root.join(marker), "")?;
+        fs::write(root.join(&file), r#"{"a/b":{"start":"Begin"}}"#)?;
+        fs::write(
+            root.join(dir).join("fr.json"),
+            r#"{"a/b":{"start":"Début"}}"#,
+        )?;
+        let p = localize_adapters::text::extract(&root, engine, "en", "vi")?;
+        assert_eq!(p.entries.len(), 1);
+        assert_eq!(p.entries[0].extra["parallel"]["fr"], "Début");
+        assert!(localize_adapters::text::extract(&root, engine, "ja", "vi").is_err());
+    }
+    Ok(())
+}

@@ -192,6 +192,7 @@ impl Probe {
 /// Read the same supported source material as extraction, without creating a project.
 pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
     let mut probe = Probe::default();
+    let mut locales = BTreeSet::new();
     let skipped = if engine == "unity" {
         text::unity::inspect(root, &mut probe)?
     } else {
@@ -202,9 +203,18 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
             _ => return Err("Engine chưa có bộ đọc văn bản.".into()),
         };
         for e in project.entries.iter().filter(|e| !e.skip) {
+            if matches!(engine, "html5" | "cocos2dx") {
+                if let Some(stem) = Path::new(&e.file).file_stem().and_then(|s| s.to_str()) {
+                    locales.insert(stem.replace('_', "-"));
+                }
+            }
             probe.observe(&e.text);
         }
         0
     };
-    Ok(probe.finish(skipped))
+    let mut report = probe.finish(skipped);
+    if !locales.is_empty() {
+        report["locales"] = json!(locales);
+    }
+    Ok(report)
 }

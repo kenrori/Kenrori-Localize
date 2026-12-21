@@ -1,6 +1,8 @@
 //! Additional loose game resources. Never look inside executable archives.
 mod binary;
 mod catalog;
+mod lcf;
+mod locale_json;
 mod marshal;
 use super::*;
 use std::{collections::BTreeSet, ops::Range};
@@ -14,7 +16,15 @@ pub fn supports(engine: &str) -> bool {
     RPG.iter().any(|(e, _)| *e == engine)
         || matches!(
             engine,
-            "godot" | "unreal" | "kirikiri" | "wolf" | "livemaker"
+            "html5"
+                | "cocos2dx"
+                | "gamemaker"
+                | "rpgmaker_2k"
+                | "godot"
+                | "unreal"
+                | "kirikiri"
+                | "wolf"
+                | "livemaker"
         )
 }
 pub fn allowed(engine: &str, file: &str) -> bool {
@@ -33,6 +43,9 @@ pub fn allowed(engine: &str, file: &str) -> bool {
             .is_some_and(|(stem, s)| s == *ext && script::supported(&format!("{stem}.json")));
     }
     match engine {
+        "html5" | "cocos2dx" => locale_json::allowed(engine, file),
+        "gamemaker" => file == "datafiles/locale.csv",
+        "rpgmaker_2k" => file == "RPG_RT.ldb",
         "kirikiri" => file.starts_with("scenario/") && file.ends_with(".ks"),
         "unreal" => {
             file.starts_with("Content/Localization/")
@@ -62,6 +75,40 @@ pub fn detect(root: &Path) -> Vec<(&'static str, String, bool)> {
         if valid(&marker) {
             list.push((engine, marker, true));
         }
+    }
+    for (engine, marker, folder) in [
+        ("cocos2dx", ".cocos-project.json", locale_json::COCOS),
+        ("html5", "index.html", "locales"),
+    ] {
+        if valid(marker)
+            && valid(folder)
+            && root.join(folder).is_dir()
+            && fs::read_dir(root.join(folder)).is_ok_and(|mut it| {
+                it.any(|e| {
+                    e.is_ok_and(|e| {
+                        e.file_type().is_ok_and(|t| t.is_file())
+                            && locale_json::tag(&e.file_name().to_string_lossy()).is_some()
+                    })
+                })
+            })
+        {
+            list.push((engine, format!("{marker} + {folder}/*.json"), true));
+        }
+    }
+    if valid("datafiles/locale.csv")
+        && fs::read_dir(root).is_ok_and(|mut entries| {
+            entries.any(|e| {
+                e.is_ok_and(|x| {
+                    x.path().extension().is_some_and(|v| v == "yyp")
+                        && x.file_type().is_ok_and(|v| v.is_file())
+                })
+            })
+        })
+    {
+        list.push(("gamemaker", "*.yyp + datafiles/locale.csv".into(), true))
+    }
+    if valid("RPG_RT.ldb") && valid("RPG_RT.lmt") {
+        list.push(("rpgmaker_2k", "RPG_RT.ldb + RPG_RT.lmt".into(), true));
     }
     if valid("texts/MapData") && !valid("Data/MapData") {
         list.push(("wolf", "texts/MapData".into(), true))
@@ -104,11 +151,13 @@ fn parse(engine: &str, file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<V
         return Err("Tệp ngoài phạm vi.".into());
     }
     let spans = match engine {
+        "html5" | "cocos2dx" => locale_json::parse(engine, file, raw)?,
+        "rpgmaker_2k" => lcf::parse(raw)?,
         "wolf" if file.ends_with(".txt") => catalog::wolf_events(raw)?,
         "wolf" => binary::wolf(raw)?,
         "unreal" if file.ends_with(".archive") => catalog::archive(raw)?,
         "livemaker" => binary::live(raw)?,
-        "kirikiri" | "unreal" | "godot" => catalog::parse(file, raw, src, tgt)?,
+        "gamemaker" | "kirikiri" | "unreal" | "godot" => catalog::parse(file, raw, src, tgt)?,
         _ => marshal::parse(raw, engine == "rpgmaker_xp")?,
     };
     let mut seen = BTreeSet::new();
@@ -131,6 +180,9 @@ pub fn render(
         0
     };
     let spans = parse(engine, file, raw, src, tgt)?;
+    if engine == "rpgmaker_2k" {
+        return lcf::render(raw, &spans, edits);
+    }
     let mut output = Vec::new();
     let mut offset = 0;
     let mut count = 0;
@@ -151,9 +203,12 @@ pub fn render(
                 }
                 value.as_bytes().to_vec()
             }
+            "html5" | "cocos2dx" => serde_json::to_vec(value)?,
             "unreal" if file.ends_with(".archive") => serde_json::to_vec(value)?,
             "wolf" | "livemaker" => binary::encode(engine, value, &raw[s.range.clone()])?,
-            "kirikiri" | "godot" | "unreal" => catalog::encode(file, value, encoding)?,
+            "gamemaker" | "kirikiri" | "godot" | "unreal" => {
+                catalog::encode(file, value, encoding)?
+            }
             _ => {
                 let mut bytes = marshal::length(value.len())?;
                 bytes.extend_from_slice(value.as_bytes());
@@ -201,11 +256,14 @@ pub fn extract(
         return Err("Thiếu dấu hiệu game.".into());
     }
     let folder = match engine {
+        "html5" => "locales",
+        "cocos2dx" => locale_json::COCOS,
+        "gamemaker" => "datafiles",
         "wolf" if !root.join("Data/MapData").exists() => "texts/MapData",
         "wolf" => "Data/MapData",
         "unreal" => "Content/Localization",
         "kirikiri" => "scenario",
-        "godot" | "livemaker" => "",
+        "rpgmaker_2k" | "godot" | "livemaker" => "",
         _ => "Data",
     };
     let mut dirs = vec![root.join(folder)];
@@ -280,6 +338,9 @@ pub fn extract(
                 entries.push(e);
             }
         }
+    }
+    if matches!(engine, "html5" | "cocos2dx") {
+        locale_json::group(&mut entries, src)?;
     }
     entries.sort_by(|a, b| a.file.cmp(&b.file));
     let build = format!("{:x}", Sha256::digest(serde_json::to_vec(&hashes)?));

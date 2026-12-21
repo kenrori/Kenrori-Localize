@@ -298,6 +298,23 @@ export function ScanDialog({
                 Chưa thể trích xuất phiên bản game này.
               </div>
             )}
+            {game.engine === "rpgmaker_2k" && (
+              <small className="warning">
+                Chỉ đọc một số trường trong RPG_RT.ldb. CP932 không lưu được nhiều dấu tiếng
+                Việt. Hãy kiểm tra bản dịch trước khi cài.
+              </small>
+            )}
+            {["cocos2dx", "html5"].includes(game.engine) && (
+              <small className="warning">
+                Khi cài, bản dịch thay văn bản trong tệp ngôn ngữ nguồn đã chọn. Các tệp khác
+                chỉ dùng để tham khảo.
+              </small>
+            )}
+            {game.engine === "gamemaker" && (
+              <small className="warning">
+                GMLocale cần cột đích có sẵn trong datafiles/locale.csv.
+              </small>
+            )}
             {game.engine === "rpgmaker_mz" && (
               <small className="warning">
                 Đã thử hội thoại trên MZ 1.8.1. Hãy kiểm tra plugin riêng.

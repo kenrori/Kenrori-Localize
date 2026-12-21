@@ -161,7 +161,16 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
             if line.is_empty() {
                 continue;
             }
-            let fields = csv(line)?;
+            let mut fields = csv(line)?;
+            if header.is_none() && file == "datafiles/locale.csv" {
+                // GMLocale labels a language column as "Français [fr]".
+                for (name, _) in fields.iter_mut().skip(1) {
+                    if let Some((_, tag)) = name.strip_suffix(']').and_then(|x| x.rsplit_once('['))
+                    {
+                        *name = tag.to_owned();
+                    }
+                }
+            }
             if let Some((a, b)) = header {
                 let old: &(String, Range<usize>) = fields.get(a).ok_or("Thiếu cột nguồn")?;
                 let dest: &(String, Range<usize>) = fields.get(b).ok_or("Thiếu cột đích")?;
@@ -184,9 +193,12 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
                 }
             } else {
                 let col = |key: &str| {
-                    fields
+                    let mut cols = fields
                         .iter()
-                        .position(|f| f.0.replace('_', "-").eq_ignore_ascii_case(key))
+                        .enumerate()
+                        .filter(|(_, f)| f.0.replace('_', "-").eq_ignore_ascii_case(key));
+                    let index = cols.next()?.0;
+                    cols.next().is_none().then_some(index)
                 };
                 let Some(b) = col(tgt) else { return Ok(vec![]) };
                 let a = if src == "und" {
