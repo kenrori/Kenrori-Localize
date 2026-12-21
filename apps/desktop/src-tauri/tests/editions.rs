@@ -67,6 +67,24 @@ label yes:
     assert_eq!(entries[0].extra["scene"]["voice"], "v.ogg");
     assert_eq!(entries[0].extra["scene"]["bg"], "bg park");
     assert_eq!(entries[1].extra["scene"]["jump"], "yes");
+    let french = lib.edition(id, "fr")?;
+    let save = |rev, reviewed| {
+        serde_json::from_value(serde_json::json!({"action":"save","edits":[{"id":entries[0].id,"translation":"Bonjour","reviewed":reviewed,"revision":rev}]})).unwrap()
+    };
+    lib.editor(french, save(0, false))?;
+    lib.configure(
+        id,
+        serde_json::from_value(
+            json!({"references":[french],"fallback":[french],"roles":{french.to_string():"tone"}}),
+        )?,
+    )?;
+    assert_eq!(lib.resolve(id, false)?.entries[0].translation, "");
+    lib.editor(french, save(1, true))?;
+    assert_eq!(lib.resolve(id, false)?.entries[0].translation, "Bonjour");
+    let reference = lib.task(id, Some(&entries[0].id), Some(0), true)?.extra;
+    assert_eq!(reference["referencePriority"], json!([["fr", "Bonjour"]]));
+    assert_eq!(reference["referenceRoles"], json!([["fr", "tone"]]));
+    assert_eq!(lib.open_project(id)?.entries[0].translation, "");
     lib.configure(
         id,
         serde_json::from_value(json!({"story":"secret","spoiler_safe":true}))?,
