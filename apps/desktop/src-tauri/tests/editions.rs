@@ -111,6 +111,7 @@ fn indexed_assets_locale_variants_and_reversible_image() -> Result<()> {
     let dir = root.join("backups");
     let file = root.join("patch.klimage");
     fs::write(&file, package)?;
+    let file = file.canonicalize()?;
     assert!(m.change(1, &dir, Some(&file)).is_err());
     m.change(0, &dir, Some(&file))?;
     let path = game.join("menu.png");

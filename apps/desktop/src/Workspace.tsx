@@ -1,3 +1,4 @@
+import { Novel } from "./Novel";
 import { Studio } from "./Studio";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
@@ -105,6 +106,8 @@ export function Workspace({
   onSelect,
   update,
 }: Props) {
+  const [novel, mode] = useState(false),
+    [preview, live] = useState<{ key: string; text: string }>();
   const [focus, concentrate] = useState(false),
     [hideEditor, toggleEditor] = useState(false);
   const [opened, tabs] = useState<string[]>([]);
@@ -202,8 +205,9 @@ export function Workspace({
     }
   }, [virtual, file, index, filter, search]);
   const lineNumber = selection ? ordinals.get(selection.id) : 0;
-  const before = rows[index - 1],
-    after = rows[index + 1];
+  const pos = novel && selection ? v.entries.indexOf(selection) : -1;
+  const before = novel ? v.entries[pos - 1] : rows[index - 1],
+    after = novel ? v.entries[pos + 1] : rows[index + 1];
   function resetFilters() {
     filterBy("all");
     searchFor("");
@@ -254,6 +258,13 @@ export function Workspace({
     <>
       {selection && (
         <Studio
+          novel={novel}
+          toggleNovel={() => {
+            mode(!novel);
+            resetFilters();
+            toggleEditor(false);
+            live(undefined);
+          }}
           changeEdition={changeEdition}
           p={p}
           v={v}
@@ -282,307 +293,334 @@ export function Workspace({
         />
       )}
       <main
-        className={"workspace" + (collapsed ? " no-files" : "") + (focus ? " focused" : "")}
+        className={
+          "workspace" +
+          (novel ? " visual" : "") +
+          (collapsed ? " no-files" : "") +
+          (focus ? " focused" : "")
+        }
         style={{ "--text-size": font + "px" } as CSSProperties}
       >
-        {!collapsed && (
-          <FilePane
-            project={p}
-            files={files}
-            view={v}
-            active={file}
-            disabled={blocked}
-            close={toggleFiles}
-            select={(e) => {
-              resetFilters();
-              go(e);
-            }}
+        {novel && selection ? (
+          <Novel
+            p={p}
+            v={v}
+            e={selection}
+            blocked={blocked}
+            go={go}
+            hidden={collapsed}
+            files={toggleFiles}
+            focus={focus}
+            update={update}
+            draft={preview?.key === selection.id ? preview.text : selection.translation}
           />
-        )}
-        <section className="sheet" aria-label="Danh sách câu">
-          {collapsed && p.unity_scan && <ScanDetails scan={p.unity_scan} />}
-          {activeTabs.length > 1 && !focus && (
-            <div className="open-tabs">
-              {activeTabs.map((k) => (
-                <span key={k} className={file === k ? "current" : ""}>
-                  <button
-                    disabled={blocked}
-                    title={k}
-                    onClick={() => {
-                      resetFilters();
-                      go(files.get(k)?.[0]);
-                    }}
-                  >
-                    {fileName(k)}
-                  </button>
-                  <button
-                    title={"Đóng " + fileName(k)}
-                    disabled={blocked}
-                    onClick={() => {
-                      const other = activeTabs.filter((t) => t !== k);
-                      tabs(other);
-                      if (k === file) {
-                        resetFilters();
-                        go(files.get(other.at(-1)!)?.[0]);
-                      }
-                    }}
-                  >
-                    ×
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          <div className="pane-top">
-            <div className="between">
-              {hidden && !focus && (
-                <button className="square" onClick={toggleFiles} title="Mở cây tệp">
-                  <PanelLeftOpen />
-                </button>
-              )}
-              <h2 title={file}>
-                <FileText />
-                <span className="filename">{fileName(file) || "Danh sách câu"}</span>
-              </h2>
-              <span className="counter">{number.format(entries?.length ?? 0)} câu</span>
-              <button
-                title="Đánh dấu câu để dịch AI"
-                aria-pressed={picking}
-                className="mark-rows"
-                onClick={() => toggle(!picking)}
-              >
-                <CheckCheck />
-                {marked.size || "Chọn"}
-              </button>
-              <div className="font-size">
-                <button
-                  title="Giảm cỡ chữ"
-                  disabled={font <= 15}
-                  onClick={() => resize(font - 2)}
-                >
-                  <AArrowDown />
-                </button>
-                <span>{font}</span>
-                <button
-                  title="Tăng cỡ chữ"
-                  disabled={font >= 23}
-                  onClick={() => resize(font + 2)}
-                >
-                  <AArrowUp />
-                </button>
-              </div>
-            </div>
-            <div className="row-filters">
-              <label className="search-box">
-                <Search />
-                <input
-                  type="search"
-                  aria-label="Tìm trong tệp"
-                  placeholder="Tìm trong tệp…"
-                  value={search}
-                  onChange={(e) => {
-                    searchFor(e.target.value);
-                    if (list.current) list.current.scrollTop = 0;
-                  }}
-                />
-              </label>
-              <label className="status-filter">
-                <ListFilter />
-                <select
-                  aria-label="Trạng thái"
-                  value={filter}
-                  onChange={(e) => {
-                    filterBy(e.target.value);
-                    if (list.current) list.current.scrollTop = 0;
-                  }}
-                >
-                  <option value="all">Tất cả trạng thái</option>
-                  <option value="todo">Chưa dịch</option>
-                  <option value="review">Chưa duyệt</option>
-                  <option value="done">Đã duyệt</option>
-                  <option value="star">Yêu thích</option>
-                  <option value="later">Để xem lại</option>
-                  <option value="errors">Cảnh báo QA</option>
-                  <optgroup label="Loại nội dung">
-                    {Array.from(new Set(entries?.map((e) => e.category).filter(Boolean))).map(
-                      (c) => (
-                        <option key={c} value={"kind:" + c}>
-                          {c}
-                        </option>
-                      ),
-                    )}
-                  </optgroup>
-                </select>
-                <ChevronDown />
-              </label>
-            </div>
-          </div>
-          <div className="langs" style={grid}>
-            {picking ? (
-              <button
-                className="mark-rows"
-                title="Chọn các câu đã lọc"
-                onClick={() =>
-                  mark(
-                    marked.size
-                      ? new Set()
-                      : new Set(rows.filter((r) => !r.skip).map((r) => r.id)),
-                  )
-                }
-              >
-                {marked.size ? "×" : "+"}
-              </button>
-            ) : (
-              <span>#</span>
-            )}
-            <span>
-              Nguyên văn{" "}
-              <button
-                className="locale edit-code"
-                title="Sửa ngôn ngữ nguồn"
+        ) : (
+          <>
+            {!collapsed && (
+              <FilePane
+                project={p}
+                files={files}
+                view={v}
+                active={file}
                 disabled={blocked}
-                onClick={correct}
-              >
-                {p.source} <ChevronDown />
-              </button>
-            </span>
-            {columns.map((c) => (
-              <span key={c.id} title={c.match ?? "Bản tham khảo"}>
-                <b className="locale">{c.language}</b>
-              </span>
-            ))}
-            <span>
-              Bản dịch <b className="locale">{p.target}</b>
-            </span>
-            <CheckCheck aria-label="Trạng thái câu" />
-          </div>
-          <div
-            className={"row-list" + (virtual ? " virtual" : "")}
-            ref={list}
-            onScroll={(ev) => {
-              if (virtual) scroll(ev.currentTarget.scrollTop);
-            }}
-          >
-            {virtual && <div style={{ height: first * rowHeight }} />}
-            {rows.slice(first, end).map((e) => {
-              const selected = e.id === selection?.id;
-              return (
-                <button
-                  className={selected ? "row selected" : "row"}
-                  aria-current={selected}
-                  key={e.id}
-                  disabled={blocked}
-                  style={grid}
-                  onClick={() => {
-                    if (!picking) {
-                      go(e);
-                      return;
-                    }
-                    const next = new Set(marked);
-                    if (next.has(e.id)) next.delete(e.id);
-                    else next.add(e.id);
-                    mark(next);
-                  }}
-                >
-                  <span className="ordinal">
-                    {v.studio?.flags?.[e.id]?.[0] && "★"}
-                    {v.studio?.flags?.[e.id]?.[1] && "⚑"}
-                    {picking ? (marked.has(e.id) ? "☑" : "☐") : ordinals.get(e.id)}
-                  </span>
-                  <span lang={p.source}>
-                    {e.speaker && <small>{e.speaker}</small>}
-                    {e.text}
-                  </span>
-                  {columns.map((c) => (
-                    <span key={c.id} lang={c.language} className="ref-cell" title={c.match}>
-                      {Object.hasOwn(c.rows, e.id) ? (
-                        c.rows[e.id]
-                      ) : c.conflicts?.[e.id] ? (
-                        <em title="Khác mã, người nói hoặc ngữ cảnh. Không gửi cho AI.">
-                          ⚠ {c.conflicts[e.id]}
-                        </em>
-                      ) : (
-                        <em title="Không khớp dữ liệu hoặc ngữ cảnh">—</em>
-                      )}
+                close={toggleFiles}
+                select={(e) => {
+                  resetFilters();
+                  go(e);
+                }}
+              />
+            )}
+            <section className="sheet" aria-label="Danh sách câu">
+              {collapsed && p.unity_scan && <ScanDetails scan={p.unity_scan} />}
+              {activeTabs.length > 1 && !focus && (
+                <div className="open-tabs">
+                  {activeTabs.map((k) => (
+                    <span key={k} className={file === k ? "current" : ""}>
+                      <button
+                        disabled={blocked}
+                        title={k}
+                        onClick={() => {
+                          resetFilters();
+                          go(files.get(k)?.[0]);
+                        }}
+                      >
+                        {fileName(k)}
+                      </button>
+                      <button
+                        title={"Đóng " + fileName(k)}
+                        disabled={blocked}
+                        onClick={() => {
+                          const other = activeTabs.filter((t) => t !== k);
+                          tabs(other);
+                          if (k === file) {
+                            resetFilters();
+                            go(files.get(other.at(-1)!)?.[0]);
+                          }
+                        }}
+                      >
+                        ×
+                      </button>
                     </span>
                   ))}
-                  <span lang={p.target}>
-                    {e.translation || <em>{e.skip ? "Bỏ qua" : "Chưa dịch"}</em>}
-                  </span>
-                  <Status entry={e} issue={!!v.notices?.[e.id]} />
-                </button>
-              );
-            })}
-            {virtual && <div style={{ height: Math.max(0, total - end) * rowHeight }} />}
-            {!total && (
-              <div className="nothing">
-                <SearchX />
-                <h3>{entries ? "Không có câu phù hợp" : "Chưa có câu"}</h3>
-                {entries ? (
-                  <button onClick={resetFilters}>Xóa bộ lọc</button>
+                </div>
+              )}
+              <div className="pane-top">
+                <div className="between">
+                  {hidden && !focus && (
+                    <button className="square" onClick={toggleFiles} title="Mở cây tệp">
+                      <PanelLeftOpen />
+                    </button>
+                  )}
+                  <h2 title={file}>
+                    <FileText />
+                    <span className="filename">{fileName(file) || "Danh sách câu"}</span>
+                  </h2>
+                  <span className="counter">{number.format(entries?.length ?? 0)} câu</span>
+                  <button
+                    title="Đánh dấu câu để dịch AI"
+                    aria-pressed={picking}
+                    className="mark-rows"
+                    onClick={() => toggle(!picking)}
+                  >
+                    <CheckCheck />
+                    {marked.size || "Chọn"}
+                  </button>
+                  <div className="font-size">
+                    <button
+                      title="Giảm cỡ chữ"
+                      disabled={font <= 15}
+                      onClick={() => resize(font - 2)}
+                    >
+                      <AArrowDown />
+                    </button>
+                    <span>{font}</span>
+                    <button
+                      title="Tăng cỡ chữ"
+                      disabled={font >= 23}
+                      onClick={() => resize(font + 2)}
+                    >
+                      <AArrowUp />
+                    </button>
+                  </div>
+                </div>
+                <div className="row-filters">
+                  <label className="search-box">
+                    <Search />
+                    <input
+                      type="search"
+                      aria-label="Tìm trong tệp"
+                      placeholder="Tìm trong tệp…"
+                      value={search}
+                      onChange={(e) => {
+                        searchFor(e.target.value);
+                        if (list.current) list.current.scrollTop = 0;
+                      }}
+                    />
+                  </label>
+                  <label className="status-filter">
+                    <ListFilter />
+                    <select
+                      aria-label="Trạng thái"
+                      value={filter}
+                      onChange={(e) => {
+                        filterBy(e.target.value);
+                        if (list.current) list.current.scrollTop = 0;
+                      }}
+                    >
+                      <option value="all">Tất cả trạng thái</option>
+                      <option value="todo">Chưa dịch</option>
+                      <option value="review">Chưa duyệt</option>
+                      <option value="done">Đã duyệt</option>
+                      <option value="star">Yêu thích</option>
+                      <option value="later">Để xem lại</option>
+                      <option value="errors">Cảnh báo QA</option>
+                      <optgroup label="Loại nội dung">
+                        {Array.from(
+                          new Set(entries?.map((e) => e.category).filter(Boolean)),
+                        ).map((c) => (
+                          <option key={c} value={"kind:" + c}>
+                            {c}
+                          </option>
+                        ))}
+                      </optgroup>
+                    </select>
+                    <ChevronDown />
+                  </label>
+                </div>
+              </div>
+              <div className="langs" style={grid}>
+                {picking ? (
+                  <button
+                    className="mark-rows"
+                    title="Chọn các câu đã lọc"
+                    onClick={() =>
+                      mark(
+                        marked.size
+                          ? new Set()
+                          : new Set(rows.filter((r) => !r.skip).map((r) => r.id)),
+                      )
+                    }
+                  >
+                    {marked.size ? "×" : "+"}
+                  </button>
                 ) : (
-                  <p role="status">
-                    Kiểm tra ngôn ngữ nguồn ({p.source}).
-                    {p.engine === "unity" && v.native_patch && (
-                      <>
-                        {" "}
-                        Nếu game hỗ trợ XUnity, chọn <b>Quản lý bản dịch</b> →{" "}
-                        <b>Kiểm tra plugin</b> rồi <b>Bật thu câu</b> trước khi mở game.
-                      </>
+                  <span>#</span>
+                )}
+                <span>
+                  Nguyên văn{" "}
+                  <button
+                    className="locale edit-code"
+                    title="Sửa ngôn ngữ nguồn"
+                    disabled={blocked}
+                    onClick={correct}
+                  >
+                    {p.source} <ChevronDown />
+                  </button>
+                </span>
+                {columns.map((c) => (
+                  <span key={c.id} title={c.match ?? "Bản tham khảo"}>
+                    <b className="locale">{c.language}</b>
+                  </span>
+                ))}
+                <span>
+                  Bản dịch <b className="locale">{p.target}</b>
+                </span>
+                <CheckCheck aria-label="Trạng thái câu" />
+              </div>
+              <div
+                className={"row-list" + (virtual ? " virtual" : "")}
+                ref={list}
+                onScroll={(ev) => {
+                  if (virtual) scroll(ev.currentTarget.scrollTop);
+                }}
+              >
+                {virtual && <div style={{ height: first * rowHeight }} />}
+                {rows.slice(first, end).map((e) => {
+                  const selected = e.id === selection?.id;
+                  return (
+                    <button
+                      className={selected ? "row selected" : "row"}
+                      aria-current={selected}
+                      key={e.id}
+                      disabled={blocked}
+                      style={grid}
+                      onClick={() => {
+                        if (!picking) {
+                          go(e);
+                          return;
+                        }
+                        const next = new Set(marked);
+                        if (next.has(e.id)) next.delete(e.id);
+                        else next.add(e.id);
+                        mark(next);
+                      }}
+                    >
+                      <span className="ordinal">
+                        {v.studio?.flags?.[e.id]?.[0] && "★"}
+                        {v.studio?.flags?.[e.id]?.[1] && "⚑"}
+                        {picking ? (marked.has(e.id) ? "☑" : "☐") : ordinals.get(e.id)}
+                      </span>
+                      <span lang={p.source}>
+                        {e.speaker && <small>{e.speaker}</small>}
+                        {e.text}
+                      </span>
+                      {columns.map((c) => (
+                        <span
+                          key={c.id}
+                          lang={c.language}
+                          className="ref-cell"
+                          title={c.match}
+                        >
+                          {Object.hasOwn(c.rows, e.id) ? (
+                            c.rows[e.id]
+                          ) : c.conflicts?.[e.id] ? (
+                            <em title="Khác mã, người nói hoặc ngữ cảnh. Không gửi cho AI.">
+                              ⚠ {c.conflicts[e.id]}
+                            </em>
+                          ) : (
+                            <em title="Không khớp dữ liệu hoặc ngữ cảnh">—</em>
+                          )}
+                        </span>
+                      ))}
+                      <span lang={p.target}>
+                        {e.translation || <em>{e.skip ? "Bỏ qua" : "Chưa dịch"}</em>}
+                      </span>
+                      <Status entry={e} issue={!!v.notices?.[e.id]} />
+                    </button>
+                  );
+                })}
+                {virtual && <div style={{ height: Math.max(0, total - end) * rowHeight }} />}
+                {!total && (
+                  <div className="nothing">
+                    <SearchX />
+                    <h3>{entries ? "Không có câu phù hợp" : "Chưa có câu"}</h3>
+                    {entries ? (
+                      <button onClick={resetFilters}>Xóa bộ lọc</button>
+                    ) : (
+                      <p role="status">
+                        Kiểm tra ngôn ngữ nguồn ({p.source}).
+                        {p.engine === "unity" && v.native_patch && (
+                          <>
+                            {" "}
+                            Nếu game hỗ trợ XUnity, chọn <b>Quản lý bản dịch</b> →{" "}
+                            <b>Kiểm tra plugin</b> rồi <b>Bật thu câu</b> trước khi mở game.
+                          </>
+                        )}
+                      </p>
                     )}
-                  </p>
+                  </div>
                 )}
               </div>
-            )}
-          </div>
-          {!!total && (
-            <div className="pagination">
-              <label>
-                {rows === entries ? "Đến câu" : "Kết quả"}{" "}
-                <input
-                  type="number"
-                  aria-label="Đến câu số"
-                  key={index}
-                  defaultValue={index >= 0 ? index + 1 : ""}
-                  onBlur={(e) => {
-                    e.currentTarget.value = index < 0 ? "" : String(index + 1);
-                  }}
-                  disabled={blocked}
-                  min={1}
-                  max={total}
-                  onFocus={(e) => e.target.select()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && e.currentTarget.reportValidity())
-                      go(rows[e.currentTarget.valueAsNumber - 1]);
-                  }}
-                />
-              </label>
-              <small>/ {number.format(total)}</small>
-              <div className="pages">
-                <button
-                  className="square"
-                  title="Trang trước"
-                  disabled={blocked || !page}
-                  onClick={() => go(rows[start - pageSize])}
-                >
-                  <ChevronLeft />
-                </button>
-                <span>
-                  {virtual ? "Cuộn · " : "Trang "}
-                  {page + 1} / {Math.ceil(total / pageSize)}
-                </span>
-                <button
-                  className="square"
-                  title="Trang sau"
-                  disabled={blocked || start + pageSize >= total}
-                  onClick={() => go(rows[start + pageSize])}
-                >
-                  <ChevronRight />
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
+              {!!total && (
+                <div className="pagination">
+                  <label>
+                    {rows === entries ? "Đến câu" : "Kết quả"}{" "}
+                    <input
+                      type="number"
+                      aria-label="Đến câu số"
+                      key={index}
+                      defaultValue={index >= 0 ? index + 1 : ""}
+                      onBlur={(e) => {
+                        e.currentTarget.value = index < 0 ? "" : String(index + 1);
+                      }}
+                      disabled={blocked}
+                      min={1}
+                      max={total}
+                      onFocus={(e) => e.target.select()}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && e.currentTarget.reportValidity())
+                          go(rows[e.currentTarget.valueAsNumber - 1]);
+                      }}
+                    />
+                  </label>
+                  <small>/ {number.format(total)}</small>
+                  <div className="pages">
+                    <button
+                      className="square"
+                      title="Trang trước"
+                      disabled={blocked || !page}
+                      onClick={() => go(rows[start - pageSize])}
+                    >
+                      <ChevronLeft />
+                    </button>
+                    <span>
+                      {virtual ? "Cuộn · " : "Trang "}
+                      {page + 1} / {Math.ceil(total / pageSize)}
+                    </span>
+                    <button
+                      className="square"
+                      title="Trang sau"
+                      disabled={blocked || start + pageSize >= total}
+                      onClick={() => go(rows[start + pageSize])}
+                    >
+                      <ChevronRight />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </section>
+          </>
+        )}
         {selection && displayedEditor && (
           <section className="inspector" aria-label="Biên tập câu">
             <Divider side="editor" />
@@ -637,6 +675,7 @@ export function Workspace({
                 id={p.id}
                 entry={selection}
                 view={v}
+                onDraft={novel ? (text) => live({ key: selection.id, text }) : undefined}
                 rows={rows}
                 update={update}
                 block={block}

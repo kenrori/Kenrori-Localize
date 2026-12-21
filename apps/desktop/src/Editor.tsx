@@ -34,6 +34,7 @@ type Conflict = {
 };
 type Changes = { rows: Entry[]; notices: Record<string, Issue> };
 type Props = {
+  onDraft?: (s: string) => void;
   id: string;
   entry: Entry;
   source: string;
@@ -103,6 +104,7 @@ export function encode(terms: Record<string, string>) {
     .join("\n");
 }
 export function Editor({
+  onDraft,
   id,
   entry,
   view,
@@ -117,6 +119,9 @@ export function Editor({
   const field = useRef<HTMLTextAreaElement>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [draft, setDraft] = useState(entry.translation);
+  useEffect(() => {
+    onDraft?.(draft);
+  }, [draft, entry.id]);
   const [status, setStatus] = useState("");
   const [acting, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);

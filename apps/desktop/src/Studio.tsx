@@ -1,5 +1,5 @@
 import { LanguageField, validCode, languages } from "./Language";
-import { Globe2 } from "lucide-react";
+import { Globe2, Clapperboard, Table2 } from "lucide-react";
 import { ProjectTools } from "./ProjectTools";
 import { useState } from "react";
 import {
@@ -90,6 +90,8 @@ const fields = {
   style: "Cách nói",
 };
 export function Studio({
+  novel,
+  toggleNovel,
   changeEdition,
   p,
   v,
@@ -101,6 +103,8 @@ export function Studio({
   blocked,
   layout,
 }: {
+  novel: boolean;
+  toggleNovel: () => void;
   changeEdition: (id: string) => Promise<void>;
   layout: { focus: boolean; hideEditor: boolean; onFocus: () => void; onToggle: () => void };
   p: Project;
@@ -259,6 +263,19 @@ export function Studio({
   return (
     <>
       <nav className="studio-nav" aria-label="Công cụ dự án">
+        <button aria-pressed={novel} disabled={blocked || job.running} onClick={toggleNovel}>
+          {novel ? (
+            <>
+              <Table2 />
+              Bảng câu
+            </>
+          ) : (
+            <>
+              <Clapperboard />
+              Visual Novel
+            </>
+          )}
+        </button>
         {tabs.map(([name, Icon], i) => (
           <button
             key={name}
