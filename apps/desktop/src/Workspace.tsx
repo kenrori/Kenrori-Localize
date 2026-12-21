@@ -265,7 +265,14 @@ export function Workspace({
             onToggle: () => toggleEditor(!hideEditor),
           }}
           update={(view, row) => {
-            reload((x) => x + 1);
+            if (
+              row.id === selection.id &&
+              (row.revision !== selection.revision ||
+                row.translation !== selection.translation ||
+                row.reviewed !== selection.reviewed)
+            ) {
+              reload((x) => x + 1);
+            }
             update(view, row);
           }}
           go={go}

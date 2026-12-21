@@ -106,6 +106,17 @@ Heal 100 HP[p]"##,
             "analyze" => {
                 json!({"story":"Một cuộc gặp gỡ","characters":{},"terms":{},"rules":[],"conflicts":[]})
             }
+            "check_version" => Value::Null,
+            "recognize" => {
+                assert_eq!(args["language"], "ja");
+                assert!(args["width"].as_i64().is_some_and(|n| n > 0));
+                json!("こんにちは！")
+            }
+            "build_package" => {
+                assert_eq!(args["rights"], true);
+                assert_eq!(args["reviewed"], false);
+                json!(1)
+            }
             "models" => json!(["fixture"]),
             "wave" => {
                 let t = app.task(id(), None, None, true)?;

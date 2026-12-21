@@ -26,6 +26,13 @@ def measure(page, size):
     page.locator(".row").first.wait_for()
     assert page.locator(".row").count() == 50
     opened = perf_counter()
+    if size > 2000:
+        scroll = page.locator(".row-list.virtual")
+        scroll.evaluate("el=>el.scrollTop=el.scrollHeight")
+        page.locator(".row").filter(has_text=f"Câu mẫu {size-1}").wait_for()
+        assert page.locator(".row").count() <= 50
+        scroll.evaluate("el=>el.scrollTop=0")
+        page.locator(".row.selected").wait_for()
     if size >= 101:
         # Enter jumps across pages. Ctrl+Enter must commit before advancing.
         jump = page.get_by_label("Đến câu số")
@@ -76,7 +83,11 @@ def main(studio=False):
         def send(cmd, args):
             process.stdin.write(json.dumps([cmd, args]) + "\n")
             process.stdin.flush()
-            reply=json.loads(process.stdout.readline())
+            raw=process.stdout.readline()
+            if size:
+                # Decode large benchmark replies once in the browser, as in Tauri.
+                return raw
+            reply=json.loads(raw)
             if isinstance(reply,dict) and "fixture_error" in reply:
                 raise RuntimeError(reply["fixture_error"])
             return reply
@@ -88,7 +99,8 @@ def main(studio=False):
         page.on("pageerror", lambda error: errors.append(str(error)))
         page.route("**/*", assets)
         page.expose_function("invokeFixture", send)
-        page.add_init_script("window.__TAURI_INTERNALS__={invoke:(cmd,args)=>window.invokeFixture(cmd,args||{})}")
+        decode = ".then(JSON.parse)" if size else ""
+        page.add_init_script("window.__TAURI_INTERNALS__={invoke:(cmd,args)=>window.invokeFixture(cmd,args||{})"+decode+"}")
         page.goto("http://localhost/")
         if size:
             measure(page, size)
@@ -99,6 +111,12 @@ def main(studio=False):
         text = lambda s: page.get_by_text(s, exact=True)
         text("Chưa có dự án").wait_for()
         assert page.title() == "Kenrori Localize"
+        if studio:
+            page.get_by_title("Phiên bản ứng dụng").click()
+            assert not page.get_by_label("Tự kiểm tra khi mở thư viện").is_checked()
+            text("Kiểm tra trên GitHub").click()
+            text("Chưa có gói Windows mới hơn phù hợp.").wait_for()
+            page.keyboard.press("Escape")
         text("Quét game").click()
         def choose(name,source="en",target="vi"):
             dialog = page.get_by_role("dialog")
@@ -159,6 +177,20 @@ def main(studio=False):
             page.locator(".inspector").wait_for(state="hidden")
             page.get_by_title("Ẩn hoặc hiện biên tập",exact=True).click()
             page.locator(".inspector").wait_for()
+            page.get_by_title("Chế độ tập trung").click()
+            page.locator(".workspace.focused").wait_for()
+            page.get_by_title("Chế độ tập trung").click()
+            panel("Ảnh & OCR")
+            lookup=dialog.get_by_label("Lời thoại cần tìm")
+            lookup.fill("Bắt đầu")
+            dialog.locator(".speech").filter(has_text="始める").wait_for()
+            dialog.get_by_label("Chọn ảnh").set_input_files({
+                "name":"fixture.png", "mimeType":"image/png",
+                "buffer":page.locator(".row.selected").screenshot()})
+            dialog.locator(".speech").filter(has_text="こんにちは！").click()
+            page.locator(".open-tabs .current").filter(has_text="Map001.json").wait_for()
+            page.get_by_title("Đóng Map001.json").click()
+            page.locator(".row.selected").filter(has_text="始める").wait_for()
             panel("Tham khảo")
             dialog.get_by_role("checkbox").first.check()
             dialog.locator("textarea").fill("Dùng cách xưng hô thân mật")
@@ -364,6 +396,15 @@ def main(studio=False):
             assert result.name.startswith("kenrori-localize-")
             data = json.loads((result / "data/System.json").read_text(encoding="utf8"))
             assert data["gameTitle"] == translated
+            if studio:
+                panel("Đóng gói")
+                dialog.get_by_label("Ghi chú phát hành").fill("Bản thử")
+                dialog.get_by_label("Chỉ xuất câu đã duyệt").uncheck()
+                assert text("Tạo gói ZIP").is_disabled()
+                dialog.get_by_label("Tôi có quyền phân phối").check()
+                text("Tạo gói ZIP").click()
+                text("Đã tạo gói ZIP · 1 câu dịch.").wait_for()
+                close_panel()
             page.get_by_role("button", name="Thư viện").click()
             text(name).click()
             page.locator(".row.selected").filter(has_text=translated).wait_for()

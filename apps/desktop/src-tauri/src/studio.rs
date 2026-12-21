@@ -159,7 +159,7 @@ impl Library {
                 name == &entry.speaker || entry.text.contains(name)
             });
             let mut sources = vec![];
-            let mut refs = BTreeMap::new();
+
             for lang in &settings.locales {
                 if let Some(s) = entry
                     .extra
@@ -189,9 +189,6 @@ impl Library {
                     .position(|x| x == key)
                     .unwrap_or(usize::MAX)
             });
-            for (_, lang, text) in &sources {
-                refs.entry(lang).or_insert(text);
-            }
             let order: Vec<_> = sources
                 .iter()
                 .map(|(_, lang, text)| json!([lang, text]))
@@ -203,8 +200,13 @@ impl Library {
                 .filter(|r| r.id != entry.id)
                 .map(|r| json!([r.speaker, r.text]))
                 .collect::<Vec<_>>();
-            let speech = self.0.speech(id, &entry, settings.rules)?;
-            extra = json!({"story":settings.story,"speech":speech,"referencePriority":order,"speaker":entry.speaker,"nearby":lines,"glossary":terms,"references":refs,"characters":settings.characters,"style":settings.prompt});
+            let speech: Vec<_> = self
+                .0
+                .speech(id, &entry, settings.rules)?
+                .into_iter()
+                .map(|r| json!({"from":r.from,"to":r.to,"address":r.address}))
+                .collect();
+            extra = json!({"story":settings.story,"speech":speech,"referencePriority":order,"speaker":entry.speaker,"nearby":lines,"glossary":terms,"characters":settings.characters,"style":settings.prompt});
             if extra.to_string().len() > 32768 {
                 return Err("Ngữ cảnh quá dài.".into());
             }

@@ -468,7 +468,7 @@ export function Translator({
         </label>
       </div>
       <label>
-        Ngân sách lượt chạy (USD)
+        Ngân sách lượt chạy (USD) · tính lại khi tiếp tục
         <input
           type="number"
           min="0.01"

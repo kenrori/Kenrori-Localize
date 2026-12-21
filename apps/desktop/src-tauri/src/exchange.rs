@@ -269,6 +269,7 @@ fn read_sheet(raw: &[u8]) -> Result<Vec<Vec<String>>> {
                 return Err(BAD.into());
             }
             let text = match c.attribute("t") {
+                _ if line.len() == 6 && !c.children().any(|n| n.is_element()) => String::new(),
                 Some("inlineStr") => val(child(child(c, "is")?, "t")?)?,
                 Some("s") => strings
                     .get(val(child(c, "v")?)?.parse::<usize>()?)

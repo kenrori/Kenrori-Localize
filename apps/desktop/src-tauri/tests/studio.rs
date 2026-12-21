@@ -72,7 +72,7 @@ fn references_queue_and_revision() -> Result<()> {
     drop(app);
     let mut app = Library::open(&file)?;
     let t = app.task(id, None, None, true)?;
-    assert_eq!(t.extra["references"]["en"], "Hero");
+    assert_eq!(t.extra["referencePriority"], json!([["en", "Hero"]]));
     assert_eq!(t.extra["glossary"]["勇者"], "Anh hùng");
     assert!(app.task(id, None, None, false)?.extra.is_null());
     app.finish(id, &t.entry, "勇者")?;
@@ -251,8 +251,8 @@ fn story_rules_limited_to_speaker_and_arc() -> Result<()> {
         json!([])
     );
     assert_eq!(
-        lib.task(id, Some("farewell"), Some(0), true)?.extra["speech"][0]["address"],
-        "tớ-cậu"
+        lib.task(id, Some("farewell"), Some(0), true)?.extra["speech"],
+        json!([{"from":"Mai","to":"Lan","address":"tớ-cậu"}])
     );
     assert!(lib
         .task(id, Some("farewell"), Some(0), false)?

@@ -891,3 +891,17 @@ async fn recognize(language: String, width: i32, height: i32, pixels: String) ->
     .await
     .map_err(message)?
 }
+
+#[test]
+fn windows_ocr_input_and_language_pack() {
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let run = |pixels| tauri::async_runtime::block_on(recognize("en-US".into(), 200, 80, pixels));
+    assert!(run(STANDARD.encode([0; 3]))
+        .unwrap_err()
+        .contains("Kích thước"));
+    match run(STANDARD.encode([255; 200 * 80])) {
+        Ok(s) => assert!(s.trim().is_empty()),
+        Err(m) if m.contains("Cài gói OCR") => eprintln!("OCR en-US not installed"),
+        Err(m) => panic!("Windows OCR failed: {m}"),
+    }
+}
