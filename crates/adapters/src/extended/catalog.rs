@@ -91,11 +91,12 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
     let mut script = false;
     let mut header = None;
     let mut languages: Vec<(usize, String)> = vec![];
-    let mut context = String::new();
-    let mut msg = String::new();
-    let mut po_continuation = false;
+
     if mode != 0 && !file.ends_with(".ks") {
         return Err("Cần tài nguyên UTF-8".into());
+    }
+    if file.ends_with(".po") {
+        return po(&s, pos);
     }
     for (n, full) in s.split_inclusive('\n').enumerate() {
         let line = full.trim_end_matches(['\r', '\n']);
@@ -155,39 +156,6 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
                     cursor = i + 1;
                     tags = false
                 }
-            }
-        } else if file.ends_with(".po") {
-            if po_continuation && line.starts_with('"') {
-                out.pop();
-            }
-            po_continuation = false;
-            if line.is_empty() {
-                context.clear();
-                msg.clear();
-            }
-            if line.starts_with('"') || line.starts_with("msgid_plural") {
-                msg.clear();
-                continue;
-            }
-            if let Some(v) = line.strip_prefix("msgctxt ") {
-                context = serde_json::from_str(v)?
-            }
-            if let Some(v) = line.strip_prefix("msgid ") {
-                msg = serde_json::from_str(v)?
-            }
-            if let Some(v) = line.strip_prefix("msgstr ") {
-                let _: String = serde_json::from_str(v)?;
-                if !msg.trim().is_empty() {
-                    let key = if context.is_empty() {
-                        msg.as_str()
-                    } else {
-                        &context
-                    };
-                    po_continuation = true;
-                    out.push(Span::new(key, &msg, start + 7..start + line.len(), "ui"))
-                }
-                context.clear();
-                msg.clear();
             }
         } else {
             if line.is_empty() {
@@ -326,6 +294,62 @@ pub fn wolf_events(raw: &[u8]) -> Result<Vec<Span>> {
                 a..a + text.len(),
                 kind,
             ));
+        }
+    }
+    Ok(out)
+}
+
+// GNU gettext singular units. A physical continuation belongs to the preceding field.
+fn po(s: &str, mut pos: usize) -> Result<Vec<Span>> {
+    let mut out = vec![];
+    let mut lines = s.split_inclusive('\n').peekable();
+    let (mut context, mut source) = (String::new(), String::new());
+    let mut plural = false;
+    while let Some(full) = lines.next() {
+        let line = full.trim_end_matches(['\n', '\r']);
+        let start = pos;
+        pos += full.len();
+        if line.trim().is_empty() {
+            context.clear();
+            source.clear();
+            plural = false;
+            continue;
+        }
+        if line.starts_with("msgid_plural") {
+            plural = true;
+            continue;
+        }
+        let Some((field, raw)) = line.split_once(' ') else {
+            continue;
+        };
+        if !matches!(field, "msgid" | "msgstr" | "msgctxt") {
+            continue;
+        }
+        let mut value: String = serde_json::from_str(raw)?;
+        let mut end = start + line.len();
+        while let Some(part) = lines.next_if(|l| l.starts_with('"')) {
+            let t = part.trim_end_matches(['\n', '\r']);
+            value.push_str(&serde_json::from_str::<String>(t)?);
+            end = pos + t.len();
+            pos += part.len();
+        }
+        match field {
+            "msgctxt" => context = value,
+            "msgid" => {
+                source = value;
+                plural = false
+            }
+            "msgstr" if !plural && !source.trim().is_empty() => {
+                let key = if context.is_empty() {
+                    &source
+                } else {
+                    &context
+                };
+                out.push(Span::new(key, &source, start + field.len() + 1..end, "ui"));
+                context.clear();
+                source.clear();
+            }
+            _ => (),
         }
     }
     Ok(out)

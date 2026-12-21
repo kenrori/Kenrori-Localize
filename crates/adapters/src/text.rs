@@ -106,7 +106,7 @@ pub(super) fn row(
         extra: BTreeMap::from([("context".into(), json!(context))]),
     }
 }
-fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
+pub(crate) fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
     use regex::Regex;
     use std::sync::LazyLock;
     static SAY: LazyLock<Regex> = LazyLock::new(|| {
@@ -342,7 +342,7 @@ fn tyrano(file: &str, data: &str, out: &mut Vec<Entry>) {
     use regex::Regex;
     use std::sync::LazyLock;
     static BUTTON: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"^(?:glink|button|ptext|mtext)\s+(?:[^\]"']|"[^"]*"|'[^']*')*?\btext\s*=\s*(?:"([^"]+)"|'([^']+)')"#).unwrap()
+        Regex::new(r#"^(?:glink|button|ptext|mtext|chara_ptext|edit|emb_text|link|text|show_message|message|select|choice|menu_button)\s+(?:[^\]"']|"[^"]*"|'[^']*')*?\btext\s*=\s*(?:"([^"]+)"|'([^']+)')"#).unwrap()
     });
     let (mut speaker, mut scene, mut comment) = ("", "", false);
     let mut skip = None;

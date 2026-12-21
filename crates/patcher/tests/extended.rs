@@ -117,3 +117,18 @@ fn unreal_and_wolf_text_formats() -> Result<()> {
     check("unreal","Game.uproject","Content/Localization/Game/vi/Game.archive",br#"{"FormatVersion":2,"Namespace":"","Children":[{"Key":"Door","Source":{"Text":"Open"},"Translation":{"Text":"Old"}}]}"#,"Open","Mở")?;
     check("wolf","test.txt","texts/MapData/Island/Event_0001.txt",b"EVENT_ID=1\r\nEVENT_PAGE=1\r\n[101][0,1]<0>()(\"Hello\")\r\n[103][0,1]<0>()(\"Skip\")\r\n","Hello","Xin chào")
 }
+
+#[test]
+fn po_multiline_and_plural_guard() -> Result<()> {
+    for (engine, marker, path) in [
+        ("godot", "project.godot", "vi.po"),
+        (
+            "unreal",
+            "Demo.uproject",
+            "Content/Localization/Story/vi/Story.po",
+        ),
+    ] {
+        check(engine,marker,path,b"msgid \"\"\n\"Hello \"\n\"world\"\nmsgstr \"\"\n\"old \"\n\"value\"\n\nmsgid \"apple\"\nmsgid_plural \"apples\"\nmsgstr[0] \"apples\"\n","Hello world","Xin chào")?;
+    }
+    Ok(())
+}

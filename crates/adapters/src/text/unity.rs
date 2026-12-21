@@ -87,6 +87,7 @@ fn kind(s: &str) -> &'static str {
 }
 struct Reader<'a> {
     src: &'a str,
+    locale: &'a str,
     probe: Option<&'a mut language::Probe>,
     entries: Vec<Entry>,
     index: BTreeMap<String, usize>,
@@ -185,6 +186,9 @@ impl Reader<'_> {
     }
     fn script(&mut self, file: &str, input: &str, binary: bool) {
         let data = input.trim_start_matches('\u{feff}').trim();
+        if file.to_ascii_lowercase().ends_with(".csv") && self.table(file, data) {
+            return;
+        }
         if data.starts_with(['[', '{']) {
             if let Ok(v) = serde_json::from_str::<Value>(data) {
                 self.json(file, &v);
@@ -335,6 +339,7 @@ pub(crate) fn inspect(root: &Path, probe: &mut language::Probe) -> Result<usize>
     let mut report = UnityScan::default();
     let mut reader = Reader {
         src: "",
+        locale: "",
         probe: Some(probe),
         entries: vec![],
         index: BTreeMap::new(),
@@ -407,6 +412,7 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
     let mut report = UnityScan::default();
     let mut reader = Reader {
         src: &src.split(['-', '_']).next().unwrap().to_ascii_lowercase(),
+        locale: src,
         probe: None,
         entries: vec![],
         index: BTreeMap::new(),
@@ -466,4 +472,106 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
         project.extra.insert("unity_scan".into(), json!(report));
     }
     Ok(project)
+}
+
+// Unity Localization CSV exports carry "Key,Id,English(en),..." headers.
+// Only feed the chosen locale to XUnity. Repeated keys with inconsistent
+// translations are ambiguous because runtime matching uses the source string.
+impl Reader<'_> {
+    fn table(&mut self, file: &str, data: &str) -> bool {
+        if !data.starts_with("Key,") && !data.starts_with("\"Key\",") {
+            return false;
+        }
+        let mut rows = csv::Reader::from_reader(data.as_bytes());
+        let Ok(head) = rows.headers() else {
+            return false;
+        };
+        if head.get(0) != Some("Key") || !head.get(1).is_some_and(|v| v.eq_ignore_ascii_case("id"))
+        {
+            return false;
+        }
+        let langs: Vec<_> = head
+            .iter()
+            .enumerate()
+            .skip(2)
+            .filter_map(|(idx, label)| {
+                let code = label
+                    .trim_end_matches(')')
+                    .rsplit('(')
+                    .next()?
+                    .trim()
+                    .replace('_', "-");
+                (valid_lang(&code) && matches!(code.split('-').next()?.len(), 2 | 3))
+                    .then_some((idx, code))
+            })
+            .collect();
+        if langs.is_empty() {
+            return false;
+        }
+        let lang = self.locale.replace('_', "-");
+        let candidates: Vec<_> = langs
+            .iter()
+            .filter(|(_, s)| {
+                s.split('-')
+                    .next()
+                    .is_some_and(|v| v.eq_ignore_ascii_case(self.src))
+            })
+            .collect();
+        let chosen = langs
+            .iter()
+            .find(|(_, s)| s.eq_ignore_ascii_case(&lang))
+            .or_else(|| {
+                if candidates.len() == 1 {
+                    Some(candidates[0])
+                } else {
+                    None
+                }
+            });
+        for r in rows.records().flatten().take(500000) {
+            if let Some(probe) = self.probe.as_mut() {
+                for (i, _) in &langs {
+                    if let Some(t) = r.get(*i) {
+                        probe.observe(t)
+                    }
+                }
+                continue;
+            }
+            let Some((i, _)) = chosen else { return true };
+            let Some(text) = r.get(*i).filter(|v| safe_key(v)) else {
+                continue;
+            };
+            self.add(file, "", text, "");
+            let Some(idx) = self.index.get(text) else {
+                continue;
+            };
+            let e = &mut self.entries[*idx];
+            for (j, code) in &langs {
+                let Some(other) = r.get(*j).filter(|s| !s.trim().is_empty() && j != i) else {
+                    continue;
+                };
+                let conflict = !localize_core::qa("unity", text, other).errors.is_empty()
+                    || e.extra
+                        .get("parallel")
+                        .and_then(|m| m.get(code))
+                        .is_some_and(|v| v != other)
+                    || e.extra
+                        .get("parallel_warning")
+                        .and_then(|m| m.get(code))
+                        .is_some();
+                if conflict {
+                    if let Some(m) = e.extra.get_mut("parallel").and_then(Value::as_object_mut) {
+                        m.remove(code);
+                    }
+                }
+                e.extra
+                    .entry(if conflict {
+                        "parallel_warning".into()
+                    } else {
+                        "parallel".into()
+                    })
+                    .or_insert_with(|| json!({}))[code] = json!(other);
+            }
+        }
+        true
+    }
 }

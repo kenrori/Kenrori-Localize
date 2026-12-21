@@ -158,6 +158,9 @@ impl Detection {
         if self.capabilities.trial {
             localize_adapters::parallel::attach(&self.root, &mut project.entries, source);
         }
+        if self.engine == "renpy" {
+            localize_adapters::parallel::renpy(&self.root, &mut project.entries, source)
+        }
         Ok(project)
     }
     pub fn inspect_language(&self) -> Result<serde_json::Value> {
@@ -169,6 +172,12 @@ impl Detection {
             out["locales"] = serde_json::json!(localize_adapters::parallel::folders(&self.root)
                 .keys()
                 .collect::<Vec<_>>());
+        }
+        if self.engine == "renpy" {
+            out["locales"] =
+                serde_json::json!(localize_adapters::parallel::translations(&self.root)
+                    .keys()
+                    .collect::<Vec<_>>());
         }
         out["title"] = self.display_name().into();
         Ok(out)

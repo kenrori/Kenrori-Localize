@@ -148,7 +148,8 @@ impl<'a> Reader<'a> {
                         (
                             "RPG::System",
                             "@game_title" | "@currency_unit" | "@elements" | "@skill_types"
-                            | "@weapon_types" | "@armor_types",
+                            | "@weapon_types" | "@armor_types" | "@equip_types" | "@battle_start"
+                            | "@battle_end",
                         )
                         | ("RPG::System::Terms" | "RPG::System::Words", _)
                         | ("RPG::Map", "@display_name") => "ui",
@@ -164,6 +165,7 @@ impl<'a> Reader<'a> {
                     let prefix = format!("{path}/@parameters/0");
                     let keep = match code {
                         Some(401 | 405) => Some(prefix),
+                        Some(320 | 324 | 325) => Some(format!("{path}/@parameters/1")),
                         Some(101) if self.xp => Some(prefix),
                         Some(102) => Some(format!("{prefix}/")),
                         _ => None,

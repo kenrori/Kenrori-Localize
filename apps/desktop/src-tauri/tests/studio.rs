@@ -330,3 +330,41 @@ fn interchange_preserves_keys_escaping_and_revision() -> Result<()> {
         .is_err());
     Ok(())
 }
+
+#[test]
+fn localized_streaming_assets_and_renpy_tl() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("Game");
+    fs::create_dir_all(root.join("Demo_Data/StreamingAssets"))?;
+    fs::write(root.join("Demo_Data/globalgamemanagers"), "fixture")?;
+    fs::write(root.join("Demo_Data/StreamingAssets/dialog.csv"),"Key,Id,Japanese(ja),English(en),Chinese(zh-CN)\nGREET,123,こんばんは,Good evening,晚上好\n")?;
+    let mut app = Library::open(&tmp.path().join("db"))?;
+    let id = app.extract_game(&scan(&root)?.remove(0), "ja", "vi")?;
+    let v = app.open_project(id)?;
+    assert_eq!(v.entries.len(), 1);
+    assert_eq!(v.entries[0].text, "こんばんは");
+    assert_eq!(v.studio["locales"], json!(["en", "zh-CN"]));
+    fs::create_dir_all(root.join("game/tl/french"))?;
+    fs::write(
+        root.join("game/script.rpy"),
+        "label start:\n    a \"Hello!\"\n    a \"Goodbye!\"\n",
+    )?;
+    fs::write(root.join("game/tl/french/script.rpy"),"# game/script.rpy:2\ntranslate french start_abc:\n    # a \"Hello!\"\n    a \"Bonjour !\"\n# game/script.rpy:3\ntranslate french start_efg:\n    # a \"Other!\"\n    a \"Autre !\"\n")?;
+    let hit = scan(&root)?
+        .into_iter()
+        .find(|h| h.engine == "renpy")
+        .unwrap();
+    let id = app.extract_game(&hit, "en", "vi")?;
+    app.configure(
+        id,
+        Studio {
+            locales: vec!["fr".into()],
+            ..Default::default()
+        },
+    )?;
+    let v = app.open_project(id)?;
+    let rows = &v.studio["columns"][0]["rows"];
+    assert_eq!(rows.as_object().unwrap().len(), 1);
+    assert_eq!(rows[&v.entries[0].id], "Bonjour !");
+    Ok(())
+}
