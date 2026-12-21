@@ -203,6 +203,9 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
             e if crate::extended::supports(e) => text::extract(root, e, "und", "vi")?,
             _ => return Err("Engine chưa có bộ đọc văn bản.".into()),
         };
+        if engine == "tyrano" {
+            crate::parallel::tyrano(root, &mut project.entries, "und");
+        }
         if engine == "renpy" {
             crate::parallel::renpy(root, &mut project.entries, "und")
         }
@@ -213,6 +216,7 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
             for key in ["parallel", "parallel_warning"] {
                 if let Some(c) = e.extra.get(key).and_then(Value::as_object) {
                     for lang in c.keys() {
+                        locales.insert(lang.clone());
                         *probe.languages.entry(lang.clone()).or_default() += 1;
                     }
                 }

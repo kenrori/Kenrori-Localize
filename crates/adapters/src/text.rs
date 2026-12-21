@@ -330,7 +330,7 @@ pub fn extract_originals(
     })
 }
 
-fn decode_ks(raw: &[u8]) -> Result<String> {
+pub(super) fn decode_ks(raw: &[u8]) -> Result<String> {
     if let Ok(text) = std::str::from_utf8(raw) {
         return Ok(text.into());
     }
@@ -340,7 +340,7 @@ fn decode_ks(raw: &[u8]) -> Result<String> {
     Ok(text.into_owned())
 }
 
-fn tyrano(file: &str, data: &str, out: &mut Vec<Entry>) {
+pub(super) fn tyrano(file: &str, data: &str, out: &mut Vec<Entry>) {
     use regex::Regex;
     use std::sync::LazyLock;
     static BUTTON: LazyLock<Regex> = LazyLock::new(|| {

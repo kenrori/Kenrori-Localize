@@ -166,6 +166,9 @@ impl Detection {
         if self.capabilities.trial {
             localize_adapters::parallel::attach(&self.root, &mut project.entries, source);
         }
+        if self.engine == "tyrano" {
+            localize_adapters::parallel::tyrano(&self.root, &mut project.entries, source);
+        }
         if self.engine == "renpy" {
             localize_adapters::parallel::renpy(&self.root, &mut project.entries, source)
         }

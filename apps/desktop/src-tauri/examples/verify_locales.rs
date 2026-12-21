@@ -37,6 +37,7 @@ fn main() -> Result<()> {
         }
         println!("{marked} with cues, {} backgrounds, {} jumps, {} assets, {decoded} images read, layout {:?}",count("bg"),count("jump"),indexed.files.len(),indexed.layout);
     }
+    println!("Coverage {}", view.studio["coverage"]);
     let languages = view.studio["locales"].as_array().unwrap();
     if matches!(
         engine.as_str(),

@@ -171,7 +171,14 @@ impl Library {
                 let mut lang = "";
                 let mut parts = vec![];
                 for part in name.split('/') {
-                    if locale.is_match(part) {
+                    if let Some(code) = part
+                        .strip_prefix("data_")
+                        .or_else(|| part.strip_prefix("data-"))
+                        .filter(|s| locale.is_match(s))
+                    {
+                        parts.push("data");
+                        lang = code
+                    } else if locale.is_match(part) {
                         lang = part
                     } else if !matches!(part, "tl" | "locales" | "languages") {
                         parts.push(part)

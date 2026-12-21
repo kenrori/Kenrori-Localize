@@ -174,3 +174,39 @@ fn windows_line_breaks_in_catalogs_and_textarea_edits() -> Result<()> {
     assert!(String::from_utf8(lib.catalog(id, "po", false)?)?.contains("Vật 10\\nGiá 20"));
     Ok(())
 }
+
+#[test]
+fn tyrano_reference_requires_matching_scene_actor_and_controls() -> Result<()> {
+    use std::fs;
+    let temp = tempfile::tempdir()?;
+    let root = temp.path();
+    for (folder, text) in [
+        (
+            "data",
+            "*start\n#A\n你好\n价格 20\n#B\n明天见\n*room\n继续\n",
+        ),
+        (
+            "data_en",
+            "*start\n#A\nHello\nCost 21\n#C\nSee you\n*park\nContinue\n",
+        ),
+    ] {
+        let path = root.join(folder).join("scenario");
+        fs::create_dir_all(&path)?;
+        fs::write(path.join("scene.ks"), text)?;
+    }
+    let hit = kenrori_localize::scan(root)?.remove(0);
+    let info = hit.inspect_language()?;
+    assert_eq!(info["localeCounts"]["en"], 2);
+    let mut lib = Library::open(&root.join("library.sqlite"))?;
+    let id = lib.extract_game(&hit, "zh-CN", "vi")?;
+    lib.configure(
+        id,
+        serde_json::from_value(json!({"locales":["en"],"fallback":["local-en"]}))?,
+    )?;
+    let v = lib.open_project(id)?;
+    assert_eq!(v.studio["coverage"]["en"], json!([1, 1]));
+    let p = lib.resolve(id, false)?;
+    assert_eq!(p.entries[0].translation, "Hello");
+    assert!(p.entries[1..].iter().all(|e| e.translation.is_empty()));
+    Ok(())
+}

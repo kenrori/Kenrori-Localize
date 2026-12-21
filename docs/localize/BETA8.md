@@ -19,7 +19,7 @@ Chạy lại trên Linux x64 với bản sao dữ liệu được phép sử d�
 | RPG Maker MV | Oasis có 231 mục. Dựng thử, cài, gỡ, so byte và 4/4 kiểm tra nhánh CoreScript. |
 | RPG Maker MZ | SRPG Gear 1.8.1 có 2.729 mục. Sửa 7 mục, 4/4 nhánh tổng hợp và 6/6 lượt mẫu, gồm lựa chọn, biến và font. |
 | Ren’Py | The Question có 184 mục, 12 ngôn ngữ đối chiếu với 68 hoặc 69 câu khớp mỗi bản. Đọc được khung 1280 × 720, 65 tài nguyên, 52 mục có nền và 6 đích nhảy. Chạy lint thật trước, sau cài và sau gỡ. Đã thử đổi lời thoại, lựa chọn, tên, font và bật tắt bảng tra. |
-| TyranoScript | STRIKEWORKS có 220 mục, 350 tài nguyên, 134 mục có nền và 61 đích nhảy. Chromium chạy 3 nhánh gốc và 3 nhánh sau dịch. Gỡ và so byte. |
+| TyranoScript | STRIKEWORKS có 220 mục, 350 tài nguyên, 134 mục có nền và 61 đích nhảy. Bản master_tyrano có 90 mục khớp trong data_en/scenario. Chromium chạy 3 nhánh gốc và 3 nhánh sau dịch. Gỡ và so byte. |
 | Unity | Kailius có 924 mục, thử 5 thay đổi, cài, sửa và gỡ. Dùng dữ liệu tổng hợp cho bảng nhiều ngôn ngữ StreamingAssets. Chưa chạy kiểm tra hiển thị trong Unity hoặc trên game Steam riêng. |
 | KiriKiri/KAG | kag3_ham có 6 mục, 5 đích nhảy và 84 tài nguyên. Kiểm tra trên kịch bản rời. |
 | RPG Maker XP | Multiple Starting Points có 484 mục. Kiểm tra thay một mục, gỡ và so byte. |
@@ -36,13 +36,19 @@ Chạy lại trên Linux x64 với bản sao dữ liệu được phép sử d�
 | Pixel Game Maker MV | Năm demo plugin, mỗi bản có 1 tiêu đề và bảng văn bản trống. Cài và gỡ từng mẫu. |
 | Visual Novel Maker | VisualNovelMakerProject và Project Trolley Problem đều có 9 mục. Đọc được nhãn cảnh, mẫu không có ảnh nền rời để xác minh ghép cảnh. |
 
+### Thử theo từng ngôn ngữ
+
+Tạo một bản đích bổ sung từ mỗi dự án trên 20 bộ dữ liệu của 19 bộ đọc, gồm cả hai thế hệ RPG Maker 2000 và 2003. Sau khi mở lại thư viện, đã kiểm tra bản mới để trống, bản trước giữ câu đã duyệt và hai bản xuất riêng JSON, PO, CSV. Mẫu VX Ace có 20 mục dùng xuống dòng CRLF. Trình biên tập nhận cả LF từ ô nhập và CRLF từ dữ liệu Windows, giữ nguyên văn trong danh mục và vẫn chặn sai số, ký tự điều khiển hoặc mất dòng.
+
+Trong Chromium, đã dùng tài nguyên của The Question để hiển thị nền, chân dung, chỉnh bản dịch và đi theo nhánh. Với TyranoScript đã thử cả chọn ảnh thủ công khi trùng tên và tự ghép khi chỉ có một bản. Dùng máy chủ AI giả lập trên máy để kiểm tra 128 câu qua bốn yêu cầu song song, thử lại khi gặp lỗi 503, dự phòng và tiếp tục sau khi mở lại.
+
 ### Thử chuyển ngôn ngữ MV/MZ
 
 Tạo gói bằng ví dụ engine_package với tùy chọn --switch. Thử cài, bật, tắt, bật lại và gỡ trên bản sao dữ liệu Oasis và SRPG Gear với cấu hình plugin trống, dùng giao diện mô phỏng. Thử riêng trong Chromium trên mã DataManager và Game_Interpreter thật với sự kiện tổng hợp từ tools/verify_mv.py. Mỗi engine đạt 6/6 lượt qua hai nhánh trong ba trạng thái, kiểm tra đúng dấu tiếng Việt và nhãn lệnh 102/402. Mô phỏng bước đăng ký nút tiêu đề và tải hình lúc khởi động. Chưa kiểm tra tương thích với mọi màn hình tiêu đề hoặc plugin bên thứ ba.
 
 ## Lặp lại và hoàn tác
 
-- Tại gốc chạy cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings và cargo test --workspace --locked. Cục bộ đạt 90 bài Rust. Trong apps/desktop chạy npm run typecheck, npm test và npm run build. Đạt 11 bài giao diện.
+- Tại gốc chạy cargo fmt --all -- --check, cargo clippy --workspace --all-targets -- -D warnings và cargo test --workspace --locked. Cục bộ đạt 92 bài Rust. Trong apps/desktop chạy npm run typecheck, npm test và npm run build. Đạt 11 bài giao diện.
 - Từ gốc chạy cargo build --example fixture --locked rồi python apps/desktop/test_browser.py. Chromium và SQLite tạm kiểm tra soạn câu trực tiếp, NVL, bố cục 4K, chọn ảnh đối chiếu, lấp nền, xuất ảnh, xuất PO và chuyển bản đích. Phản hồi OCR, hộp thoại tệp và AI được mô phỏng trong Chromium. Windows CI có bài riêng cho OCR. Chưa dùng khóa AI trả phí.
 - Với bản sao được phép sửa, chạy cargo run --example check_resources -- ENGINE THƯ_MỤC --test-copy ĐÍCH. Với mẫu có đối chiếu, dùng cargo run --example verify_locales -- THƯ_MỤC ENGINE NGUỒN ĐÍCH. Chỉ dùng ví dụ trên mẫu đã kiểm tra quyền. Xem thêm [quy trình kiểm thử](BETA7.md#lặp-lại-kiểm-thử) và [đóng gói](BETA.md).
 - Đạt 98 bài tương thích Python, thử trao đổi ngoại tuyến qua PWA, 3 bài đóng gói và kiểm tra thông báo giấy phép. Thư viện tempfile 3.27.0 theo Cargo.lock dùng cho ghi tệp nguyên tử, theo MIT hoặc Apache-2.0.
