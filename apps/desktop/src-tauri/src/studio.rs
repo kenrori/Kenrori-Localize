@@ -110,7 +110,9 @@ impl Library {
             }
             refs.push(json!({"language":lang,"id":format!("local-{lang}"),"rows":rows,"conflicts":conflicts,"match":"Cùng trường dữ liệu"}));
         }
+        let family = self.0.editions(id)?;
         for other in &config.references {
+            let sibling = family.iter().any(|(key, _)| *key == other.to_string());
             let Ok(p) = self.0.project(*other) else {
                 continue;
             };
@@ -121,19 +123,34 @@ impl Library {
             let mut rows = BTreeMap::new();
             for e in entries {
                 if let Some(b) = by_id.get(&e.id).filter(|b| compatible(e, b)) {
-                    rows.insert(&e.id, &b.text);
+                    if !sibling {
+                        rows.insert(&e.id, &b.text);
+                    } else if b.text == e.text
+                        && b.reviewed
+                        && !b.needs_review
+                        && !b.translation.trim().is_empty()
+                        && localize_core::qa(&p.engine, &e.text, &b.translation)
+                            .errors
+                            .is_empty()
+                    {
+                        rows.insert(&e.id, &b.translation);
+                    }
                 }
             }
             let mut conflicts = BTreeMap::new();
             for e in entries {
                 if let Some(b) = by_id.get(&e.id) {
-                    if !rows.contains_key(&e.id) && e.kind == b.kind && e.file == b.file && !b.skip
+                    if !rows.contains_key(&e.id)
+                        && (!sibling || !b.translation.is_empty())
+                        && e.kind == b.kind
+                        && e.file == b.file
+                        && !b.skip
                     {
-                        conflicts.insert(&e.id, &b.text);
+                        conflicts.insert(&e.id, if sibling { &b.translation } else { &b.text });
                     }
                 }
             }
-            refs.push(json!({"language":p.source_lang,"id":other,"rows":rows,"conflicts":conflicts,"match":"Khớp vị trí và ngữ cảnh"}));
+            refs.push(json!({"language":if sibling{p.target_lang}else{p.source_lang},"id":other,"rows":rows,"conflicts":conflicts,"match":"Khớp vị trí và ngữ cảnh"}));
         }
         refs.sort_by_key(|c| {
             config
@@ -194,11 +211,23 @@ impl Library {
                     }
                 }
             }
+            let family = self.0.editions(id)?;
             for r in &settings.references {
                 if let Ok(b) = self.0.row(*r, &entry.id) {
                     if compatible(&entry, &b) {
-                        let (other, lang, _) = self.0.languages(*r)?;
-                        if other == engine {
+                        let (other, lang, target) = self.0.languages(*r)?;
+                        if family.iter().any(|(key, _)| *key == r.to_string()) {
+                            if b.text == entry.text
+                                && b.reviewed
+                                && !b.needs_review
+                                && !b.translation.trim().is_empty()
+                                && localize_core::qa(&engine, &b.text, &b.translation)
+                                    .errors
+                                    .is_empty()
+                            {
+                                sources.push((r.to_string(), target, b.translation));
+                            }
+                        } else if other == engine {
                             sources.push((r.to_string(), lang, b.text));
                         }
                     }

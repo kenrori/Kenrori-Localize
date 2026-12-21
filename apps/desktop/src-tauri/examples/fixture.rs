@@ -90,6 +90,14 @@ Heal 100 HP[p]"##,
         let mut app = Library::open(&db)?;
         let id = || args["id"].as_str().unwrap().parse().unwrap();
         let response = match cmd {
+            "edition" => json!(app.edition(id(), args["target"].as_str().unwrap())?),
+            "export_catalog" => json!(!app
+                .catalog(
+                    id(),
+                    args["mode"].as_str().unwrap(),
+                    args["reviewed"].as_bool().unwrap()
+                )?
+                .is_empty()),
             "configure" => {
                 app.configure(id(), serde_json::from_value(args["config"].clone())?)?;
                 Value::Null

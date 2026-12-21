@@ -70,9 +70,7 @@ export function apply(v: View, changes: Changes): View {
         ...count,
         translated: count.translated + after - before,
         reviewed:
-          count.reviewed +
-          Number(row.reviewed) * after -
-          Number(old.reviewed) * before,
+          count.reviewed + Number(row.reviewed) * after - Number(old.reviewed) * before,
       };
       issues[file] = (issues[file] || 0) + delta;
     }
@@ -96,8 +94,7 @@ export function decode(lines: string) {
         throw Error("Mỗi dòng cần có dạng tên = nghĩa");
       return [key.trim(), value.join("=").trim()];
     });
-  if (new Set(pairs.map(([k]) => k)).size !== pairs.length)
-    throw Error("Có tên bị trùng");
+  if (new Set(pairs.map(([k]) => k)).size !== pairs.length) throw Error("Có tên bị trùng");
   return Object.fromEntries(pairs);
 }
 export function encode(terms: Record<string, string>) {
@@ -185,12 +182,9 @@ export function Editor({
     find("");
     return "Đã lưu · " + changes.rows.length + " câu";
   }
-  const command = <T,>(data: object) =>
-    invoke<T>("editor", { id, command: data });
+  const command = <T,>(data: object) => invoke<T>("editor", { id, command: data });
   function save(edits: ReturnType<typeof edit>[]) {
-    return execute(async () =>
-      commit(await command<Changes>({ action: "save", edits })),
-    );
+    return execute(async () => commit(await command<Changes>({ action: "save", edits })));
   }
   async function saveDraft() {
     if (pending.current) return;
@@ -265,6 +259,15 @@ export function Editor({
         {entry.speaker && <small>{entry.speaker}</small>}
         {entry.text}
       </div>
+      {entry.menuHint && target.startsWith("vi") && !draft && (
+        <button
+          className="hints"
+          disabled={busy || entry.skip}
+          onClick={() => change(entry.menuHint!)}
+        >
+          Dùng thuật ngữ giao diện · {entry.menuHint}
+        </button>
+      )}
       {(who || hints.length > 0) && (
         <p className="hints">
           {who} {hints.map(([key, val]) => key + " → " + val).join(" · ")}
@@ -328,11 +331,7 @@ export function Editor({
             </button>
           )}
           {!dirty && next && (
-            <button
-              title="Lưu và chuyển đến câu tiếp theo"
-              disabled={busy}
-              onClick={next}
-            >
+            <button title="Lưu và chuyển đến câu tiếp theo" disabled={busy} onClick={next}>
               Câu tiếp{" "}
               <kbd>
                 Ctrl <CornerDownLeft />
@@ -351,18 +350,14 @@ export function Editor({
         <button
           className="primary"
           disabled={!entry.translation || entry.skip}
-          onClick={() =>
-            save([edit(entry, entry.translation, !entry.reviewed)])
-          }
+          onClick={() => save([edit(entry, entry.translation, !entry.reviewed)])}
         >
           <CheckCheck />
           {entry.reviewed ? "Bỏ duyệt" : "Duyệt câu"}
         </button>
         <button
           onClick={() =>
-            execute(async () =>
-              commit(await command<Changes>({ action: "undo" })),
-            )
+            execute(async () => commit(await command<Changes>({ action: "undo" })))
           }
         >
           <Undo2 />
@@ -372,11 +367,7 @@ export function Editor({
       <div className="tools-heading between">
         <b>Công cụ dịch</b>
         {tools && (
-          <button
-            title="Đóng công cụ"
-            className="square"
-            onClick={() => setTools("")}
-          >
+          <button title="Đóng công cụ" className="square" onClick={() => setTools("")}>
             <X />
           </button>
         )}
@@ -414,24 +405,25 @@ export function Editor({
         >
           <Database /> Bộ nhớ
         </button>
-        <button title="Đặt đuôi tệp .json, .xlsx, .csv, .xliff hoặc .tmx khi lưu"
+        <button
+          title="Đặt đuôi tệp .json, .xlsx, .csv, .xliff hoặc .tmx khi lưu"
           onClick={() =>
-            execute(async () =>
-              (await invoke("export_rows", { id })) ? "Đã xuất tệp" : "",
-            )
+            execute(async () => ((await invoke("export_rows", { id })) ? "Đã xuất tệp" : ""))
           }
         >
           <Download />
           Xuất dịch
         </button>
-        <button title="Nhập lại đúng tệp đã xuất · JSON, Excel, CSV, XLIFF hoặc TMX"
+        <button
+          title="Nhập lại đúng tệp đã xuất · JSON, Excel, CSV, XLIFF hoặc TMX"
           onClick={() =>
             execute(async () => {
-              const result = await invoke<
-                Changes | { conflicts: Conflict[] } | null
-              >("import_rows", {
-                id,
-              });
+              const result = await invoke<Changes | { conflicts: Conflict[] } | null>(
+                "import_rows",
+                {
+                  id,
+                },
+              );
               if (result && "conflicts" in result) {
                 setConflicts(result.conflicts);
                 setTools("conflicts");
@@ -456,22 +448,17 @@ export function Editor({
       </fieldset>
       <div ref={toolPanel}>
         {tools === "ai" && (
-          <Ai
-            id={id}
-            entry={entry}
-            disabled={busy || dirty || entry.skip}
-            choose={change}
-          />
+          <Ai id={id} entry={entry} disabled={busy || dirty || entry.skip} choose={change} />
         )}
         {tools === "conflicts" && (
           <div className="tray">
             <b>{conflicts.length} câu xung đột · Chưa ghi câu nào</b>
-            <p>
-              Đối chiếu từng câu, giữ lại phần cần dùng rồi xuất gói mới từ PC.
-            </p>
+            <p>Đối chiếu từng câu, giữ lại phần cần dùng rồi xuất gói mới từ PC.</p>
             {conflicts.slice(0, 50).map((c, i) => (
               <article key={i}>
-                <small title={c.id}>Câu {i+1} · {c.id.slice(0,12)}</small>
+                <small title={c.id}>
+                  Câu {i + 1} · {c.id.slice(0, 12)}
+                </small>
                 <p>
                   <b>PC</b> · {c.revision} · {c.original}
                 </p>
@@ -483,16 +470,15 @@ export function Editor({
               </article>
             ))}
             {conflicts.length > 50 && (
-              <button onClick={() => setConflicts(conflicts.slice(50))}>
-                50 câu tiếp
-              </button>
+              <button onClick={() => setConflicts(conflicts.slice(50))}>50 câu tiếp</button>
             )}
             <button onClick={() => setTools("")}>Giữ bản PC</button>
           </div>
         )}
         {tools === "dictionary" && (
           <div className="tray">
-            <h3>Từ điển dự án</h3><p>Mỗi dòng một cặp, ví dụ Save = Lưu hoặc Ken = tớ/cậu.</p>
+            <h3>Từ điển dự án</h3>
+            <p>Mỗi dòng một cặp, ví dụ Save = Lưu hoặc Ken = tớ/cậu.</p>
             <label>
               Thuật ngữ
               <textarea
@@ -543,7 +529,8 @@ export function Editor({
           </div>
         )}
         {tools === "replace" && (
-          <div className="tray"><h3>Tìm và thay thế</h3>
+          <div className="tray">
+            <h3>Tìm và thay thế</h3>
             <label>
               Tìm trong bản dịch
               <input
@@ -561,21 +548,18 @@ export function Editor({
               />
             </label>
             <p>
-              Xem trước trong tệp đã lọc · {preview.length} câu. Các câu thay
-              đổi cần duyệt lại.
+              Xem trước trong tệp đã lọc · {preview.length} câu. Các câu thay đổi cần duyệt
+              lại.
             </p>
             {preview.slice(0, 20).map((row) => (
               <p className="replacement" key={row.id}>
-                {rows.find((e) => e.id === row.id)?.translation} →{" "}
-                {row.translation}
+                {rows.find((e) => e.id === row.id)?.translation} → {row.translation}
               </p>
             ))}
             {preview.length > 20 && <small>Đang hiện 20 kết quả đầu.</small>}
             <button
               className="primary"
-              disabled={
-                dirty || busy || !preview.length || needle === replacement
-              }
+              disabled={dirty || busy || !preview.length || needle === replacement}
               onClick={() => save(preview)}
             >
               Áp dụng {preview.length} câu

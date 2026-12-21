@@ -21,6 +21,7 @@ import { type Scan, engines, displayPath, abilities } from "./presentation";
 
 type Profile = {
   locales?: string[];
+  localeCounts?: Record<string, number>;
   title?: string;
   code: string | null;
   kind: "likely" | "mixed" | "unknown";
@@ -30,6 +31,7 @@ type Profile = {
   counts?: Record<string, number>;
 };
 type Finding = {
+  compare?: boolean;
   name?: string;
   profile?: Profile;
   error?: string;
@@ -95,6 +97,15 @@ function Evidence({
           sau khi trích xuất.
         </p>
       )}
+      {!!Object.keys(profile.localeCounts ?? {}).length && (
+        <div className="signals">
+          {Object.entries(profile.localeCounts ?? {}).map(([l, n]) => (
+            <small key={l}>
+              {l.toUpperCase()} · {format(n)} mục phát hiện
+            </small>
+          ))}
+        </div>
+      )}
       {Boolean(samples.length) && (
         <div className="samples">
           {samples.map((s, i) => (
@@ -140,7 +151,13 @@ export function ScanDialog({
   games: Scan[];
   busy: boolean;
   close: () => void;
-  extract: (index: number, source: string, target: string, name?: string) => void;
+  extract: (
+    index: number,
+    source: string,
+    target: string,
+    name?: string,
+    locales?: string[],
+  ) => void;
   error: ReactNode;
 }) {
   const [index, select] = useState(0);
@@ -191,7 +208,17 @@ export function ScanDialog({
             <button
               disabled={disabled}
               className="primary"
-              onClick={() => extract(index, source, target, result.name?.trim())}
+              onClick={() =>
+                extract(
+                  index,
+                  source,
+                  target,
+                  result.name?.trim(),
+                  result.compare
+                    ? result.profile?.locales?.filter((l) => l !== source)
+                    : undefined,
+                )
+              }
             >
               {busy ? <LoaderCircle className="spin" /> : <FilePlus2 />}Trích xuất
             </button>
@@ -255,6 +282,16 @@ export function ScanDialog({
                     onChange={(e) => remember(index, { name: e.target.value })}
                   />
                 </label>
+                {!!result.profile?.locales?.length && (
+                  <label className="tick">
+                    <input
+                      type="checkbox"
+                      checked={!!result.compare}
+                      onChange={(ev) => remember(index, { compare: ev.target.checked })}
+                    />
+                    Mở tối đa 5 cột đối chiếu khớp dữ liệu khi trích xuất
+                  </label>
+                )}
                 <Evidence
                   profile={result.profile}
                   problem={result.error}

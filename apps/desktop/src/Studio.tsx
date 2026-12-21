@@ -1,3 +1,5 @@
+import { LanguageField, validCode, languages } from "./Language";
+import { Globe2 } from "lucide-react";
 import { ProjectTools } from "./ProjectTools";
 import { useState } from "react";
 import {
@@ -36,7 +38,13 @@ export type Proposal = {
   rules: Rule[];
   conflicts: string[];
 };
-type Settings = {
+export type Settings = {
+  layout?: Record<string, number>;
+  switchable?: boolean;
+  spoiler_safe?: boolean;
+  emotion?: string;
+  fallback?: string[];
+  roles?: Record<string, string>;
   story?: string;
   rules?: Rule[];
   priority?: string[];
@@ -48,6 +56,8 @@ type Settings = {
   characters: Record<string, Person>;
 };
 export type StudioData = {
+  coverage?: Record<string, [number, number]>;
+  editions?: [string, string][];
   flags?: Record<string, [boolean, boolean]>;
   settings: Settings;
   locales?: string[];
@@ -68,6 +78,7 @@ const tabs = [
   ["Hội thoại", MessageSquareText],
   ["Xem trước", ScanLine],
   ["Kiểm tra", ScanText],
+  ["Ngôn ngữ", Globe2],
 ] as const;
 type Warning = { id: string; score: number; warnings: string[] };
 const fields = {
@@ -79,6 +90,7 @@ const fields = {
   style: "Cách nói",
 };
 export function Studio({
+  changeEdition,
   p,
   v,
   e,
@@ -89,6 +101,7 @@ export function Studio({
   blocked,
   layout,
 }: {
+  changeEdition: (id: string) => Promise<void>;
   layout: { focus: boolean; hideEditor: boolean; onFocus: () => void; onToggle: () => void };
   p: Project;
   v: View;
@@ -99,6 +112,26 @@ export function Studio({
   go: (e: Entry) => void;
   blocked: boolean;
 }) {
+  const [target, change] = useState(""),
+    [reviewed, only] = useState(false),
+    [message, notice] = useState("");
+  const family = v.studio?.editions ?? [];
+  async function transfer(mode: string, id?: string) {
+    lock(true);
+    report("");
+    notice("");
+    try {
+      if (mode === "open") {
+        await changeEdition(id ?? (await invoke<string>("edition", { id: p.id, target })));
+        open(-1);
+      } else if (await invoke<boolean>("export_catalog", { id: p.id, mode, reviewed }))
+        notice("Đã xuất bản " + p.target.toUpperCase() + " · " + mode.toUpperCase());
+    } catch (err) {
+      report(String(err));
+    } finally {
+      lock(false);
+    }
+  }
   const job = useBatch(p.id, v, e, blocked, update);
   const [tab, open] = useState(-1),
     [busy, lock] = useState(false);
@@ -124,6 +157,8 @@ export function Studio({
   function show(i: number) {
     report("");
     open(i);
+    notice("");
+    change("");
     const saved = v.studio?.settings ?? config;
     edit(saved);
     terms(encode(saved.shared));
@@ -141,7 +176,15 @@ export function Studio({
     lock(true);
     report("");
     try {
-      await invoke("configure", { id: p.id, config: { ...config, shared: decode(common) } });
+      await invoke("configure", {
+        id: p.id,
+        config: {
+          ...config,
+          shared: decode(common),
+          priority: priorities,
+          fallback: priorities.filter((k) => config.fallback?.includes(k)),
+        },
+      });
       const view = await invoke<View>("open_project", { id: p.id });
       update(view, view.entries.find((x) => x.id === e.id) ?? e);
       open(-1);
@@ -253,8 +296,7 @@ export function Studio({
           busy={busy}
           close={() => open(-1)}
           footer={
-            tab >= 1 &&
-            tab <= 3 && (
+            ((tab >= 1 && tab <= 3) || tab === 7) && (
               <button className="primary" disabled={busy} onClick={save}>
                 <Save /> Lưu thiết lập
               </button>
@@ -274,14 +316,109 @@ export function Studio({
                 lock={lock}
               />
             )}
+            {tab === 7 && (
+              <>
+                <strong>Các bản dịch của {p.name}</strong>
+                <small>
+                  Chung nguyên văn lúc tạo. Mỗi ngôn ngữ có tiến độ, lịch sử và gói xuất
+                  riêng. Lưu thiết lập trước khi chuyển bản.
+                </small>
+                <div className="edition-list">
+                  {family.map(([id, lang]) => {
+                    const row = library.find((q) => q.id === id),
+                      current = id === p.id;
+                    const translated = current
+                      ? v.entries.filter((e) => e.translation?.trim()).length
+                      : (row?.translated ?? 0);
+                    const total = current ? v.entries.length : (row?.total ?? 0);
+                    return (
+                      <button
+                        key={id}
+                        disabled={busy || current}
+                        aria-pressed={current}
+                        onClick={() => transfer("open", id)}
+                      >
+                        <b>
+                          {languages[lang] ?? lang} · {lang.toUpperCase()}
+                        </b>
+                        <progress max={total || 1} value={translated} />
+                        <small>
+                          {translated.toLocaleString("vi-VN")} /{" "}
+                          {total.toLocaleString("vi-VN")} câu ·{" "}
+                          {current ? "Đang mở" : "Mở bản dịch"}
+                        </small>
+                      </button>
+                    );
+                  })}
+                </div>
+                <div className="studio-pair">
+                  <LanguageField
+                    label="Đích mới"
+                    code={target}
+                    disabled={busy}
+                    change={change}
+                  />
+                  <button
+                    disabled={
+                      busy ||
+                      !validCode(target) ||
+                      p.source.toLowerCase() === target.toLowerCase() ||
+                      family.some(([, l]) => l.toLowerCase() === target.toLowerCase())
+                    }
+                    onClick={() => transfer("open")}
+                  >
+                    Tạo bản dịch mới
+                  </button>
+                </div>
+                {["renpy", "rpgmaker_mv", "rpgmaker_mz"].includes(p.engine) && (
+                  <section className="quote">
+                    <label className="tick">
+                      <input
+                        type="checkbox"
+                        checked={!!config.switchable}
+                        onChange={(ev) => edit({ ...config, switchable: ev.target.checked })}
+                      />
+                      Chuyển ngôn ngữ trong game · Gốc ↔ {p.target.toUpperCase()}
+                    </label>
+                    <small>
+                      {p.engine === "renpy"
+                        ? "Nút ở góc trên bên phải khi cài bản dịch Ren’Py."
+                        : "Bộ cài thêm nút vào màn hình tiêu đề MV/MZ qua js/plugins.js. Đổi ngôn ngữ sẽ tải lại game."}{" "}
+                      Lưu tùy chọn này trước khi đóng gói.
+                    </small>
+                  </section>
+                )}
+                <strong>Xuất dữ liệu · {p.target.toUpperCase()}</strong>
+                <small>
+                  Xuất theo thiết lập đã lưu. Các tệp này chứa nội dung game, chỉ chia sẻ khi
+                  có quyền. CSV dùng để nhập vào công cụ phát triển.
+                </small>
+                <label className="tick">
+                  <input
+                    type="checkbox"
+                    checked={reviewed}
+                    onChange={(ev) => only(ev.target.checked)}
+                  />
+                  Chỉ dùng bản đã duyệt, còn lại giữ nguyên văn
+                </label>
+                <div className="line">
+                  {["json", "po", "csv"].map((m) => (
+                    <button key={m} disabled={busy} onClick={() => transfer(m)}>
+                      Xuất {m.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+                {message && <div role="status">{message}</div>}
+              </>
+            )}
             {tab === 1 && (
               <>
                 <strong>Ngôn ngữ đối chiếu</strong>
                 <small>
                   Quét thêm thư mục từng bản ngôn ngữ của cùng game trong Thư viện. Chọn tối
-                  đa 5 dự án cùng engine. Mỗi cột lấy nguyên văn của dự án đó. Câu lệch vị
-                  trí, ngữ cảnh hoặc biến sẽ để trống. Hãy kiểm tra phiên bản game trước khi
-                  dùng.
+                  đa 5 dự án cùng engine. Bản cùng nhóm dùng câu dịch đã duyệt. Dự án khác
+                  dùng nguyên văn. Câu lệch vị trí, ngữ cảnh hoặc biến sẽ để trống. Hãy kiểm
+                  tra phiên bản game trước khi dùng.
                 </small>
                 {v.studio?.locales?.map((lang) => (
                   <label key={lang} className="tick quote">
@@ -298,6 +435,9 @@ export function Studio({
                       }
                     />
                     {lang.toUpperCase()} · Trong game
+                    {v.studio?.coverage?.[lang] && (
+                      <small>{coverage(v.entries.length, ...v.studio.coverage[lang])}</small>
+                    )}
                   </label>
                 ))}
                 {!others.length && !v.studio?.locales?.length && (
@@ -319,7 +459,10 @@ export function Studio({
                     />
                     <span>
                       <b>
-                        {q.source.toUpperCase()} · {q.name}
+                        {family.some(([id]) => id === q.id)
+                          ? q.target.toUpperCase() + " · Đã duyệt"
+                          : q.source.toUpperCase()}{" "}
+                        · {q.name}
                       </b>
                       <small>
                         {q.root} · #{q.id.slice(0, 8)}
@@ -330,37 +473,110 @@ export function Studio({
                 {priorities.length > 0 && (
                   <section className="quote">
                     <strong>Ưu tiên đối chiếu</strong>
+                    <small>
+                      Khi xuất, câu còn trống dùng lần lượt các bản dự phòng đã chọn theo thứ
+                      tự bên dưới. Nếu không khớp, giữ nguyên văn. Ô dịch và tiến độ được giữ
+                      nguyên.
+                    </small>
                     {priorities.map((key, i) => {
                       const col = v.studio?.columns.find((c) => c.id === key);
                       return (
-                        <div key={key} className="between">
-                          <div>
-                            {i + 1}.{" "}
-                            {others.find((x) => x.id === key)?.name ??
-                              key.slice(6).toUpperCase()}
-                            {col && (
-                              <small>
-                                {col.match} · {Object.keys(col.rows).length} câu ·{" "}
-                                {Object.keys(col.conflicts ?? {}).length} lệch
-                              </small>
-                            )}
+                        <article key={key} className="ref-setup">
+                          <div className="between">
+                            <div>
+                              {i + 1}.{" "}
+                              {others.find((x) => x.id === key)?.name ??
+                                key.slice(6).toUpperCase()}
+                              {col && (
+                                <small>
+                                  {col.match} ·{" "}
+                                  {coverage(
+                                    v.entries.length,
+                                    Object.keys(col.rows).length,
+                                    Object.keys(col.conflicts ?? {}).length,
+                                  )}
+                                </small>
+                              )}
+                            </div>
+                            <button
+                              disabled={!i}
+                              onClick={() =>
+                                edit({
+                                  ...config,
+                                  priority: [key, ...priorities.filter((k) => k !== key)],
+                                })
+                              }
+                            >
+                              Ưu tiên
+                            </button>
                           </div>
-                          <button
-                            disabled={!i}
-                            onClick={() =>
-                              edit({
-                                ...config,
-                                priority: [key, ...priorities.filter((k) => k !== key)],
-                              })
-                            }
-                          >
-                            Ưu tiên
-                          </button>
-                        </div>
+                          <div className="studio-pair">
+                            <label className="tick">
+                              <input
+                                type="checkbox"
+                                checked={!!config.fallback?.includes(key)}
+                                onChange={(ev) =>
+                                  edit({
+                                    ...config,
+                                    fallback: ev.target.checked
+                                      ? [...(config.fallback ?? []), key]
+                                      : config.fallback?.filter((k) => k !== key),
+                                  })
+                                }
+                              />
+                              Dùng dự phòng
+                            </label>
+                            <label>
+                              Vai trò với AI
+                              <input
+                                value={config.roles?.[key] ?? ""}
+                                placeholder="Ví dụ, cách xưng hô"
+                                maxLength={80}
+                                onChange={(ev) =>
+                                  edit({
+                                    ...config,
+                                    roles: { ...config.roles, [key]: ev.target.value },
+                                  })
+                                }
+                              />
+                            </label>
+                          </div>
+                        </article>
                       );
                     })}
                   </section>
                 )}
+                <label className="tick">
+                  <input
+                    type="checkbox"
+                    checked={!!config.spoiler_safe}
+                    onChange={(ev) => edit({ ...config, spoiler_safe: ev.target.checked })}
+                  />
+                  Tránh tiết lộ cốt truyện · Ẩn cảnh sau trong trình biên tập và bỏ câu sau,
+                  tóm tắt khi gửi ngữ cảnh từng câu
+                </label>
+                <label>
+                  Sắc thái hội thoại AI
+                  <input
+                    maxLength={35}
+                    value={config.emotion ?? ""}
+                    placeholder="Dịu dàng, ngập ngừng…"
+                    onChange={(ev) => edit({ ...config, emotion: ev.target.value })}
+                  />
+                </label>
+                <button
+                  onClick={() =>
+                    edit({
+                      ...config,
+                      prompt: (
+                        config.prompt +
+                        "\nDịch ngắn gọn để vừa hộp thoại, giữ giọng nhân vật và mã điều khiển."
+                      ).trim(),
+                    })
+                  }
+                >
+                  Thêm yêu cầu rút gọn lời thoại
+                </button>
                 <label>
                   Chỉ dẫn riêng cho AI
                   <textarea
@@ -661,5 +877,18 @@ export function Studio({
         </Modal>
       )}
     </>
+  );
+}
+
+function coverage(total: number, matched: number, conflicts: number) {
+  return (
+    Math.round((100 * matched) / (total || 1)) +
+    "% · " +
+    matched +
+    " khớp · " +
+    Math.max(0, total - matched - conflicts) +
+    " thiếu · " +
+    conflicts +
+    " lệch"
   );
 }

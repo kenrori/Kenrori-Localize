@@ -82,6 +82,7 @@ function Status({ entry: e, issue }: { entry: Entry; issue: boolean }) {
   );
 }
 type Props = {
+  changeEdition: (id: string) => Promise<void>;
   library: Project[];
   project: Project;
   view: View;
@@ -93,6 +94,7 @@ type Props = {
   update: (view: View, e: Entry) => void;
 };
 export function Workspace({
+  changeEdition,
   library,
   project: p,
   view: v,
@@ -252,6 +254,7 @@ export function Workspace({
     <>
       {selection && (
         <Studio
+          changeEdition={changeEdition}
           p={p}
           v={v}
           e={selection}
