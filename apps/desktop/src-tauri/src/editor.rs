@@ -9,10 +9,38 @@ use uuid::Uuid;
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
-    Save { edits: Vec<Edit> },
+    Save {
+        edits: Vec<Edit>,
+    },
+    SegmentHistory {
+        segment: String,
+    },
+    Mark {
+        segment: String,
+        star: bool,
+        later: bool,
+    },
+    Activity,
+    Checkpoint {
+        auto: Option<bool>,
+    },
+    Revert {
+        snapshot: Uuid,
+    },
+    Search {
+        query: String,
+        replacement: String,
+        regex: bool,
+        sensitive: bool,
+        offset: usize,
+    },
     Undo,
-    Dictionary { dictionary: Dictionary },
-    Memory { segment: String },
+    Dictionary {
+        dictionary: Dictionary,
+    },
+    Memory {
+        segment: String,
+    },
 }
 
 pub fn redact(engine: &str, entries: &mut [Entry]) -> BTreeMap<String, Qa> {
@@ -40,6 +68,30 @@ impl Library {
                 self.0.set_dictionary(id, &dictionary)?;
                 return Ok(json!(dictionary));
             }
+            Command::SegmentHistory { segment } => {
+                return Ok(json!(self.0.segment_history(id, &segment)?))
+            }
+            Command::Mark {
+                segment,
+                star,
+                later,
+            } => {
+                self.0.mark(id, &segment, star, later)?;
+                return Ok(Value::Null);
+            }
+            Command::Activity => return self.0.activity(id),
+            Command::Checkpoint { auto } => return self.0.checkpoint(id, auto),
+            Command::Revert { snapshot } => {
+                self.0.restore(id, snapshot)?;
+                return Ok(Value::Null);
+            }
+            Command::Search {
+                query,
+                replacement,
+                regex,
+                sensitive,
+                offset,
+            } => return self.search(id, &query, &replacement, regex, sensitive, offset),
             Command::Undo => self.0.undo(id)?,
             Command::Save { edits } => self.0.edit(id, &edits)?,
         };
@@ -82,5 +134,101 @@ impl Library {
     pub(crate) fn changes(&self, id: Uuid, mut rows: Vec<Entry>) -> Result<Value> {
         let notices = redact(&self.0.engine(id)?, &mut rows);
         Ok(json!({"rows":rows,"notices":notices}))
+    }
+}
+impl Library {
+    fn search(
+        &self,
+        id: Uuid,
+        query: &str,
+        replacement: &str,
+        regex: bool,
+        sensitive: bool,
+        offset: usize,
+    ) -> Result<Value> {
+        if query.is_empty() || query.len() > 512 || replacement.len() > 2048 {
+            return Err("Kiểm tra độ dài từ khóa và bản thay thế.".into());
+        }
+        let pattern = if regex {
+            query.to_owned()
+        } else {
+            regex::escape(query)
+        };
+        let re = regex::RegexBuilder::new(&pattern)
+            .size_limit(1024 * 1024)
+            .case_insensitive(!sensitive)
+            .build()?;
+        if re.is_match("") {
+            return Err("Biểu thức không được khớp chuỗi trống.".into());
+        }
+        let p = self.0.project(id)?;
+        let mut found = 0;
+        let mut matches = Vec::new();
+        let mut edits = Vec::new();
+        let mut volume = 0;
+        let mut too_many = false;
+        for e in p.entries {
+            if e.skip {
+                continue;
+            }
+            let hit = re.is_match(&e.translation);
+            if !hit && !re.is_match(&e.text) && !re.is_match(&e.speaker) {
+                continue;
+            }
+            let mut reason = if e.reviewed {
+                "Đã duyệt"
+            } else if !hit {
+                "Khớp nguyên văn hoặc người nói"
+            } else {
+                ""
+            };
+            let mut after = String::new();
+            if reason.is_empty() {
+                let mut pos = 0;
+                for cap in re.captures_iter(&e.translation) {
+                    let m = cap.get(0).unwrap();
+                    after.push_str(&e.translation[pos..m.start()]);
+                    if regex {
+                        cap.expand(replacement, &mut after)
+                    } else {
+                        after.push_str(replacement)
+                    }
+                    pos = m.end();
+                    if after.len() > 64 * 1024 || m.is_empty() {
+                        reason = "Chuỗi quá dài hoặc khớp rỗng";
+                        break;
+                    }
+                }
+                after.push_str(&e.translation[pos..]);
+                if e.translation == after {
+                    reason = "Giữ nguyên"
+                } else if after.trim().is_empty()
+                    || !qa(&p.engine, &e.text, &after).errors.is_empty()
+                {
+                    reason = "Trống hoặc lỗi QA"
+                }
+            }
+            if found >= offset && matches.len() < 60 {
+                matches.push(json!({"id":e.id,"file":e.file,"source":e.text,"old":e.translation,"after":after,"reason":reason}));
+            }
+            found += 1;
+            if reason.is_empty() {
+                volume += after.len() + e.id.len();
+                if volume > 16 * 1024 * 1024 {
+                    too_many = true;
+                    continue;
+                }
+                edits.push(Edit {
+                    id: e.id,
+                    revision: e.revision,
+                    translation: after,
+                    reviewed: false,
+                });
+            }
+        }
+        if too_many {
+            return Err("Kết quả quá lớn. Hãy thu hẹp tìm kiếm.".into());
+        }
+        Ok(json!({"found":found,"matches":matches,"edits":edits}))
     }
 }

@@ -260,3 +260,42 @@ fn story_rules_limited_to_speaker_and_arc() -> Result<()> {
         .is_null());
     Ok(())
 }
+
+#[test]
+fn search_across_files_safe_revisions_history_flags_and_restore() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let file = tmp.path().join("library");
+    let mut app = Library::open(&file)?;
+    let mut data = sample("en", "Heal 5");
+    data["entries"][0]["translation"] = json!("Hồi 5");
+    data["entries"][1]["file"] = json!("data/Text.json");
+    data["entries"][1]["translation"] = json!("Hồi");
+    data["entries"][1]["reviewed"] = json!(true);
+    let id = app.import(&serde_json::to_vec(&data)?, "Story", false)?;
+    let mut cmd = |v| app.editor(id, serde_json::from_value(v)?);
+    cmd(json!({"action":"mark","segment":"hero","star":true,"later":false}))?;
+    cmd(json!({"action":"checkpoint","auto":true}))?;
+    let copies = cmd(json!({"action":"checkpoint","auto":null}))?;
+    let snapshot = &copies["copies"][0]["id"];
+    let q = |r: &str| json!({"action":"search","query":r"^hồi(.*)$","sensitive":false,"regex":true,"replacement":r,"offset":0});
+    assert_eq!(cmd(q("Phục hồi 9"))?["edits"], json!([]));
+    let changes = cmd(q("Phục hồi$1"))?;
+    assert_eq!(changes["found"], 2);
+    assert_eq!(changes["edits"].as_array().unwrap().len(), 1);
+    let v = cmd(json!({"action":"save","edits":changes["edits"]}))?;
+    assert_eq!(v["rows"][0]["translation"], "Phục hồi 5");
+    assert!(cmd(json!({"action":"save","edits":changes["edits"]})).is_err());
+    assert_eq!(
+        cmd(json!({"action":"segment_history","segment":"hero"}))?[0]["text"],
+        "Hồi 5"
+    );
+    assert_eq!(cmd(json!({"action":"activity"}))?["days"][0][1], 1);
+    let mut app = Library::open(&file)?;
+    assert_eq!(
+        app.open_project(id)?.studio["flags"]["hero"],
+        json!([true, false])
+    );
+    app.restore(id, serde_json::from_value(snapshot.clone())?)?;
+    assert_eq!(app.open_project(id)?.entries[0].translation, "Hồi 5");
+    Ok(())
+}

@@ -106,6 +106,7 @@ impl Store {
             saved.push(e);
         }
         if !before.is_empty() {
+            crate::activity::record(&tx, id, &saved)?;
             tx.execute(
                 "INSERT INTO changes(project_id,prior) VALUES(?,?)",
                 params![id.to_string(), serde_json::to_string(&before)?],

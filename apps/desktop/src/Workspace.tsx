@@ -35,6 +35,8 @@ const kinds: Record<string, string> = {
   ui: "Giao diện",
 };
 function matches(e: Entry, filter: string, needle: string, v: View) {
+  if (filter === "star" && !v.studio?.flags?.[e.id]?.[0]) return false;
+  if (filter === "later" && !v.studio?.flags?.[e.id]?.[1]) return false;
   if (filter.startsWith("kind:") && filter.slice(5) !== e.category) return false;
   if (filter === "todo" && (e.skip || (e.translation?.trim() && !e.needs_review)))
     return false;
@@ -101,6 +103,29 @@ export function Workspace({
   onSelect,
   update,
 }: Props) {
+  const [focus, concentrate] = useState(false),
+    [hideEditor, toggleEditor] = useState(false);
+  const [opened, tabs] = useState<string[]>([]);
+  useEffect(() => {
+    if (!focus) return;
+    const exit = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape" && !document.querySelector("dialog[open]")) concentrate(false);
+    };
+    document.addEventListener("keydown", exit);
+    const stop = () => {
+      if (!document.fullscreenElement) concentrate(false);
+    };
+    document.addEventListener("fullscreenchange", stop);
+    return () => {
+      document.removeEventListener("keydown", exit);
+      document.removeEventListener("fullscreenchange", stop);
+      if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
+    };
+  }, [focus]);
+  function toggleFocus() {
+    if (!focus) void document.documentElement.requestFullscreen?.().catch(() => {});
+    concentrate(!focus);
+  }
   const [hidden, hide] = useState(() => localStorage.getItem("hideFiles") === "true");
   const [font, size] = useState(() => {
     const saved = Number(localStorage.getItem("textSize"));
@@ -131,6 +156,15 @@ export function Workspace({
   }, [v.entries]);
   const file = normalized(selection?.file ?? "");
   const entries = files.get(file);
+  const activeTabs = opened.filter((k) => files.has(k));
+  useEffect(() => {
+    if (file) tabs((prev) => (prev.includes(file) ? prev : [...prev.slice(-11), file]));
+  }, [file]);
+  const virtual = !!entries && entries.length > 2000 && window.innerWidth > 980;
+  const [top, scroll] = useState(0);
+  const rowHeight = 94;
+  const collapsed = hidden || focus;
+  const displayedEditor = (!hideEditor || focus) && !!selection;
   const rows = useMemo(() => {
     const needle = search.toLowerCase().trim();
     if (!entries) return [];
@@ -146,6 +180,25 @@ export function Workspace({
   const page = Math.floor(Math.max(0, index) / pageSize);
   const start = page * pageSize;
   const total = rows.length;
+  const first = virtual
+    ? Math.max(0, Math.min(total - 1, Math.floor(top / rowHeight) - 6))
+    : start;
+  const end = Math.min(total, first + (virtual ? 50 : pageSize));
+  useEffect(() => {
+    if (!virtual || !list.current) return;
+    const pane = list.current;
+    if (
+      index < 0 ||
+      index * rowHeight < pane.scrollTop ||
+      (index + 1) * rowHeight > pane.scrollTop + pane.clientHeight
+    ) {
+      pane.scrollTop = Math.max(
+        0,
+        Math.max(index, 0) * rowHeight - pane.clientHeight / 2 + rowHeight / 2,
+      );
+      scroll(pane.scrollTop);
+    }
+  }, [virtual, file, index, filter, search]);
   const lineNumber = selection ? ordinals.get(selection.id) : 0;
   const before = rows[index - 1],
     after = rows[index + 1];
@@ -205,6 +258,12 @@ export function Workspace({
           library={library}
           blocked={blocked}
           selected={marked}
+          layout={{
+            focus,
+            hideEditor,
+            onFocus: toggleFocus,
+            onToggle: () => toggleEditor(!hideEditor),
+          }}
           update={(view, row) => {
             reload((x) => x + 1);
             update(view, row);
@@ -213,10 +272,10 @@ export function Workspace({
         />
       )}
       <main
-        className={"workspace" + (hidden ? " no-files" : "")}
+        className={"workspace" + (collapsed ? " no-files" : "") + (focus ? " focused" : "")}
         style={{ "--text-size": font + "px" } as CSSProperties}
       >
-        {!hidden && (
+        {!collapsed && (
           <FilePane
             project={p}
             files={files}
@@ -231,10 +290,42 @@ export function Workspace({
           />
         )}
         <section className="sheet" aria-label="Danh sách câu">
-          {hidden && p.unity_scan && <ScanDetails scan={p.unity_scan} />}
+          {collapsed && p.unity_scan && <ScanDetails scan={p.unity_scan} />}
+          {activeTabs.length > 1 && !focus && (
+            <div className="open-tabs">
+              {activeTabs.map((k) => (
+                <span key={k} className={file === k ? "current" : ""}>
+                  <button
+                    disabled={blocked}
+                    title={k}
+                    onClick={() => {
+                      resetFilters();
+                      go(files.get(k)?.[0]);
+                    }}
+                  >
+                    {fileName(k)}
+                  </button>
+                  <button
+                    title={"Đóng " + fileName(k)}
+                    disabled={blocked}
+                    onClick={() => {
+                      const other = activeTabs.filter((t) => t !== k);
+                      tabs(other);
+                      if (k === file) {
+                        resetFilters();
+                        go(files.get(other.at(-1)!)?.[0]);
+                      }
+                    }}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <div className="pane-top">
             <div className="between">
-              {hidden && (
+              {hidden && !focus && (
                 <button className="square" onClick={toggleFiles} title="Mở cây tệp">
                   <PanelLeftOpen />
                 </button>
@@ -299,6 +390,8 @@ export function Workspace({
                   <option value="todo">Chưa dịch</option>
                   <option value="review">Chưa duyệt</option>
                   <option value="done">Đã duyệt</option>
+                  <option value="star">Yêu thích</option>
+                  <option value="later">Để xem lại</option>
                   <option value="errors">Cảnh báo QA</option>
                   <optgroup label="Loại nội dung">
                     {Array.from(new Set(entries?.map((e) => e.category).filter(Boolean))).map(
@@ -353,8 +446,15 @@ export function Workspace({
             </span>
             <CheckCheck aria-label="Trạng thái câu" />
           </div>
-          <div className="row-list" ref={list}>
-            {rows.slice(start, start + pageSize).map((e) => {
+          <div
+            className={"row-list" + (virtual ? " virtual" : "")}
+            ref={list}
+            onScroll={(ev) => {
+              if (virtual) scroll(ev.currentTarget.scrollTop);
+            }}
+          >
+            {virtual && <div style={{ height: first * rowHeight }} />}
+            {rows.slice(first, end).map((e) => {
               const selected = e.id === selection?.id;
               return (
                 <button
@@ -375,6 +475,8 @@ export function Workspace({
                   }}
                 >
                   <span className="ordinal">
+                    {v.studio?.flags?.[e.id]?.[0] && "★"}
+                    {v.studio?.flags?.[e.id]?.[1] && "⚑"}
                     {picking ? (marked.has(e.id) ? "☑" : "☐") : ordinals.get(e.id)}
                   </span>
                   <span lang={p.source}>
@@ -401,6 +503,7 @@ export function Workspace({
                 </button>
               );
             })}
+            {virtual && <div style={{ height: Math.max(0, total - end) * rowHeight }} />}
             {!total && (
               <div className="nothing">
                 <SearchX />
@@ -455,7 +558,8 @@ export function Workspace({
                   <ChevronLeft />
                 </button>
                 <span>
-                  Trang {page + 1} / {Math.ceil(total / pageSize)}
+                  {virtual ? "Cuộn · " : "Trang "}
+                  {page + 1} / {Math.ceil(total / pageSize)}
                 </span>
                 <button
                   className="square"
@@ -469,7 +573,7 @@ export function Workspace({
             </div>
           )}
         </section>
-        {selection && (
+        {selection && displayedEditor && (
           <section className="inspector" aria-label="Biên tập câu">
             <Divider side="editor" />
             <div className="inspect-head between">

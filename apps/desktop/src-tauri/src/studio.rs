@@ -121,7 +121,7 @@ impl Library {
                 .unwrap_or(usize::MAX)
         });
         Ok(
-            json!({"settings":config,"locales":locales,"columns":refs,"pending":self.0.pending(id)?}),
+            json!({"flags":self.0.flags(id)?,"settings":config,"locales":locales,"columns":refs,"pending":self.0.pending(id)?}),
         )
     }
     pub fn queue(&mut self, id: Uuid, keys: Vec<String>) -> Result<usize> {

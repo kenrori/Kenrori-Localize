@@ -1,3 +1,4 @@
+import { ProjectTools } from "./ProjectTools";
 import { useState } from "react";
 import {
   ScanText,
@@ -47,6 +48,7 @@ type Settings = {
   characters: Record<string, Person>;
 };
 export type StudioData = {
+  flags?: Record<string, [boolean, boolean]>;
   settings: Settings;
   locales?: string[];
   columns: {
@@ -85,7 +87,9 @@ export function Studio({
   update,
   go,
   blocked,
+  layout,
 }: {
+  layout: { focus: boolean; hideEditor: boolean; onFocus: () => void; onToggle: () => void };
   p: Project;
   v: View;
   e: Entry;
@@ -216,7 +220,7 @@ export function Studio({
           <button
             key={name}
             className={i === 0 ? "ai-launch" : ""}
-            disabled={blocked}
+            disabled={blocked || (job.running && i !== 0)}
             onClick={() => show(i)}
           >
             <Icon />
@@ -229,6 +233,16 @@ export function Studio({
             )}
           </button>
         ))}
+        <ProjectTools
+          p={p}
+          e={e}
+          v={v}
+          go={go}
+          blocked={blocked}
+          running={job.running}
+          update={update}
+          {...layout}
+        />
       </nav>
       {tab >= 0 && (
         <Modal
