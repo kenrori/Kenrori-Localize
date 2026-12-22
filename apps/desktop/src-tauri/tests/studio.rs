@@ -398,3 +398,17 @@ fn steam_multiple_libraries_and_portable_opt_in() -> Result<()> {
     );
     Ok(())
 }
+#[test]
+fn credential_names_are_separate_and_backwards_compatible() -> Result<()> {
+    let mut s = Service {
+        provider: "openai".into(),
+        online: true,
+        ..Default::default()
+    };
+    assert_eq!(s.credential()?, "KenroriLocalize/openai");
+    s.profile = "Team_A".into();
+    assert_eq!(s.credential()?, "KenroriLocalize/openai/profile/Team_A");
+    s.profile = "../B".into();
+    assert!(s.credential().is_err());
+    Ok(())
+}

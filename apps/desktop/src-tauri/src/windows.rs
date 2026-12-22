@@ -779,10 +779,17 @@ async fn wave(
     state: State<'_, Session>,
     id: Uuid,
     options: kenrori_localize::batch::Options,
+    stages: Option<[kenrori_localize::batch::Stage; 2]>,
 ) -> Reply<serde_json::Value> {
     let lib = state.lib.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let a = secret(&options.primary)?;
+        if let Some(stages) = stages {
+            let b = secret(&stages[0].service)?;
+            let c = secret(&stages[1].service)?;
+            return kenrori_localize::batch::pipeline(&lib, id, options, stages, [&a, &b, &c])
+                .map_err(message);
+        }
         let b = options
             .backup
             .as_ref()
@@ -801,6 +808,7 @@ async fn analyze(
     id: Uuid,
     service: Service,
     segment: Option<String>,
+    chapter: Option<String>,
 ) -> Reply<kenrori_localize::story::Proposal> {
     let lib = state.lib.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -808,7 +816,7 @@ async fn analyze(
             let db = lib.lock().map_err(message)?;
             match segment {
                 Some(key) => db.compare_references(id, &key),
-                None => db.sample_story(id),
+                None => db.sample_chapter(id, chapter.as_deref()),
             }
             .map_err(message)?
         };

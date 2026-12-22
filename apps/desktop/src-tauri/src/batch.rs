@@ -1,9 +1,11 @@
 //! One bounded wave of requests. Never hold SQLite while waiting for the network.
+mod pipeline;
 use crate::{
     cloud::{Service, Task},
     Library,
 };
 use localize_store::{Edit, Result};
+pub use pipeline::{pipeline, Stage};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -417,6 +419,50 @@ mod tests {
             workers: 2,
         };
         Ok((Arc::new(Mutex::new(app)), id, opts))
+    }
+    #[test]
+    fn three_stage_review_respects_cost_and_revisions() -> Result<()> {
+        let (db, id, mut o) = setup()?;
+        let stage = Stage {
+            service: o.primary.clone(),
+            price: 2.,
+        };
+        let stages = [stage.clone(), stage];
+        let keys = ["a", "b", "c"];
+        o.remaining = Some(0.);
+        let r = pipeline::process(&db, id, o.clone(), stages.clone(), keys, |_| panic!())?;
+        assert_eq!(r["stats"]["pending"], 4);
+        o.remaining = Some(1.);
+        let r = pipeline::process(&db, id, o.clone(), stages.clone(), keys, |p| {
+            let s = match p.key {
+                "a" => "Chào",
+                "b" => {
+                    assert!(p.body.to_string().contains("Chào"));
+                    r#"{"text":"Xin chào","issues":["robotic","other"]}"#
+                }
+                "c" => {
+                    assert!(p.body.to_string().contains("Xin chào"));
+                    "Chào bạn"
+                }
+                _ => panic!(),
+            };
+            Ok(json!({"message":{"content":s},"eval_count":5,"prompt_eval_count":5}))
+        })?;
+        assert_eq!(r["stats"]["issues"], json!(["robotic"]));
+        assert_eq!(r["stats"]["calls"], 3);
+        assert_eq!(r["stats"]["pending"], 3);
+        assert_eq!(r["rows"][0]["translation"], "Chào bạn");
+        assert_eq!(r["rows"][0]["reviewed"], false);
+        let r = pipeline::process(&db, id, o, stages, keys, |p| {
+            if p.key == "a" {
+                Ok(json!({"message":{"content":"Chào"}}))
+            } else {
+                Err("failed".into())
+            }
+        })?;
+        assert_eq!(r["stats"]["pending"], 3);
+        assert_eq!(r["stats"]["error"], "failed");
+        Ok(())
     }
     fn response() -> Value {
         json!({"message":{"content":r#"[{"id":1,"text":"Hai"},{"id":0,"text":"Một"}]"#},"prompt_eval_count":11,"eval_count":2})
