@@ -57,7 +57,7 @@ pub(super) fn decode(raw: &[u8]) -> Result<(String, usize)> {
         Ok((s.into_owned(), 1))
     }
 }
-fn encoded(value: &str, mode: usize) -> Result<Vec<u8>> {
+pub(super) fn encoded(value: &str, mode: usize) -> Result<Vec<u8>> {
     match mode {
         2 => Ok(value.encode_utf16().flat_map(u16::to_le_bytes).collect()),
         1 => {
@@ -200,7 +200,10 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
                     let index = cols.next()?.0;
                     cols.next().is_none().then_some(index)
                 };
-                let Some(b) = col(tgt) else { return Ok(vec![]) };
+                let Some(b) = col(tgt).or_else(|| (src == "und" && fields.len() > 2).then_some(2))
+                else {
+                    return Ok(vec![]);
+                };
                 let a = if src == "und" {
                     (1..fields.len()).find(|i| i != &b)
                 } else {
@@ -215,8 +218,7 @@ pub fn parse(file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<Vec<Span>> 
                     .enumerate()
                     .skip(1)
                     .filter(|(i, f)| {
-                        *i != a
-                            && *i != b
+                        (src == "und" || *i != a && *i != b)
                             && f.0.len() <= 16
                             && f.0
                                 .bytes()

@@ -232,7 +232,7 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
                     }
                 }
             }
-            if matches!(engine, "html5" | "cocos2dx") {
+            if e.file.starts_with("KenroriStrings/") || matches!(engine, "html5" | "cocos2dx") {
                 if let Some(stem) = Path::new(&e.file).file_stem().and_then(|s| s.to_str()) {
                     locales.insert(stem.replace('_', "-"));
                     *probe.languages.entry(stem.replace('_', "-")).or_default() += 1;

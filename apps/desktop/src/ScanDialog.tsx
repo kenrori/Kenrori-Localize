@@ -416,6 +416,18 @@ export function ScanDialog({
                 chỉ dùng để tham khảo.
               </small>
             )}
+            {game.evidence.some((e) => e.startsWith("SDK")) && (
+              <small className="warning">
+                Chỉ biên tập tệp JSON do công cụ xuất ra. Để dùng trong game, nhập lại qua
+                công cụ tương ứng.
+              </small>
+            )}
+            {game.engine === "nscripter" && (
+              <small className="warning">
+                Chỉ văn bản rời. CP932 có giới hạn với tiếng Việt. Giữ ký tự đầu ngoài ASCII
+                với dòng kiểu Nhật.
+              </small>
+            )}
             {game.engine === "gamemaker" && (
               <small className="warning">
                 GMLocale cần cột đích có sẵn trong datafiles/locale.csv.
