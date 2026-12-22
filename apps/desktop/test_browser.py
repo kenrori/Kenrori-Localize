@@ -321,7 +321,12 @@ def main(studio=False):
             panel("Ngôn ngữ")
             dialog.locator(".edition-list button").filter(has_text="Tiếng Việt").click()
             page.locator(".target-title .locale").filter(has_text="vi").wait_for()
-            print("Language editions, empty target, PO export and return to VI OK")
+            tabs=page.get_by_role("navigation",name="Dự án đang mở")
+            tabs.get_by_role("button",name="Game · FR").click()
+            page.locator(".target-title .locale").filter(has_text="fr").wait_for()
+            tabs.get_by_role("button",name="Game · VI").click()
+            page.locator(".target-title .locale").filter(has_text="vi").wait_for()
+            print("Language editions, project tabs, empty target, PO export and return to VI OK")
             assert not errors, errors
             browser.close()
             process.stdin.close()
@@ -530,6 +535,8 @@ def main(studio=False):
                 for label in ["Cài hoặc cập nhật", "Sửa chữa", "Gỡ bản dịch"]:
                     text(label).click()
                     text("Đã xác minh · "+label).wait_for()
+                    text("Kiểm tra bản đã cài").click()
+                    text("Không có bản vá Kenrori đang cài." if label=="Gỡ bản dịch" else "Các tệp khớp nhật ký.").wait_for()
                 page.get_by_title("Đóng quản lý").click()
             page.get_by_role("button", name="Thư viện").click()
             text(game).click()

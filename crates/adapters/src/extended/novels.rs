@@ -28,6 +28,9 @@ pub fn allowed(engine: &str, file: &str) -> bool {
                 && file.ends_with(".json")
         }
         e if SDK.contains(&e) => {
+            if file.starts_with("KenroriDialogue/") {
+                return file.ends_with(".json") && file.matches('/').count() == 1;
+            }
             file.rsplit_once('/')
                 .is_some_and(|(dir, _)| dir == "KenroriStrings")
                 && locale_json::tag(file).is_some()
@@ -87,17 +90,59 @@ pub fn detect(root: &Path, out: &mut Vec<(&'static str, String, bool)>) {
             }
         }
     }
-    if valid("KenroriStrings") {
+    if valid("KenroriStrings") || valid("KenroriDialogue") {
         if let Some(v) =
             small(root, "kenrori-reader.json").and_then(|s| serde_json::from_str::<Value>(&s).ok())
         {
-            if v["format"] == "locales/v1" && v.as_object().is_some_and(|o| o.len() == 2) {
+            let folder = match v["format"].as_str() {
+                Some("locales/v1") => "KenroriStrings",
+                Some("dialogue/v1") => "KenroriDialogue",
+                _ => return,
+            };
+            if valid(folder)
+                && root.join(folder).is_dir()
+                && v.as_object().is_some_and(|o| o.len() == 2)
+            {
                 if let Some(engine) = SDK.iter().find(|&&s| v["engine"] == s) {
-                    out.push((engine, "SDK · KenroriStrings/*.json".into(), true))
+                    out.push((engine, format!("SDK · {folder}/*.json"), true))
                 }
             }
         }
     }
+}
+// Public array-of-messages exchange format. Only message tokens are writable.
+fn dialogue(raw: &[u8]) -> Result<Vec<Span>> {
+    use serde_json::value::RawValue;
+    let rows: Vec<&RawValue> =
+        serde_json::from_str(std::str::from_utf8(raw)?.trim_start_matches('\u{feff}'))?;
+    if rows.len() > 200000 {
+        return Err("Quá nhiều lời thoại trong một tệp.".into());
+    }
+    let mut out = vec![];
+    for (i, row) in rows.iter().enumerate() {
+        let fields: BTreeMap<String, &RawValue> = serde_json::from_str(row.get())?;
+        let Some(v) = fields.get("message") else {
+            continue;
+        };
+        let text: String = serde_json::from_str(v.get())?;
+        if text.trim().is_empty() {
+            continue;
+        }
+        let start = v.get().as_ptr() as usize - raw.as_ptr() as usize;
+        let mut span = Span::new(
+            &format!("/{i}/message"),
+            &text,
+            start..start + v.get().len(),
+            "dialogue",
+        );
+        if let Some(actor) = fields.get("name").filter(|v| v.get() != "null") {
+            span.speaker = serde_json::from_str(actor.get())?
+        } else if let Some(actors) = fields.get("names").filter(|v| v.get() != "null") {
+            span.speaker = serde_json::from_str::<Vec<String>>(actors.get())?.join(" / ")
+        }
+        out.push(span)
+    }
+    Ok(out)
 }
 fn unite(raw: &[u8]) -> Result<Vec<Span>> {
     let mut fields = BTreeMap::new();
@@ -148,6 +193,9 @@ fn ns_line(t: &str) -> Option<&str> {
 }
 pub fn parse(engine: &str, file: &str, raw: &[u8]) -> Result<Vec<Span>> {
     if SDK.contains(&engine) {
+        if file.starts_with("KenroriDialogue/") {
+            return dialogue(raw);
+        }
         return locale_json::parse(engine, file, raw);
     }
     if engine == "rpgmaker_unite" {

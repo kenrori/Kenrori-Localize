@@ -18,7 +18,7 @@ fn roundtrip(engine: &str, files: &[(&str, &str)], translation: &str) -> Result<
     assert_eq!(p.entries.len(), 1);
     let e = &mut p.entries[0];
     assert_eq!(e.text, "Welcome");
-    if engine == "naninovel" {
+    if engine == "naninovel" || e.file.starts_with("KenroriDialogue/") {
         assert_eq!(e.speaker, "Sky")
     }
     if e.file.starts_with("KenroriStrings/") {
@@ -78,6 +78,18 @@ fn authored_sources_keep_commands_and_undo() -> Result<()> {
 #[test]
 fn declarative_catalogs_are_isolated_and_reversible() -> Result<()> {
     for engine in ["bgi", "siglus", "artemis", "yuris", "community"] {
+        let manifest = format!(r#"{{"format":"dialogue/v1","engine":"{engine}"}}"#);
+        roundtrip(
+            engine,
+            &[
+                ("kenrori-reader.json", &manifest),
+                (
+                    "KenroriDialogue/Intro.json",
+                    r#"[{"name":"Sky","message":"Welcome","voice":"s1"}]"#,
+                ),
+            ],
+            "Xin chào",
+        )?;
         let manifest = format!(r#"{{"format":"locales/v1","engine":"{engine}"}}"#);
         roundtrip(
             engine,

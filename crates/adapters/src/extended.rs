@@ -287,10 +287,12 @@ pub fn extract(
     originals: &BTreeMap<String, Vec<u8>>,
 ) -> Result<Project> {
     let root = root.canonicalize()?;
-    if !detect(&root).iter().any(|(e, _, _)| *e == engine) {
-        return Err("Thiếu dấu hiệu game.".into());
-    }
+    let (_, marker, _) = detect(&root)
+        .into_iter()
+        .find(|(e, _, _)| *e == engine)
+        .ok_or("Thiếu dấu hiệu game.")?;
     let folder = match engine {
+        _ if marker == "SDK · KenroriDialogue/*.json" => "KenroriDialogue",
         e if novels::folder(e).is_some() => novels::folder(e).unwrap(),
         "pgmmv" | "vnm" => "data",
         "html5" => "locales",
@@ -388,7 +390,7 @@ pub fn extract(
             }
         }
     }
-    if novels::SDK.contains(&engine) || matches!(engine, "html5" | "cocos2dx") {
+    if folder == "KenroriStrings" || matches!(engine, "html5" | "cocos2dx") {
         locale_json::group(&mut entries, src)?;
     }
     entries.sort_by(|a, b| a.file.cmp(&b.file));
