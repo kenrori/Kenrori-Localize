@@ -1,6 +1,7 @@
 //! SQLite owns a copy. Never open a game file for writing during import.
 mod activity;
 mod studio;
+mod workbench;
 pub use studio::{Character, Details, Studio};
 mod updates;
 pub use updates::{Plan, Snapshot};
@@ -117,7 +118,7 @@ impl Store {
         db.pragma_update(None, "foreign_keys", true)?;
         let version: i64 = db.pragma_query_value(None, "user_version", |r| r.get(0))?;
         match version {
-            0..=7 => {
+            0..=8 => {
                 if backup {
                     db.backup(
                         DatabaseName::Main,
@@ -147,14 +148,17 @@ impl Store {
                 if version < 7 {
                     tx.execute_batch(activity::MIGRATION)?;
                 }
-                tx.execute_batch(
-                    "ALTER TABLE projects ADD COLUMN family TEXT;
+                if version < 8 {
+                    tx.execute_batch(
+                        "ALTER TABLE projects ADD COLUMN family TEXT;
                   CREATE INDEX project_family ON projects(family);
                   PRAGMA user_version=8;",
-                )?;
+                    )?;
+                }
+                tx.execute_batch(workbench::MIGRATION)?;
                 tx.commit()?;
             }
-            8 => {}
+            9 => {}
             _ => return Err("Phiên bản dữ liệu không được hỗ trợ".into()),
         }
         Ok(Self { db })
@@ -332,7 +336,7 @@ mod migration_tests {
                 store
                     .db
                     .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))?,
-                8
+                9
             );
         }
         let copies: Vec<_> = fs::read_dir(tmp.path())?
