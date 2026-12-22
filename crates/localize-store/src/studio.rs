@@ -14,6 +14,10 @@ PRAGMA user_version=6;";
 #[derive(Default, Serialize, Deserialize, Debug)]
 #[serde(default, deny_unknown_fields)]
 pub struct Details {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub appid: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub cover: String,
     pub icon: String,
     pub note: String,
     pub platform: String,
@@ -66,6 +70,10 @@ impl Store {
             || name.chars().count() > 160
             || name.chars().any(char::is_control)
             || details.note.len() > 8192
+            || details.appid.len() > 12
+            || !details.appid.bytes().all(|b| b.is_ascii_digit())
+            || details.cover.len() > 360000
+            || (!details.cover.is_empty() && !details.cover.starts_with("data:image/jpeg;base64,"))
             || details.icon.len() > 1500000
             || details.version.len() > 160
             || details.platform.len() > 120
@@ -122,6 +130,15 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(())
+    }
+    pub fn find_reviewed(&self, id: Uuid, query: &str) -> Result<Vec<serde_json::Value>> {
+        let q = query.trim();
+        if q.is_empty() || q.len() > 512 {
+            return Err("Nhập một cụm từ ngắn.".into());
+        }
+        let mut stmt=self.db.prepare("SELECT p.name,json_extract(data,'$.text'),json_extract(data,'$.translation'),json_extract(data,'$.speaker') FROM segments JOIN live_projects p ON p.id=project_id WHERE json_array(json_extract(metadata,'$.source_lang'),json_extract(metadata,'$.target_lang'))=?1 AND json_extract(data,'$.reviewed') AND NOT json_extract(data,'$.skip') AND NOT json_extract(data,'$.needs_review') AND (instr(lower(json_extract(data,'$.text')),lower(?2))>0 OR instr(lower(json_extract(data,'$.translation')),lower(?2))>0) ORDER BY json_extract(data,'$.text')=?2 DESC,project_id=?3 DESC,p.name,ordinal LIMIT 40")?;
+        let rows=stmt.query_map(params![self.pair(id)?,q,id.to_string()],|r|Ok(serde_json::json!({"project":r.get::<_,String>(0)?,"text":r.get::<_,String>(1)?,"translation":r.get::<_,String>(2)?,"speaker":r.get::<_,Option<String>>(3)?})))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
     pub fn memory(&self, id: Uuid, key: &str) -> Result<Vec<String>> {
         let e = segment(&self.db, id, key)?;

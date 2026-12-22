@@ -1,7 +1,7 @@
 mod native;
 use super::*;
 use localize_adapters::{inventory, render};
-pub use native::unity;
+pub use native::{status, unity};
 use serde_json::json;
 use std::{
     collections::BTreeSet,

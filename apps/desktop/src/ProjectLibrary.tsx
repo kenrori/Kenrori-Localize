@@ -171,6 +171,7 @@ export function ProjectLibrary({
       section(p) === shelf &&
       [
         p.root,
+        p.details?.appid,
         p.details?.note,
         p.details?.platform,
         p.name,
@@ -440,10 +441,14 @@ export function ProjectLibrary({
                 className="project"
                 onClick={() => (selection ? toggle(p.id) : open(p))}
               >
+                {p.details?.cover && (
+                  <img alt="" className="steam-cover" src={p.details.cover} />
+                )}
                 <strong>{p.name}</strong>
                 {p.details?.platform && (
                   <small>
-                    {p.details.platform} {p.details.version}
+                    {p.details.platform} {p.details.appid && " · #" + p.details.appid}{" "}
+                    {p.details.version && " · " + p.details.version}
                   </small>
                 )}
                 <small title={displayPath(p.root)}>

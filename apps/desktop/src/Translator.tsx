@@ -22,6 +22,7 @@ const providers: Record<string, string> = {
   custom: "API tương thích OpenAI",
 };
 type Service = {
+  profile: string;
   provider: string;
   model: string;
   online: boolean;
@@ -34,6 +35,7 @@ function load(key: string): Service {
     data = JSON.parse(localStorage.getItem(key) || "{}");
   } catch {}
   return {
+    profile: data?.profile || "",
     provider: data?.provider || "",
     model: data?.model || "",
     online: false,
@@ -60,7 +62,7 @@ function Provider({
 }) {
   const [models, list] = useState<string[]>([]);
   const datalist = "models-" + label.replaceAll(" ", "-");
-  useEffect(() => list([]), [s.provider, s.endpoint]);
+  useEffect(() => list([]), [s.provider, s.endpoint, s.profile]);
   const [key, input] = useState("");
   const online = remote(s);
   const credential = (value: string) =>
@@ -139,6 +141,22 @@ function Provider({
       )}
       {online && (
         <>
+          <label>
+            Hồ sơ khóa · {label}
+            <input
+              placeholder="Mặc định"
+              maxLength={32}
+              value={s.profile}
+              onChange={(e) => {
+                input("");
+                change({
+                  ...s,
+                  online: false,
+                  profile: e.target.value.replace(/[^a-z0-9_-]/gi, ""),
+                });
+              }}
+            />
+          </label>
           <div className="key-row">
             <input
               aria-label={"Khóa API · " + label}
@@ -182,6 +200,9 @@ function Provider({
 }
 type Changes = { rows: Entry[]; notices: Record<string, Issue> };
 type Stats = {
+  drafts?: { text: string; model: string; cost: number }[];
+  issues?: string[];
+  source?: string;
   pending: number;
   calls: number;
   tokens: number;
@@ -191,6 +212,7 @@ type Stats = {
   error: string;
 };
 type Options = {
+  stages?: { service: Service; price: number }[];
   primary: Service;
   backup: Service | null;
   workers: number;
@@ -214,6 +236,7 @@ export function useBatch(
   const pause = useRef(false),
     alive = useRef(true),
     changes = useRef<Changes>({ rows: [], notices: {} });
+  const [reports, record] = useState<Stats[]>([]);
   const [version, bump] = useState(0);
   useEffect(() => {
     alive.current = true;
@@ -240,6 +263,7 @@ export function useBatch(
     pause.current = false;
     report("");
     total("");
+    if (keys) record([]);
     show("Đang chuẩn bị…");
     const begin = Date.now();
     let tokens = 0,
@@ -252,16 +276,19 @@ export function useBatch(
       count(n);
       const initial = n;
       while (n > 0 && alive.current && !pause.current) {
+        const { stages, ...standard } = options;
         const changed = await invoke<Changes & { stats: Stats }>("wave", {
           id,
+          stages: stages ?? null,
           options: {
-            ...options,
+            ...standard,
             remaining:
               options.remaining === null ? null : Math.max(0, options.remaining - cost),
           },
         });
         if (!alive.current) return;
         const stats = changed.stats;
+        if (stats.drafts) record((list) => [stats, ...list].slice(0, 30));
         calls += stats.calls;
         tokens += stats.tokens;
         backup += stats.backup;
@@ -278,7 +305,7 @@ export function useBatch(
           [
             calls + " lượt gọi",
             (estimate ? "≈ " : "") + tokens.toLocaleString("vi-VN") + " token",
-            options.price ? cost.toFixed(5) + " USD" : "",
+            options.price || cost ? cost.toFixed(5) + " USD" : "",
             backup ? backup + " lượt dự phòng" : "",
             eta ? "Còn khoảng " + Math.floor(eta / 60) + " phút " + (eta % 60) + " giây" : "",
           ]
@@ -306,6 +333,7 @@ export function useBatch(
     status,
     error,
     totals,
+    reports,
     remaining,
     batch,
     stop: () => {
@@ -336,6 +364,10 @@ export function Translator({
 }) {
   const [primary, one] = useState(() => load(p.id + "-A")),
     [secondary, two] = useState(() => load(p.id + "-B"));
+  const [editor, third] = useState(() => load(p.id + "-C"));
+  const [chain, three] = useState(false);
+  const [reviewRate, reviewPrice] = useState("0"),
+    [editRate, editPrice] = useState("0");
   const [proposal, suggest] = useState<Proposal>();
   const [comparison, review] = useState<string[]>();
   const [scope, choose] = useState("single");
@@ -351,7 +383,13 @@ export function Translator({
     [budget, setBudget] = useState(""),
     [retry, setRetry] = useState(false),
     [backup, setBackup] = useState(false);
-  const ready = validOptions();
+  const valid = (s: Service) =>
+    !!(s.provider && (!remote(s) || s.online) && (machine(s) || s.model.trim()));
+  const ready =
+    validOptions() &&
+    (!chain ||
+      ([secondary, editor].every((s) => valid(s) && !machine(s)) &&
+        [reviewRate, editRate].every((v) => Number(v) >= 0 && (!budget || Number(v) > 0))));
   function validOptions() {
     return (
       Number(price) >= 0 &&
@@ -381,8 +419,6 @@ export function Translator({
       ),
     [v.entries, e, scope, selected],
   );
-  const valid = (s: Service) =>
-    s.provider && (!remote(s) || s.online) && (machine(s) || s.model.trim());
   const units = useMemo(
     () =>
       (scope === "single" ? [e] : candidates).reduce(
@@ -391,12 +427,13 @@ export function Translator({
       ),
     [scope, e, candidates, primary.context],
   );
-  function save(s: Service, a: boolean) {
-    (a ? one : two)(s);
+  function save(s: Service, a: boolean | "C") {
+    (a === "C" ? third : a ? one : two)(s);
     if (!s.endpoint.includes("?") && !s.endpoint.includes("@"))
       localStorage.setItem(
-        p.id + (a ? "-A" : "-B"),
+        p.id + (a === "C" ? "-C" : a ? "-A" : "-B"),
         JSON.stringify({
+          profile: s.profile,
           provider: s.provider,
           model: s.model,
           endpoint: s.endpoint,
@@ -439,34 +476,99 @@ export function Translator({
     show("");
     return job.batch(resume ? null : candidates.map((r) => r.id), {
       primary,
-      backup: backup ? secondary : null,
+      stages: chain
+        ? [
+            { service: secondary, price: Number(reviewRate) },
+            { service: editor, price: Number(editRate) },
+          ]
+        : undefined,
+      backup: backup && !chain ? secondary : null,
       size,
       workers,
       price: Number(price),
       remaining: budget ? Number(budget) : null,
-      retry,
+      retry: retry && !chain,
     });
   }
   const controls = (
     <div className="connection">
-      <div className="studio-pair">
-        <label>
-          Câu mỗi yêu cầu
-          <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
-            {[1, 2, 4, 8, 16].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Yêu cầu song song
-          <select value={workers} onChange={(e) => setWorkers(Number(e.target.value))}>
-            {[1, 2, 3, 4].map((n) => (
-              <option key={n}>{n}</option>
-            ))}
-          </select>
-        </label>
-      </div>
+      <label className="tick">
+        <input
+          type="checkbox"
+          checked={chain}
+          onChange={(e) => {
+            three(e.target.checked);
+            setBackup(false);
+            setRetry(false);
+          }}
+        />
+        Dịch → Soát nghĩa → Biên tập
+      </label>
+      {chain && (
+        <>
+          <small>
+            Mỗi lượt xử lý một câu. Bước sau nhận nguyên văn và bản nháp từ bước trước. Kiểm
+            tra đơn giá của cả ba dịch vụ. Lỗi sẽ giữ câu trong hàng đợi.
+          </small>
+          <Provider
+            s={secondary}
+            change={(s) => save(s, false)}
+            label="Soát nghĩa"
+            run={run}
+          />
+          <label>
+            Soát nghĩa · USD / triệu token
+            <input
+              type="number"
+              min={0}
+              step=".01"
+              value={reviewRate}
+              onChange={(e) => reviewPrice(e.target.value)}
+            />
+          </label>
+          <Provider s={editor} change={(s) => save(s, "C")} label="Biên tập cuối" run={run} />
+          <label>
+            Biên tập · USD / triệu token
+            <input
+              type="number"
+              min={0}
+              step=".01"
+              value={editRate}
+              onChange={(e) => editPrice(e.target.value)}
+            />
+          </label>
+          <small>
+            Ước tính ba bước ·{" "}
+            {(
+              (units * (Number(price) + 2 * Number(reviewRate) + 2 * Number(editRate))) /
+              1e6
+            ).toFixed(4)}{" "}
+            USD
+          </small>
+        </>
+      )}
+      {!chain && (
+        <>
+          <div className="studio-pair">
+            <label>
+              Câu mỗi yêu cầu
+              <select value={size} onChange={(e) => setSize(Number(e.target.value))}>
+                {[1, 2, 4, 8, 16].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Yêu cầu song song
+              <select value={workers} onChange={(e) => setWorkers(Number(e.target.value))}>
+                {[1, 2, 3, 4].map((n) => (
+                  <option key={n}>{n}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        </>
+      )}
       <label>
         Ngân sách lượt chạy (USD) · tính lại khi tiếp tục
         <input
@@ -483,12 +585,18 @@ export function Translator({
         cung cấp.
       </small>
       <label className="tick">
-        <input type="checkbox" checked={retry} onChange={(e) => setRetry(e.target.checked)} />
+        <input
+          type="checkbox"
+          disabled={chain}
+          checked={retry}
+          onChange={(e) => setRetry(e.target.checked)}
+        />
         Thử lại một lần khi lỗi kết nối hoặc QA
       </label>
       <label className="tick">
         <input
           type="checkbox"
+          disabled={chain}
           checked={backup}
           onChange={(e) => setBackup(e.target.checked)}
         />
@@ -510,6 +618,40 @@ export function Translator({
         <div className="quote" role="status">
           <strong>{job.status}</strong>
           <small>{job.totals}</small>
+          {job.reports.length > 0 && (
+            <details>
+              <summary>So sánh {job.reports.length} câu gần đây</summary>
+              {job.reports.map((r, i) => (
+                <article className="quote" key={i}>
+                  <b>{r.source}</b>
+                  {r.issues?.map((code, j) => (
+                    <small className="warning" key={j}>
+                      {
+                        (
+                          {
+                            meaning: "Lệch nghĩa",
+                            missing: "Thiếu ý",
+                            robotic: "Diễn đạt cứng",
+                            terms: "Thuật ngữ",
+                          } as Record<string, string>
+                        )[code]
+                      }{" "}
+                      · bản đầu
+                    </small>
+                  ))}
+                  {r.drafts?.map((d, k) => (
+                    <p key={k}>
+                      <small>
+                        {["Dịch", "Soát nghĩa", "Biên tập"][k]} · {d.model} ·{" "}
+                        {d.cost.toFixed(6)} USD
+                      </small>
+                      {d.text}
+                    </p>
+                  ))}
+                </article>
+              ))}
+            </details>
+          )}
           {job.running && (
             <>
               <small>
@@ -580,6 +722,23 @@ export function Translator({
                     }
                   >
                     Phân tích cốt truyện
+                  </button>
+                  <button
+                    disabled={!valid(primary)}
+                    onClick={() =>
+                      run(async () =>
+                        suggest(
+                          await invoke<Proposal>("analyze", {
+                            id: p.id,
+                            service: primary,
+                            segment: null,
+                            chapter: e.file,
+                          }),
+                        ),
+                      )
+                    }
+                  >
+                    Phân tích chương hiện tại
                   </button>
                   <button
                     disabled={!valid(primary) || !v.studio?.columns.length}
@@ -702,7 +861,7 @@ export function Translator({
         {remaining > 0 && scope === "single" && controls}
         {remaining > 0 && (
           <button disabled={!ready || !valid(primary)} onClick={() => batch(true)}>
-            Tiếp tục {remaining} câu còn lại với dịch vụ chính
+            Tiếp tục {remaining} câu còn lại {chain ? "qua ba bước" : "với dịch vụ chính"}
           </button>
         )}
       </fieldset>

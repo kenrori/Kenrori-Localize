@@ -7,6 +7,7 @@ use std::time::Duration;
 #[derive(Deserialize, Default, Clone)]
 #[serde(default, deny_unknown_fields)]
 pub struct Service {
+    pub profile: String,
     pub provider: String,
     pub model: String,
     pub endpoint: String,
@@ -79,8 +80,21 @@ impl Service {
         if self.local() {
             return Err("Dịch vụ cục bộ không cần khóa.".into());
         }
+        if self.profile.len() > 32
+            || !self
+                .profile
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || b"-_".contains(&c))
+        {
+            return Err("Tên hồ sơ khóa không hợp lệ.".into());
+        }
+        let suffix = if self.profile.is_empty() {
+            String::new()
+        } else {
+            format!("/profile/{}", self.profile)
+        };
         Ok(format!(
-            "KenroriLocalize/{}",
+            "KenroriLocalize/{}{suffix}",
             if self.provider == "custom" {
                 &url
             } else {

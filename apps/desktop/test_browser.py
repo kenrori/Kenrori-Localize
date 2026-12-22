@@ -128,7 +128,12 @@ def main(studio=False):
             text("Kiểm tra trên GitHub").click()
             text("Chưa có gói Windows mới hơn phù hợp.").wait_for()
             page.keyboard.press("Escape")
-        text("Quét game").click()
+        if studio:
+            text("Steam").click()
+            page.get_by_label("Tìm game Steam").fill("18")
+            page.get_by_role("dialog").get_by_role("button",name="Sky").click()
+        else:
+            text("Quét game").click()
         def choose(name,source="en",target="vi"):
             dialog = page.get_by_role("dialog")
             dialog.get_by_role("button",name="Chọn "+name,exact=True).click()
@@ -142,6 +147,8 @@ def main(studio=False):
         choose("Cảng đêm",None)
         assert page.get_by_label("Nguồn",exact=True).input_value()=="zh-CN"
         text("开始游戏").wait_for()
+        page.locator(".audit summary").click()
+        text("Độ phủ tiếng Việt").wait_for()
         choose("Trò chơi mẫu",None)
         assert page.get_by_label("Nguồn",exact=True).input_value()==""
         assert text("Trích xuất").is_disabled()
@@ -169,6 +176,14 @@ def main(studio=False):
             page.locator('button[title="Yêu thích"][aria-pressed=true]').wait_for()
             page.get_by_title("Để xem lại",exact=True).click()
             page.locator('button[title="Để xem lại"][aria-pressed=true]').wait_for()
+            panel("Tùy chỉnh bố cục")
+            dialog.get_by_label("Khoảng cách dòng").select_option("wide")
+            dialog.get_by_label("Chuyển câu bằng phím").select_option("JK")
+            dialog.get_by_label("Đặt ô biên tập").check()
+            close_panel()
+            assert page.locator(".inspector").bounding_box()["x"]<page.locator(".sheet").bounding_box()["x"]
+            page.keyboard.press("Alt+j")
+            page.keyboard.press("Alt+k")
             panel("Tìm toàn dự án")
             dialog.get_by_label("Từ khóa").fill("^Bắt")
             dialog.get_by_label("Thay bằng").fill("Khởi")
@@ -246,6 +261,11 @@ def main(studio=False):
             text("Soát bản đầu").click()
             dialog.locator(".quote").filter(has_text="Soát dịch").wait_for()
             dialog.get_by_label("Phạm vi").select_option("project")
+            text("Dịch → Soát nghĩa → Biên tập").click()
+            dialog.get_by_role("combobox",name="Biên tập cuối").select_option("gemini")
+            dialog.get_by_label("Hồ sơ khóa · Biên tập cuối").fill("Test_Profile")
+            assert text("Dịch 1 câu").is_disabled()
+            text("Dịch → Soát nghĩa → Biên tập").click()
             text("Dịch 1 câu").click()
             dialog.get_by_text("Hoàn thành",exact=False).wait_for()
             close_panel()
@@ -280,6 +300,11 @@ def main(studio=False):
             assert dialog.get_by_label("Văn bản nhận dạng").input_value()=="こんにちは！"
             text("Lấp nền").click()
             dialog.get_by_label("Chữ thay thế").fill("Bắt đầu")
+            text("Chốt vùng chữ").click()
+            dialog.get_by_title("Ẩn hoặc hiện lớp").click()
+            dialog.get_by_title("Ẩn hoặc hiện lớp").click()
+            dialog.get_by_title("Sửa lớp").click()
+            assert dialog.get_by_label("Chữ thay thế").input_value()=="Bắt đầu"
             text("Xuất gói ảnh").click()
             dialog.locator("[role=status]").wait_for()
             close_panel()
@@ -296,7 +321,12 @@ def main(studio=False):
             panel("Ngôn ngữ")
             dialog.locator(".edition-list button").filter(has_text="Tiếng Việt").click()
             page.locator(".target-title .locale").filter(has_text="vi").wait_for()
-            print("Language editions, empty target, PO export and return to VI OK")
+            tabs=page.get_by_role("navigation",name="Dự án đang mở")
+            tabs.get_by_role("button",name="Game · FR").click()
+            page.locator(".target-title .locale").filter(has_text="fr").wait_for()
+            tabs.get_by_role("button",name="Game · VI").click()
+            page.locator(".target-title .locale").filter(has_text="vi").wait_for()
+            print("Language editions, project tabs, empty target, PO export and return to VI OK")
             assert not errors, errors
             browser.close()
             process.stdin.close()
@@ -505,6 +535,8 @@ def main(studio=False):
                 for label in ["Cài hoặc cập nhật", "Sửa chữa", "Gỡ bản dịch"]:
                     text(label).click()
                     text("Đã xác minh · "+label).wait_for()
+                    text("Kiểm tra bản đã cài").click()
+                    text("Không có bản vá Kenrori đang cài." if label=="Gỡ bản dịch" else "Các tệp khớp nhật ký.").wait_for()
                 page.get_by_title("Đóng quản lý").click()
             page.get_by_role("button", name="Thư viện").click()
             text(game).click()

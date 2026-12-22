@@ -136,6 +136,9 @@ export function Editor({
   const [replacement, replace] = useState("");
   const [terms, setTerms] = useState(encode(view.dictionary?.terms ?? {}));
   const [names, setNames] = useState(encode(view.dictionary?.pronouns ?? {}));
+  type Hit = { project: string; speaker: string; text: string; translation: string };
+  const [lookup, term] = useState("");
+  const [results, listHits] = useState<Hit[]>([]);
   const [memory, setMemory] = useState<string[]>([]);
   useEffect(() => {
     if (tools) toolPanel.current?.scrollIntoView?.({ block: "nearest" });
@@ -397,6 +400,8 @@ export function Editor({
             tools === "memory"
               ? setTools("")
               : execute(async () => {
+                  term("");
+                  listHits([]);
                   setMemory(
                     await command<string[]>({
                       action: "memory",
@@ -524,6 +529,43 @@ export function Editor({
         {tools === "memory" && (
           <div className="tray">
             <h3>Bộ nhớ dịch</h3>
+            <label>
+              Tra bản đã duyệt trong thư viện
+              <input
+                value={lookup}
+                maxLength={128}
+                placeholder="Nguyên văn hoặc bản dịch"
+                onChange={(e) => {
+                  term(e.target.value);
+                  listHits([]);
+                }}
+              />
+            </label>
+            <button
+              disabled={!lookup.trim()}
+              onClick={() =>
+                execute(async () => {
+                  const rows = await command<Hit[]>({
+                    action: "find_reviewed",
+                    query: lookup,
+                  });
+                  listHits(rows);
+                  return rows.length ? "" : "Không có bản đã duyệt phù hợp.";
+                })
+              }
+            >
+              Tra cùng cặp ngôn ngữ
+            </button>
+            {results.map((r, i) => (
+              <article key={i}>
+                <small>
+                  {r.project} · {r.speaker}
+                </small>
+                <p>{r.text}</p>
+                <button onClick={() => change(r.translation)}>{r.translation}</button>
+              </article>
+            ))}
+            <small>Gợi ý trùng nguyên văn</small>
             {memory.length
               ? memory.map((t) => (
                   <button key={t} onClick={() => change(t)}>

@@ -12,14 +12,20 @@ export function Releases() {
     [busy, lock] = useState(false),
     [message, say] = useState("");
   const [enabled, enable] = useState(localStorage.getItem("checkReleases") === "1");
-  async function check(download = false) {
+  async function check(download = false, verified = false) {
     lock(true);
     say("");
     try {
       if (download && data) {
-        if (await invoke<boolean>("fetch_version", { tag: data.version }))
+        const path = await invoke<string | null>("fetch_version", {
+          tag: data.version,
+          verified,
+        });
+        if (path)
           say(
-            "Đã tải và đối chiếu SHA-256. Đóng ứng dụng, sao lưu thư viện và giải nén vào thư mục riêng.",
+            (verified
+              ? "Đã xác minh chứng thực và cài riêng. Đóng ứng dụng và sao lưu thư viện trước khi mở bản mới tại "
+              : "Đã đối chiếu SHA-256. Sao lưu và giải nén riêng tệp ") + path,
           );
       } else {
         const item = await invoke<Release | null>("check_version");
@@ -71,8 +77,16 @@ export function Releases() {
                 <p>{(data.size / 1048576).toFixed(1)} MiB</p>
                 <small>SHA-256 · {data.digest}</small>
                 <button disabled={busy} onClick={() => check(true)}>
-                  Tải ZIP và kiểm tra
+                  Tải ZIP và kiểm tra SHA-256
                 </button>
+                <button disabled={busy} onClick={() => check(true, true)}>
+                  Xác minh và cài song song
+                </button>
+                <small>
+                  Cài song song cần GitHub CLI đã đăng nhập trong Program Files. Chỉ giải nén
+                  gói có chứng thực từ quy trình Beta đúng tag. Giữ thư mục cũ để quay lại.
+                  Luôn sao lưu dữ liệu trước khi mở bản mới.
+                </small>
               </article>
             )}
             <button className="primary" disabled={busy} onClick={() => check()}>

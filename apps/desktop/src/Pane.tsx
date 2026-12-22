@@ -27,8 +27,10 @@ export function useReveal(key: string | undefined) {
 export function Divider({ side }: { side: "files" | "editor" }) {
   const name = side === "files" ? "cây tệp" : "ô biên tập";
   const variable = "--" + side + "-size";
-  const key = side + "Width";
-  const direction = side === "files" ? 1 : -1;
+  const key = () =>
+    (ref.current?.closest("main")?.dataset.engine || "default") + "-" + side + "Width";
+  const direction = () =>
+    side === "files" || ref.current?.closest("main")?.dataset.flip === "true" ? 1 : -1;
   const ref = useRef<HTMLDivElement>(null);
   function resize(px: number) {
     const pane = ref.current?.parentElement;
@@ -41,23 +43,25 @@ export function Divider({ side }: { side: "files" | "editor" }) {
     } else pane.parentElement!.style.removeProperty(variable);
   }
   useEffect(() => {
-    const saved = Number(localStorage.getItem(key));
+    const saved = Number(localStorage.getItem(key()));
     if (saved > 0 && ref.current?.parentElement)
       ref.current.parentElement.parentElement!.style.setProperty(variable, saved + "px");
-  }, [key, variable]);
+  }, [variable]);
   function save() {
     const pane = ref.current?.parentElement;
-    if (pane) localStorage.setItem(key, String(pane.offsetWidth));
+    if (pane) localStorage.setItem(key(), String(pane.offsetWidth));
   }
   function reset() {
     resize(0);
-    localStorage.removeItem(key);
+    localStorage.removeItem(key());
   }
   function drag(e: PointerEvent<HTMLDivElement>) {
     const el = e.currentTarget;
     if (!el.hasPointerCapture(e.pointerId)) return;
     const bounds = el.parentElement!.getBoundingClientRect();
-    resize(Math.max(1, side === "files" ? e.clientX - bounds.left : bounds.right - e.clientX));
+    resize(
+      Math.max(1, direction() === 1 ? e.clientX - bounds.left : bounds.right - e.clientX),
+    );
   }
   return (
     <div
@@ -80,7 +84,7 @@ export function Divider({ side }: { side: "files" | "editor" }) {
         e.preventDefault();
         resize(
           e.currentTarget.parentElement!.offsetWidth +
-            direction * (e.key === "ArrowRight" ? 16 : -16),
+            direction() * (e.key === "ArrowRight" ? 16 : -16),
         );
         save();
       }}

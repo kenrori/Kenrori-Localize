@@ -162,6 +162,14 @@ impl Reader<'_> {
             && (s.len() < 900 || s.contains([' ', '。', '！', '？']))
         {
             if let Some(probe) = &mut self.probe {
+                probe.classify(
+                    file,
+                    if !speaker.is_empty() || s.contains(['。', '？', '！', '?', '!']) {
+                        "dialogue"
+                    } else {
+                        "ui"
+                    },
+                );
                 probe.observe(s)
             } else {
                 self.add(file, speaker, s, "");
@@ -345,6 +353,7 @@ pub(crate) fn inspect(root: &Path, probe: &mut language::Probe) -> Result<usize>
         index: BTreeMap::new(),
     };
     read_sources(&root, inputs, &mut reader, &mut report)?;
+    probe.details = report.details;
     Ok(report.skipped)
 }
 
@@ -532,6 +541,7 @@ impl Reader<'_> {
                 for (i, lang) in &langs {
                     if let Some(t) = r.get(*i) {
                         if !t.trim().is_empty() {
+                            probe.classify(file, "catalog");
                             *probe.languages.entry(lang.clone()).or_default() += 1;
                         }
                         probe.observe(t)

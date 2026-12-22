@@ -6,6 +6,19 @@ Tìm theo tên, engine, ngôn ngữ, UUID hoặc đường dẫn. Khi hai tên g
 
 ![Thư viện với dữ liệu minh họa](library.png)
 
+## Beta 9 trên Windows
+
+Đóng ứng dụng và sao lưu cả thư mục %LOCALAPPDATA%\com.kenrori.localize trước khi mở bản mới. Để dùng thư viện riêng bên cạnh EXE, tạo tệp trống **portable.flag** rồi mở ứng dụng. Dữ liệu dự án và sao lưu ảnh nằm trong **KenroriData**. Không tự di chuyển thư viện cũ. Tùy chọn WebView2 và khóa trong Windows Credential Manager vẫn thuộc máy đang dùng.
+
+- Chọn **Steam** hoặc **Quét game**. Mở báo cáo để xem bằng chứng ngôn ngữ, dữ liệu chưa đọc và độ phủ bộ chữ tiếng Việt.
+- Thư viện tổng hợp tiến độ các dự án đang hoạt động. Mở nhiều dự án lần lượt để chuyển nhanh qua tối đa tám thẻ. Kéo thẻ tệp để sắp lại. Nút bên cạnh **Visual Novel** thay mật độ, vị trí ô biên tập và phím chuyển câu theo engine.
+- Trong **Visual Novel**, đọc tài nguyên trước khi chọn font dự phòng theo ngôn ngữ. **Ảnh & OCR** giữ các lớp chữ riêng đến khi xuất ảnh. Mở **Dịch AI** để chọn phạm vi, hồ sơ khóa và quy trình dịch ba bước. Xem lại việc chia sẻ dữ liệu và giá mỗi dịch vụ trước khi bật.
+- Dùng **Kiểm tra bản đã cài** để phát hiện thay đổi bên ngoài. Gỡ bản dịch trước khi cập nhật game. Nếu ứng dụng không xác minh được cùng bản cài, hãy tạo dự án mới.
+- Tự kiểm tra bản mới tắt theo mặc định. **Xác minh và cài song song** cần GitHub CLI hiện hành đã đăng nhập, cài ở Program Files. Xác minh chứng thực của quy trình Beta và tag trên GitHub, kiểm tra SHA-256 và chỉ giải nén năm tệp cho phép vào thư mục mới. Ứng dụng không tự chạy EXE. Tùy chọn tải ZIP thông thường chỉ kiểm tra SHA-256. EXE chưa ký Authenticode.
+- Để quay lại Beta 8, gỡ thay đổi bằng Beta 9, đóng ứng dụng và dùng thư mục cũ với dữ liệu sao lưu trước khi nâng cấp.
+
+Xem [bộ đọc nguồn rời, định dạng SDK, cách dùng và giới hạn](../../docs/localize/BETA9.md).
+
 ## Beta 8 trên Windows
 
 Trước khi mở, đóng ứng dụng và sao lưu toàn bộ thư mục %LOCALAPPDATA%\com.kenrori.localize. Cài vào thư mục mới. Thư viện SQLite tạo thêm bản .bak khi nâng cấp lên schema 8. Giữ cả thư mục image-backups nếu đã cài ảnh.

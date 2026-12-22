@@ -23,6 +23,29 @@ export function NativePatch({
   const [withFont, font] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState("");
+  const [receipt, read] = useState<{
+    installed: boolean;
+    project: string;
+    pending: boolean;
+    target: string;
+    version: string;
+    build: string;
+    files: number;
+    conflicts: string[];
+  }>();
+  async function inspect() {
+    setBusy(true);
+    setError("");
+    setStatus("");
+    read(undefined);
+    try {
+      read(await invoke("patch_status", { id }));
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   const [error, setError] = useState("");
   async function run(action: keyof typeof actions) {
     setBusy(true);
@@ -30,6 +53,7 @@ export function NativePatch({
     setStatus("");
     try {
       if (await invoke<boolean>("native_patch", { id, action, withFont })) {
+        read(undefined);
         setStatus("Đã xác minh · " + actions[action]);
       }
     } catch (e) {
@@ -47,6 +71,7 @@ export function NativePatch({
           setError("");
           setStatus("");
           showTools(false);
+          read(undefined);
           setOpen(true);
         }}
       >
@@ -106,6 +131,37 @@ export function NativePatch({
               Đóng game và sao lưu trước khi chọn lại thư mục. Gỡ bản dịch trước khi đổi phiên
               bản game.
             </div>
+            <button disabled={busy} onClick={inspect}>
+              <ShieldCheck />
+              Kiểm tra bản đã cài
+            </button>
+            {receipt && (
+              <div className="quote">
+                {!receipt.installed ? (
+                  "Không có bản vá Kenrori đang cài."
+                ) : (
+                  <>
+                    <b>
+                      {receipt.version} · {receipt.target.toUpperCase()} · {receipt.files} tệp
+                    </b>
+                    <small>
+                      Build {receipt.build.slice(0, 12)} ·{" "}
+                      {receipt.project === id ? "Dự án hiện tại" : "Dự án khác"}
+                    </small>
+                    {receipt.pending && (
+                      <p className="warning">Lần ghi trước bị ngắt. Kiểm tra mục Sửa chữa.</p>
+                    )}
+                    {receipt.conflicts.length ? (
+                      <p className="warning">
+                        Tệp khác bản đã cài · {receipt.conflicts.join(", ")}
+                      </p>
+                    ) : (
+                      <p>Các tệp khớp nhật ký.</p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
             {engine === "renpy" && (
               <label className="with-font">
                 <input

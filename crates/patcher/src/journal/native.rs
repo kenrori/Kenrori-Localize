@@ -126,6 +126,32 @@ fn source(root: &Path, r: &Receipt, originals: &Files) -> Result<Project> {
     }
     Ok(project)
 }
+/// Read-only verification. An unknown or externally changed file is never overwritten.
+pub fn status(root: &Path) -> Result<Value> {
+    let root = root.canonicalize()?;
+    let dir = root.join(DIR);
+    if !dir.try_exists()? && dir.symlink_metadata().is_err() {
+        return Ok(json!({"installed":false}));
+    }
+    if dir.is_symlink() || dir.canonicalize()? != dir {
+        return Err(CONFLICT.into());
+    }
+    let _guard = guard(&dir)?;
+    let receipt = Receipt::load(&dir)?;
+    let mut conflicts = vec![];
+    for (file, record) in &receipt.files {
+        if !receipt.allowed(DIR, file) {
+            return Err(CONFLICT.into());
+        }
+        let bytes = content(&path(&root, file)?)?;
+        if bytes.as_deref().map(hash) != record.installed {
+            conflicts.push(file)
+        }
+    }
+    Ok(
+        json!({"installed":true,"project":receipt.project,"engine":receipt.engine,"build":receipt.build,"version":receipt.version,"pending":receipt.pending,"target":receipt.target,"files":receipt.files.len(),"conflicts":conflicts}),
+    )
+}
 pub(super) fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
     let action = match op {
         Op::Install(p) => Action::Install(p),

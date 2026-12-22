@@ -82,7 +82,8 @@ pub fn check() -> Result<Option<Update>> {
         &Version::parse(env!("CARGO_PKG_VERSION"))?,
     ))
 }
-pub fn download(tag: &str, dir: &Path) -> Result<()> {
+mod stage;
+pub fn download(tag: &str, dir: &Path, verified: bool) -> Result<std::path::PathBuf> {
     let update = check()?
         .filter(|u| u.version == tag)
         .ok_or("Danh sách phiên bản đã đổi.")?;
@@ -97,11 +98,15 @@ pub fn download(tag: &str, dir: &Path) -> Result<()> {
     if data.len() as u64 != update.size || format!("{:x}", Sha256::digest(&data)) != update.digest {
         return Err("Gói tải về không khớp SHA-256.".into());
     }
+    if verified {
+        return stage::install(&update, dir, &data);
+    }
     use std::io::Write;
-    let mut file = std::fs::File::create_new(dir.join(update.file))?;
+    let path = dir.join(update.file);
+    let mut file = std::fs::File::create_new(&path)?;
     file.write_all(&data)?;
     file.sync_all()?;
-    Ok(())
+    Ok(path)
 }
 impl Library {
     pub fn package(

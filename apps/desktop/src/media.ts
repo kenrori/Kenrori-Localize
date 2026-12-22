@@ -35,10 +35,11 @@ export function useFont(report: (s: string) => void) {
     },
     [font],
   );
-  async function choose() {
+  async function open(token?: string, index?: number) {
     try {
       const src = await invoke<{ name: string; bytes: string; ranges: Range[] } | null>(
-        "choose_font",
+        token ? "game_font" : "choose_font",
+        token ? { token, index } : undefined,
       );
       if (!src) return;
       const face = await new FontFace(
@@ -51,7 +52,7 @@ export function useFont(report: (s: string) => void) {
       report(String(err));
     }
   }
-  return { font, choose, clear: () => select(undefined) };
+  return { font, choose: () => open(), open, clear: () => select(undefined) };
 }
 export function locate(
   media: Media | undefined,

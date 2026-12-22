@@ -4,6 +4,7 @@ mod catalog;
 mod lcf;
 mod locale_json;
 mod marshal;
+mod novels;
 mod pixel;
 mod vnm;
 use super::*;
@@ -15,7 +16,8 @@ const RPG: [(&str, &str); 3] = [
     ("rpgmaker_vxace", "rvdata2"),
 ];
 pub fn supports(engine: &str) -> bool {
-    RPG.iter().any(|(e, _)| *e == engine)
+    novels::folder(engine).is_some()
+        || RPG.iter().any(|(e, _)| *e == engine)
         || matches!(
             engine,
             "html5"
@@ -39,6 +41,9 @@ pub fn allowed(engine: &str, file: &str) -> bool {
             || matches!(&*p.to_ascii_lowercase(), "saves" | "save")
     }) {
         return false;
+    }
+    if novels::folder(engine).is_some() {
+        return novels::allowed(engine, file);
     }
     if let Some((_, ext)) = RPG.iter().find(|(e, _)| *e == engine) {
         return file
@@ -72,6 +77,7 @@ pub fn allowed(engine: &str, file: &str) -> bool {
 }
 pub fn detect(root: &Path) -> Vec<(&'static str, String, bool)> {
     let mut list = vec![];
+    novels::detect(root, &mut list);
     let valid = |rel: &str| {
         let p = root.join(rel);
         p.canonicalize().is_ok_and(|c| c == p) && !p.is_symlink()
@@ -141,6 +147,7 @@ pub fn detect(root: &Path) -> Vec<(&'static str, String, bool)> {
     list
 }
 struct Span {
+    speaker: String,
     key: String,
     text: String,
     range: Range<usize>,
@@ -151,6 +158,7 @@ struct Span {
 impl Span {
     fn new(key: &str, text: &str, range: Range<usize>, kind: &'static str) -> Self {
         Self {
+            speaker: String::new(),
             key: key.into(),
             text: text.into(),
             range,
@@ -165,6 +173,7 @@ fn parse(engine: &str, file: &str, raw: &[u8], src: &str, tgt: &str) -> Result<V
         return Err("Tệp ngoài phạm vi.".into());
     }
     let spans = match engine {
+        e if novels::folder(e).is_some() => novels::parse(engine, file, raw)?,
         "vnm" => vnm::parse(file, raw)?,
         "pgmmv" => pixel::parse(raw, src)?,
         "html5" | "cocos2dx" => locale_json::parse(engine, file, raw)?,
@@ -190,7 +199,10 @@ pub fn render(
     tgt: &str,
     edits: &BTreeMap<String, String>,
 ) -> Result<Vec<u8>> {
-    let encoding = if engine == "kirikiri" {
+    let encoding = if matches!(
+        engine,
+        "kirikiri" | "srpgstudio" | "nscripter" | "naninovel"
+    ) {
         catalog::decode(raw)?.1
     } else {
         0
@@ -216,6 +228,7 @@ pub fn render(
         }
         output.extend_from_slice(raw.get(offset..range.start).ok_or("Câu trùng vị trí")?);
         let bytes = match engine {
+            e if novels::folder(e).is_some() => novels::encode(engine, value, encoding)?,
             "wolf" if file.ends_with(".txt") => {
                 if value.contains(['"', '\n', '\r']) {
                     return Err(
@@ -249,6 +262,7 @@ pub fn render(
         || after.iter().zip(&spans).any(|(a, b)| {
             a.key != b.key
                 || a.kind != b.kind
+                || a.speaker != b.speaker
                 || a.text
                     != if file.ends_with(".po")
                         || file.ends_with(".archive")
@@ -273,10 +287,13 @@ pub fn extract(
     originals: &BTreeMap<String, Vec<u8>>,
 ) -> Result<Project> {
     let root = root.canonicalize()?;
-    if !detect(&root).iter().any(|(e, _, _)| *e == engine) {
-        return Err("Thiếu dấu hiệu game.".into());
-    }
+    let (_, marker, _) = detect(&root)
+        .into_iter()
+        .find(|(e, _, _)| *e == engine)
+        .ok_or("Thiếu dấu hiệu game.")?;
     let folder = match engine {
+        _ if marker == "SDK · KenroriDialogue/*.json" => "KenroriDialogue",
+        e if novels::folder(e).is_some() => novels::folder(e).unwrap(),
         "pgmmv" | "vnm" => "data",
         "html5" => "locales",
         "cocos2dx" => locale_json::COCOS,
@@ -316,7 +333,12 @@ pub fn extract(
             if p.is_symlink() || p.canonicalize()? != p {
                 return Err("Liên kết không được hỗ trợ.".into());
             }
-            if p.is_dir() && matches!(engine, "kirikiri" | "unreal" | "godot" | "wolf") {
+            if p.is_dir()
+                && matches!(
+                    engine,
+                    "naninovel" | "rpgmaker_unite" | "kirikiri" | "unreal" | "godot" | "wolf"
+                )
+            {
                 dirs.push(p);
                 continue;
             }
@@ -352,7 +374,7 @@ pub fn extract(
             hashes.insert(file.clone(), format!("{:x}", Sha256::digest(&raw)));
             let start = entries.len();
             for span in spans {
-                let mut e = text::row(&file, 0, &span.text, span.kind, "", &span.key);
+                let mut e = text::row(&file, 0, &span.text, span.kind, &span.speaker, &span.key);
                 e.id = format!("{file}:{}", span.key);
                 e.loc = json!([span.key]);
                 if !span.parallel.is_empty() {
@@ -368,7 +390,7 @@ pub fn extract(
             }
         }
     }
-    if matches!(engine, "html5" | "cocos2dx") {
+    if folder == "KenroriStrings" || matches!(engine, "html5" | "cocos2dx") {
         locale_json::group(&mut entries, src)?;
     }
     entries.sort_by(|a, b| a.file.cmp(&b.file));

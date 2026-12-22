@@ -14,6 +14,7 @@ struct Pending {
     data: Vec<u8>,
 }
 struct Session {
+    games: Mutex<Vec<kenrori_localize::profile::Game>>,
     media: Mutex<Option<kenrori_localize::media::Media>>,
     images: std::path::PathBuf,
     lib: Arc<Mutex<Library>>,
@@ -84,6 +85,50 @@ fn import_project(state: State<'_, Session>, token: Uuid, copy: bool) -> Reply<U
     Ok(id)
 }
 
+#[tauri::command]
+async fn steam_library(
+    state: State<'_, Session>,
+    browse: bool,
+) -> Reply<Vec<kenrori_localize::profile::Game>> {
+    let base = if browse {
+        None
+    } else {
+        kenrori_localize::profile::default_steam()
+    };
+    let Some(root) = base.or_else(|| {
+        rfd::FileDialog::new()
+            .set_title("Chọn Steam hoặc SteamLibrary")
+            .pick_folder()
+    }) else {
+        return Ok(vec![]);
+    };
+    let list = tauri::async_runtime::spawn_blocking(move || {
+        kenrori_localize::profile::steam_library(&root).map_err(message)
+    })
+    .await
+    .map_err(message)??;
+    *state.games.lock().map_err(message)? = list.clone();
+    Ok(list)
+}
+#[tauri::command]
+async fn steam_scan(state: State<'_, Session>, appid: String) -> Reply<Vec<Detection>> {
+    let p = state
+        .games
+        .lock()
+        .map_err(message)?
+        .iter()
+        .find(|g| g.appid == appid)
+        .ok_or("Chọn lại game.")?
+        .path
+        .clone();
+    let hits = tauri::async_runtime::spawn_blocking(move || {
+        kenrori_localize::scan_install(&p).map_err(message)
+    })
+    .await
+    .map_err(message)??;
+    *state.scanned.lock().map_err(message)? = hits.clone();
+    Ok(hits)
+}
 #[tauri::command]
 async fn scan_folder(state: State<'_, Session>) -> Reply<Option<Vec<Detection>>> {
     state.scanned.lock().map_err(message)?.clear();
@@ -321,6 +366,10 @@ fn import_rows(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::
 }
 
 #[tauri::command]
+fn live_window(window: tauri::WebviewWindow, enabled: bool) -> Reply<()> {
+    window.set_always_on_top(enabled).map_err(message)
+}
+#[tauri::command]
 fn choose_font() -> Reply<Option<kenrori_localize::Font>> {
     rfd::FileDialog::new()
         .add_filter("Font", &["ttf", "otf"])
@@ -336,7 +385,9 @@ pub fn start() {
             let dir = if smoke {
                 std::env::temp_dir().join(Uuid::new_v4().to_string())
             } else {
-                app.path().app_local_data_dir()?
+                let exe = std::env::current_exe()?;
+                kenrori_localize::data_dir(&exe, app.path().app_local_data_dir()?)
+                    .map_err(|e| std::io::Error::other(e.to_string()))?
             };
             fs::create_dir_all(&dir)?;
             let mut lib = Library::open(&dir.join("library.sqlite"))
@@ -360,6 +411,7 @@ pub fn start() {
                 }
             }
             app.manage(Session {
+                games: Default::default(),
                 media: Mutex::new(None),
                 images: dir.join("image-backups"),
                 lib: Arc::new(Mutex::new(lib)),
@@ -375,19 +427,24 @@ pub fn start() {
             editor,
             suggest,
             native_patch,
+            patch_status,
             unity_tools,
             export_rows,
             import_rows,
             choose_project,
             import_project,
             scan_folder,
+            steam_library,
+            steam_scan,
             inspect_language,
             correct_source,
+            live_window,
             choose_font,
             edition,
             export_catalog,
             choose_media,
             read_media,
+            game_font,
             fill_region,
             image_patch,
             describe,
@@ -429,7 +486,7 @@ pub fn start() {
 #[tauri::command]
 fn preview_update(state: State<'_, Session>, id: Uuid) -> Reply<Option<localize_store::Plan>> {
     let Some(root) = rfd::FileDialog::new()
-        .set_title("Chọn lại bản game sạch chứa data và js")
+        .set_title("Chọn đúng bản cài sạch sau khi cập nhật game")
         .pick_folder()
     else {
         return Ok(None);
@@ -499,6 +556,23 @@ async fn suggest(
         .map_err(|_| "Không thể tạo gợi ý.".to_owned())?
 }
 
+#[tauri::command]
+fn patch_status(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::Value>> {
+    let Some(path) = rfd::FileDialog::new()
+        .set_title("Chọn lại bản cài để kiểm tra")
+        .pick_folder()
+    else {
+        return Ok(None);
+    };
+    let root = local_path(&path, true).map_err(message)?;
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .patch_status(id, &root)
+        .map(Some)
+        .map_err(message)
+}
 #[tauri::command]
 fn native_patch(
     state: State<'_, Session>,
@@ -729,10 +803,17 @@ async fn wave(
     state: State<'_, Session>,
     id: Uuid,
     options: kenrori_localize::batch::Options,
+    stages: Option<[kenrori_localize::batch::Stage; 2]>,
 ) -> Reply<serde_json::Value> {
     let lib = state.lib.clone();
     tauri::async_runtime::spawn_blocking(move || {
         let a = secret(&options.primary)?;
+        if let Some(stages) = stages {
+            let b = secret(&stages[0].service)?;
+            let c = secret(&stages[1].service)?;
+            return kenrori_localize::batch::pipeline(&lib, id, options, stages, [&a, &b, &c])
+                .map_err(message);
+        }
         let b = options
             .backup
             .as_ref()
@@ -751,6 +832,7 @@ async fn analyze(
     id: Uuid,
     service: Service,
     segment: Option<String>,
+    chapter: Option<String>,
 ) -> Reply<kenrori_localize::story::Proposal> {
     let lib = state.lib.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -758,7 +840,7 @@ async fn analyze(
             let db = lib.lock().map_err(message)?;
             match segment {
                 Some(key) => db.compare_references(id, &key),
-                None => db.sample_story(id),
+                None => db.sample_chapter(id, chapter.as_deref()),
             }
             .map_err(message)?
         };
@@ -777,17 +859,17 @@ async fn check_version() -> Reply<Option<kenrori_localize::distribution::Update>
     .map_err(message)?
 }
 #[tauri::command]
-async fn fetch_version(tag: String) -> Reply<bool> {
+async fn fetch_version(tag: String, verified: bool) -> Reply<Option<std::path::PathBuf>> {
     let Some(dir) = rfd::FileDialog::new()
-        .set_title("Lưu ZIP phiên bản mới")
+        .set_title("Chọn thư mục chứa bản phát hành mới")
         .pick_folder()
     else {
-        return Ok(false);
+        return Ok(None);
     };
     let dir = local_path(&dir, true).map_err(message)?;
     tauri::async_runtime::spawn_blocking(move || {
-        kenrori_localize::distribution::download(&tag, &dir)
-            .map(|_| true)
+        kenrori_localize::distribution::download(&tag, &dir, verified)
+            .map(Some)
             .map_err(message)
     })
     .await
@@ -968,7 +1050,7 @@ fn export_catalog(
 #[tauri::command]
 async fn choose_media(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::Value>> {
     let Some(root) = rfd::FileDialog::new()
-        .set_title("Chọn lại thư mục đã trích xuất để đọc ảnh và âm thanh")
+        .set_title("Chọn lại thư mục đã trích xuất để đọc ảnh, font và âm thanh")
         .pick_folder()
     else {
         return Ok(None);
@@ -985,6 +1067,22 @@ async fn choose_media(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde
     let result = serde_json::to_value(&media).map_err(message)?;
     *state.media.lock().map_err(message)? = Some(media);
     Ok(Some(result))
+}
+#[tauri::command]
+async fn game_font(
+    state: State<'_, Session>,
+    token: Uuid,
+    index: usize,
+) -> Reply<kenrori_localize::Font> {
+    state
+        .media
+        .lock()
+        .map_err(message)?
+        .as_ref()
+        .filter(|m| m.token == token)
+        .ok_or("Chọn lại game.")?
+        .font(index)
+        .map_err(message)
 }
 #[tauri::command]
 async fn read_media(

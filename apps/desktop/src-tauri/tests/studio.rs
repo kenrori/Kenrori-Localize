@@ -184,6 +184,10 @@ fn embedded_languages_and_shared_reviewed_memory() -> Result<()> {
         serde_json::from_value(json!({"action":"memory","segment":v.entries[0].id}))?,
     )?;
     assert_eq!(matches, json!(["Bắt đầu"]));
+    let command =
+        || serde_json::from_value(json!({"action":"find_reviewed","query":"đầu"})).unwrap();
+    assert_eq!(app.editor(id, command())?[0]["project"], "ref");
+    assert_eq!(app.editor(id, command())?[0]["text"], "Start");
     Ok(())
 }
 
@@ -366,5 +370,49 @@ fn localized_streaming_assets_and_renpy_tl() -> Result<()> {
     let rows = &v.studio["columns"][0]["rows"];
     assert_eq!(rows.as_object().unwrap().len(), 1);
     assert_eq!(rows[&v.entries[0].id], "Bonjour !");
+    Ok(())
+}
+#[test]
+fn steam_multiple_libraries_and_portable_opt_in() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let dir = tmp.path();
+    let base = dir.join("Steam");
+    let second = dir.join("Games");
+    fs::create_dir_all(base.join("steamapps"))?;
+    fs::create_dir_all(second.join("steamapps/common/Sky"))?;
+    fs::write(
+        base.join("steamapps/libraryfolders.vdf"),
+        format!("\"path\" \"{}\"", second.display()),
+    )?;
+    for (id, folder) in [(123, "Sky"), (456, "../Sky")] {
+        fs::write(
+            second.join(format!("steamapps/appmanifest_{id}.acf")),
+            format!("\"name\" \"Sky Village\"\n\"installdir\" \"{folder}\""),
+        )?;
+    }
+    let games = kenrori_localize::profile::steam_library(&base)?;
+    assert_eq!(games.len(), 1);
+    assert_eq!(games[0].appid, "123");
+    let exe = dir.join("app.exe");
+    assert_eq!(kenrori_localize::data_dir(&exe, base.clone())?, base);
+    fs::write(dir.join("portable.flag"), "")?;
+    assert_eq!(
+        kenrori_localize::data_dir(&exe, base)?,
+        dir.canonicalize()?.join("KenroriData")
+    );
+    Ok(())
+}
+#[test]
+fn credential_names_are_separate_and_backwards_compatible() -> Result<()> {
+    let mut s = Service {
+        provider: "openai".into(),
+        online: true,
+        ..Default::default()
+    };
+    assert_eq!(s.credential()?, "KenroriLocalize/openai");
+    s.profile = "Team_A".into();
+    assert_eq!(s.credential()?, "KenroriLocalize/openai/profile/Team_A");
+    s.profile = "../B".into();
+    assert!(s.credential().is_err());
     Ok(())
 }

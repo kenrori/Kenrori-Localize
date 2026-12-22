@@ -3,7 +3,8 @@ pub mod cloud;
 pub mod distribution;
 mod exchange;
 pub mod media;
-mod profile;
+pub mod profile;
+pub mod report;
 pub mod story;
 mod studio;
 pub use profile::icon;
@@ -190,6 +191,8 @@ impl Detection {
                     .keys()
                     .collect::<Vec<_>>());
         }
+        let files = out["files"].take();
+        out["audit"] = report::inventory(&self.root, &files, &self.engine);
         out["title"] = self.display_name().into();
         Ok(out)
     }
@@ -227,7 +230,28 @@ pub fn local_path(path: &Path, folder: bool) -> Result<PathBuf> {
 
 /// Walk the user-selected folder only. Never interpret JavaScript or follow links.
 pub fn scan(selected: &Path) -> Result<Vec<Detection>> {
-    let root = local_path(selected, true)?;
+    scan_install(&local_path(selected, true)?)
+}
+pub fn data_dir(exe: &Path, default: PathBuf) -> Result<PathBuf> {
+    let home = exe
+        .parent()
+        .ok_or("Thiếu thư mục ứng dụng.")?
+        .canonicalize()?;
+    let flag = home.join("portable.flag");
+    if !flag.is_file() || flag.is_symlink() {
+        return Ok(default);
+    }
+    let dir = home.join("KenroriData");
+    if dir.is_symlink() || dir.exists() && dir.canonicalize()? != dir {
+        return Err("Thư mục portable không hợp lệ.".into());
+    }
+    Ok(dir)
+}
+pub fn scan_install(selected: &Path) -> Result<Vec<Detection>> {
+    let root = selected.canonicalize()?;
+    if root != selected || !root.is_dir() || root.to_string_lossy().starts_with(r"\\?\UNC\") {
+        return Err("Thư mục game đã thay đổi.".into());
+    }
     let mut stack = vec![(root.clone(), 0)];
     let mut hits = Vec::new();
     let mut scenarios = std::collections::BTreeSet::new();
@@ -291,6 +315,7 @@ pub fn scan(selected: &Path) -> Result<Vec<Detection>> {
                     return Err("Thư mục quá lớn. Hãy chọn gần thư mục game hơn.".into());
                 }
                 if item.file_type()?.is_dir()
+                    && !report::ignore(&item.file_name().to_string_lossy())
                     && item
                         .path()
                         .canonicalize()
@@ -310,6 +335,19 @@ impl Library {
         let p = self.0.project(id)?;
         if root.canonicalize()? != root || root.to_string_lossy() != p.root {
             return Err("Hãy chọn lại đúng bản cài ban đầu.".into());
+        }
+        if can_patch(&p) {
+            if [".kenrori-localize", ".kenrori-session"]
+                .iter()
+                .any(|d| root.join(d).symlink_metadata().is_ok())
+            {
+                return Err("Gỡ bản vá và tắt thu câu trước khi cập nhật.".into());
+            }
+            let hit = scan_install(root)?
+                .into_iter()
+                .find(|h| h.root == root && h.engine == p.engine)
+                .ok_or("Thiếu bằng chứng engine ban đầu.")?;
+            return hit.read(&p.source_lang, &p.target_lang);
         }
         let mut candidate =
             localize_adapters::clean_extract(root, &p.engine, &p.source_lang, &p.target_lang)?;
@@ -341,6 +379,13 @@ fn can_patch(p: &localize_core::Project) -> bool {
             || p.extra.get("adapter").and_then(|v| v.as_str()) == Some("unity-v2"))
 }
 impl Library {
+    pub fn patch_status(&self, id: Uuid, root: &Path) -> Result<serde_json::Value> {
+        let p = self.0.project(id)?;
+        if !can_patch(&p) || root.canonicalize()?.to_string_lossy() != p.root {
+            return Err("Hãy chọn đúng game.".into());
+        }
+        localize_patcher::status(root)
+    }
     pub fn native_patch(
         &self,
         id: Uuid,

@@ -109,3 +109,23 @@ Công cụ Beta 8
 - Quay lại Beta 7 bằng cách gỡ thay đổi với Beta 8, đóng ứng dụng, giữ riêng
   dữ liệu mới và dùng bản sao đã tạo trước khi nâng cấp.
   https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA8.md
+
+Beta 9 · Quét, dịch và cập nhật
+- Trước khi mở, đóng Beta 8 và sao lưu cả thư mục %LOCALAPPDATA%\com.kenrori.localize.
+  Cài riêng. Muốn chạy độc lập, tạo tệp trống portable.flag cạnh EXE trước khi mở.
+  Dữ liệu mới nằm ở KenroriData. Không tự sao chép dữ liệu cũ hoặc khóa API.
+- Bấm Steam, chọn thư viện khác nếu cần. Mở báo cáo dưới phần gợi ý ngôn ngữ để
+  xem loại câu, tệp cần kiểm tra và chữ tiếng Việt thiếu trong font.
+- Dùng nút tùy chỉnh cạnh Visual Novel để đổi bố cục và phím chuyển câu.
+  Trong Visual Novel, đọc tài nguyên rồi chọn font ở Bố cục. Từng lớp chữ
+  chỉ tồn tại khi đang sửa. Xuất gói ảnh trước khi chuyển sang ảnh khác.
+- Dịch AI hỗ trợ hồ sơ khóa riêng và ba bước. Hãy kiểm tra phạm vi gửi, đơn giá
+  và giới hạn chi phí ở từng nhà cung cấp. Bản cuối vẫn cần duyệt.
+- Cập nhật game cần đúng thư mục sạch. Gỡ gói và tắt thu câu trước khi đổi build.
+  Kiểm tra bản đã cài đối chiếu tệp với nhật ký. Không xóa thư mục nhật ký.
+- Naninovel, NScripter, SRPG Studio và RPG Maker Unite chỉ đọc một số nguồn rời.
+  BGI, YU-RIS, SiglusEngine và Artemis chỉ nhận JSON xuất sẵn qua SDK.
+- Cài song song có xác minh cần GitHub CLI đã đăng nhập trong Program Files.
+  Tải ZIP thủ công không cần CLI. EXE chưa ký số. Giữ bản cũ để quay lại.
+  Gỡ gói và ảnh bằng đúng phiên bản đã cài, đóng ứng dụng rồi dùng bản sao cũ.
+  https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA9.md

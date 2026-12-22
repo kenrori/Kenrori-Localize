@@ -234,6 +234,12 @@ Heal 100 HP[p]"##,
                     &[],
                 )?
             }
+            "patch_status" => {
+                let project = app.list()?.into_iter().find(|p| p.id == id()).unwrap();
+                let root = std::path::PathBuf::from(project.root);
+                assert!(root.starts_with(samples.canonicalize()?));
+                app.patch_status(id(), &root)?
+            }
             "native_patch" => {
                 let project = app.list()?.into_iter().find(|p| p.id == id()).unwrap();
                 let root = std::path::PathBuf::from(project.root);
@@ -283,6 +289,10 @@ Heal 100 HP[p]"##,
                 )?;
                 json!(true)
             }
+            "steam_library" => {
+                json!([{"appid":"18","title":"Sky","build":"123","path":"Steam/common/Sky"}])
+            }
+            "steam_scan" => json!(scan(&samples)?),
             "scan_folder" => json!(scan(&samples)?),
             "open_project" => json!(app.open_project(id())?),
             "set_flags" => {
