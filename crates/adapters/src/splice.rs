@@ -43,15 +43,14 @@ pub fn patch(input: &str, rows: &[&Entry]) -> Result<String> {
             let path = target.as_str().ok_or("Thiếu đường dẫn JSON")?;
             let token = spans.remove(path).ok_or("Vị trí trùng hoặc sai")?;
             let cell = expected.pointer_mut(path).ok_or("Thiếu câu")?;
-            if *cell != e.text {
-                return Err("Nguyên văn thay đổi".into());
-            }
-            *cell = Value::String(e.translation.clone());
+            let replaced =
+                super::script::rewritten(e, cell.as_str().ok_or("Thiếu chuỗi")?, &e.translation)?;
+            *cell = Value::String(replaced.clone());
             let start = token.as_ptr() as usize - input.as_ptr() as usize;
             replacements.push((
                 start,
                 start + token.len(),
-                serde_json::to_string(&e.translation)?,
+                serde_json::to_string(&replaced)?,
             ));
         }
     }
