@@ -886,6 +886,7 @@ async fn build_package(
     notes: String,
     rights: bool,
     reviewed: bool,
+    with_font: Option<bool>,
 ) -> Reply<Option<usize>> {
     let lib = state.lib.clone();
     let patch = tauri::async_runtime::spawn_blocking(move || {
@@ -896,6 +897,23 @@ async fn build_package(
     })
     .await
     .map_err(message)??;
+    let patch = if with_font == Some(true) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Chọn font được phép phân phối")
+            .add_filter("Font", &["ttf", "otf"])
+            .pick_file()
+        else {
+            return Ok(None);
+        };
+        let chosen = kenrori_localize::read_font(&path).map_err(message)?;
+        use base64::Engine;
+        let bytes = base64::prelude::BASE64_STANDARD
+            .decode(chosen.bytes)
+            .map_err(message)?;
+        patch.with_font(&bytes).map_err(message)?
+    } else {
+        patch
+    };
     let path = std::env::current_exe()
         .map_err(message)?
         .with_file_name("kenrori-localize-patcher.exe");

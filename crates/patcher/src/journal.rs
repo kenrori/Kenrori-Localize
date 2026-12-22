@@ -82,6 +82,21 @@ fn for_file(
     let Some(p) = p else {
         return Ok(original.to_vec());
     };
+    if name == "js/plugins.js" {
+        if let Some(encoded) = &p.font {
+            // Render the ordinary delta first, so removing the font restores the exact old script.
+            let mut plain = p.clone();
+            plain.font = None;
+            let mut out = for_file(Some(&plain), name, original, source)?;
+            out.extend_from_slice(b"\n;");
+            out.extend_from_slice(include_bytes!("rpg_font.js"));
+            let data = serde_json::to_string(encoded)?;
+            out.extend_from_slice(
+                format!("(\"{}\",{},{});\n", p.project, p.switchable, data).as_bytes(),
+            );
+            return Ok(out);
+        }
+    }
     if name == "js/plugins.js" && p.switchable {
         let mut table = BTreeMap::new();
         let names = p
@@ -242,7 +257,7 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
         {
             return Err(CONFLICT.into());
         }
-        if p.switchable {
+        if p.switchable || p.font.is_some() {
             files.insert("js/plugins.js".into());
         }
         for id in p.edits.keys() {

@@ -104,6 +104,7 @@ export function PackageBuilder({ p, disabled }: { p: Project; disabled: boolean 
     [code, set] = useState("P1"),
     [notes, edit] = useState(""),
     [rights, allow] = useState(false),
+    [font, includeFont] = useState(false),
     [reviewed, only] = useState(true),
     [busy, lock] = useState(false),
     [message, say] = useState("");
@@ -116,6 +117,7 @@ export function PackageBuilder({ p, disabled }: { p: Project; disabled: boolean 
         version: code,
         notes,
         reviewed,
+        withFont:font,
         rights,
       });
       if (count) say("Đã tạo gói ZIP · " + count + " câu dịch.");
@@ -163,6 +165,10 @@ export function PackageBuilder({ p, disabled }: { p: Project; disabled: boolean 
               />
               Chỉ xuất câu đã duyệt
             </label>
+            {["renpy","rpgmaker_mv","rpgmaker_mz"].includes(p.engine)&& <label className="tick">
+              <input type="checkbox" checked={font} onChange={ev=>{includeFont(ev.target.checked);allow(false)}}/>
+              Kèm phông TTF/OTF được phép phân phối · {p.engine==="renpy"?"Kiểu chữ Ren’Py":"Cửa sổ chuẩn MV/MZ, cần js/plugins.js"}
+            </label>}
             <small>
               Gói ZIP gồm Patcher Windows, dữ liệu thay đổi, ghi chú và hướng dẫn. Với Unity,
               khóa có chứa nguyên văn. Gói chưa ký số. Hãy kiểm tra trên bản sao game.
