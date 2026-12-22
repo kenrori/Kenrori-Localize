@@ -58,6 +58,7 @@ fn authored_sources_keep_commands_and_undo() -> Result<()> {
         &[("0.txt", "*define\ngame\n*start\n\x60Welcome@\nend\n")],
         "Xin chào",
     )?;
+    roundtrip("srpgstudio",&[("Script/constants/constants-stringtable.js","var StringTable = {\r\n Title: 'Welcome',\r\n};\r\nvar Other = {\n Title: 'Forbidden'\n};")],"Xin chào")?;
     roundtrip(
         "srpgstudio",
         &[(
@@ -109,7 +110,14 @@ fn reject_commands_and_arbitrary_reader_paths() -> Result<()> {
         (
             "srpgstudio",
             "Script/constants/constants-stringtable.js",
-            " title: \"Hello\",",
+            "var StringTable = {\n title: 'Hello',\n};",
+            "title",
+            "' + run() + '",
+        ),
+        (
+            "srpgstudio",
+            "Script/constants/constants-stringtable.js",
+            "var StringTable = {\n title: \"Hello\",\n};",
             "title",
             "\" + run() + \"",
         ),

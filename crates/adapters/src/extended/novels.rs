@@ -204,14 +204,21 @@ pub fn parse(engine: &str, file: &str, raw: &[u8]) -> Result<Vec<Span>> {
     let (s, mode) = catalog::decode(raw)?;
     let mut pos = raw.len() - catalog::encoded(&s, mode)?.len();
     let mut out = vec![];
-    let mut started = file != "0.txt";
-    let js = regex::Regex::new(r#"^\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*"([^"\\]+)"\s*,?\s*$"#)?;
+    let mut started = file != "0.txt" && engine != "srpgstudio";
+    let declaration = regex::Regex::new(r"^(?:(?:var|let|const)\s+)?StringTable\s*=\s*\{$")?;
+    let js = regex::Regex::new(
+        r#"^\s*([a-zA-Z_][a-zA-Z0-9_]*)\s*:\s*(?:"([^"\\]+)"|'([^'\\]+)')\s*,?\s*$"#,
+    )?;
     for (i, full) in s.split_inclusive('\n').enumerate() {
         let line = full.trim();
         let base = pos;
         pos += catalog::encoded(full, mode)?.len();
         if !started {
-            started = line.eq_ignore_ascii_case("*start");
+            started = if engine == "srpgstudio" {
+                declaration.is_match(line)
+            } else {
+                line.eq_ignore_ascii_case("*start")
+            };
             continue;
         }
         let mut key = i.to_string();
@@ -239,9 +246,12 @@ pub fn parse(engine: &str, file: &str, raw: &[u8]) -> Result<Vec<Span>> {
                 (t, "dialogue")
             }
             "srpgstudio" => {
+                if line.starts_with('}') {
+                    break;
+                }
                 let Some(m) = js.captures(line) else { continue };
                 key = m[1].into();
-                (m.get(2).unwrap().as_str(), "ui")
+                (m.get(2).or_else(|| m.get(3)).unwrap().as_str(), "ui")
             }
             _ => return Err("Định dạng chưa hỗ trợ.".into()),
         };
@@ -263,7 +273,7 @@ pub fn encode(engine: &str, value: &str, mode: usize) -> Result<Vec<u8>> {
     if value.chars().any(char::is_control)
         || value.contains(['\u{2028}', '\u{2029}'])
         || match engine {
-            "srpgstudio" => value.contains(['"', '\\']),
+            "srpgstudio" => value.contains(['"', '\'', '\\']),
             "naninovel" => {
                 value.trim_start().starts_with(['@', ';', '#', '>', '!'])
                     || value.contains(['[', ']', '{', '}'])

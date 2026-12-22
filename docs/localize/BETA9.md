@@ -34,15 +34,15 @@ Chỉ dùng bản sao tạm. Không lưu tài nguyên mẫu trong kho. Mỗi b�
 | WOLF, KiriKiri, GameMaker | 226, 6 và 3. KAG dạng .ks rời và GMLocale trong dự án .yyp. |
 | Cocos2d-x, HTML5, Pixel Game Maker MV, Visual Novel Maker | 2, 3, 1 và 9. Các danh mục có sẵn trong mẫu. |
 | Naninovel | [BomberVisualNovel](https://github.com/Atennop1/BomberVisualNovel/tree/231becb69157130ca6e85a64c503296995735819), MIT. 52 mục từ Assets/Source. Giữ tên người nói và bỏ qua lệnh, dòng có biểu thức. |
+| SRPG Studio | [Phantom-Arche](https://github.com/freezecook/Phantom-Arche/blob/56a2226c6281fb0c2ff3806247656a29629b4cfd/Script/constants/constants-stringtable.js), 248 mục. Kiểm tra chỉ đọc bảng công khai, không phân phối lại. Hỗ trợ chuỗi nháy đơn hoặc kép trên một dòng trong khai báo StringTable. Bỏ qua biểu thức. Cài và gỡ trên mẫu tự viết. |
 | NScripter và ONScripter | [Mẫu kiểm tra 0.txt](https://github.com/weimingtom/onscripter-en-rust/tree/c1e5c24954b2d7da85a4b159a6dd18653cb426a3/onscripter_jp_test), kho MIT. 217 mục. Chỉ thử bộ đọc dữ liệu cục bộ. CP932 từ chối dấu ngoài bảng mã. Dòng kiểu Nhật cần bắt đầu bằng ký tự ngoài ASCII. |
 
-Hai mẫu mới được cài bản vá thử và gỡ trên bản sao, so sánh byte với nguồn. Chưa khởi chạy hai game trong engine. Thử thành công một bộ đọc không có nghĩa tất cả ký tự tiếng Việt sẽ hiển thị được.
+Mẫu Naninovel và NScripter được cài bản vá thử và gỡ trên bản sao, so sánh byte với nguồn. Chưa khởi chạy hai game trong engine. Thử thành công một bộ đọc không có nghĩa tất cả ký tự tiếng Việt sẽ hiển thị được.
 
 ## Bộ đọc thử nghiệm và SDK
 
 Các ca dưới đây dùng mẫu tối thiểu tự viết trong [kiểm thử nguồn](../../crates/patcher/tests/sources.rs). Chưa có bản game hoàn chỉnh được xác minh cho nhóm này.
 
-- SRPG Studio chỉ đọc thuộc tính trên một dòng có giá trị chuỗi nháy kép trong Script/constants/constants-stringtable.js. Bỏ qua biểu thức.
 - RPG Maker Unite chỉ đọc các trường tên, mô tả và thông điệp chọn lọc trong Assets/RPGMaker/Storage có thư mục JSON. Chưa đọc mọi lệnh sự kiện.
 - Với BGI/Ethornell, SiglusEngine, YU-RIS, Artemis và các công cụ cộng đồng, dùng bản xuất JSON được phép chỉnh sửa. Không đọc trực tiếp gói nhị phân của bốn engine này.
 
@@ -58,7 +58,7 @@ Chỉ message được sửa. Với bảng khóa ngôn ngữ, dùng **locales/v1
 
 ## Kiểm thử và hoàn tác
 
-Trên Linux x64, chạy cargo fmt, cargo clippy toàn workspace với cảnh báo thành lỗi, cargo test --workspace --locked, npm run typecheck, npm test, npm run build, kiểm thử Chromium với SQLite, python -m pytest -q cho phần tương thích, PWA và node --test tools/beta.test.mjs. Kết quả cục bộ gồm 101 Rust, 11 UI, 98 tương thích và 3 đóng gói. Bài thử HTTP cục bộ dịch 128 câu giả lập qua bốn kết nối, có lỗi 503, dự phòng và khởi động lại. Ba bước dịch kiểm thử với phản hồi giả lập, chưa dùng khóa trả phí. Xem kiểm thử Windows ở đầu trang.
+Trên Linux x64, chạy cargo fmt, cargo clippy toàn workspace với cảnh báo thành lỗi, cargo test --workspace --locked, npm run typecheck, npm test, npm run build, kiểm thử Chromium với SQLite, python -m pytest -q cho phần tương thích, PWA và node --test tools/beta.test.mjs. Kết quả cục bộ gồm 101 Rust, 11 UI, 98 tương thích và 3 đóng gói. Bài thử HTTP cục bộ dịch 128 câu giả lập qua bốn kết nối, có lỗi 503, dự phòng và khởi động lại. Luồng ba bước qua HTTP cục bộ đã nhận 18 phản hồi giả lập cho 6 câu khi mở lại SQLite sau mỗi câu. Chưa dùng khóa trả phí. Đã thử mở lại bản sao thư viện Beta 8, nhận diện thư mục Steam lồng nhau, gợi ý zh-CN và kiểm tra đủ 178 chữ tiếng Việt trên Noto Sans. Xem kiểm thử Windows ở đầu trang.
 
 **Kiểm tra bản đã cài** đọc nhật ký và đối chiếu từng tệp. Gỡ bản vá, ảnh và phiên thu trước khi cập nhật game. Ngoài MV/MZ cần khớp thư mục, engine, bộ đọc, cặp ngôn ngữ, mã bản dựng và ít nhất một tệp có văn bản giữ nguyên. Câu đổi hoặc thiếu bằng chứng chuyển sang xem lại. Nếu không đủ bằng chứng, giữ dự án cũ và trích xuất riêng. Dùng lịch sử để khôi phục dự án, không dùng để khôi phục game.
 
