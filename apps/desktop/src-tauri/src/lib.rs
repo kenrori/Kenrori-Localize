@@ -7,6 +7,7 @@ pub mod profile;
 pub mod report;
 pub mod story;
 mod studio;
+mod testing;
 pub use profile::icon;
 mod bridge;
 pub use bridge::{Bridge, UnityAction, UnityTools};

@@ -20,7 +20,7 @@ fn category(e: &Entry) -> &'static str {
     if e.skip {
         return "Kỹ thuật";
     }
-    if e.kind == "dialogue" {
+    if matches!(e.kind.as_str(), "dialogue" | "message_literal") {
         return "Hội thoại";
     }
     if e.kind == "choice" {
@@ -152,6 +152,19 @@ impl Library {
             }
             refs.push(json!({"language":if sibling{p.target_lang}else{p.source_lang},"id":other,"rows":rows,"conflicts":conflicts,"match":"Khớp vị trí và ngữ cảnh"}));
         }
+        for column in &mut refs {
+            let matches = column["rows"].as_object().map_or(0, |m| m.len());
+            let conflicts = column["conflicts"].as_object().map_or(0, |m| m.len());
+            let total = entries
+                .iter()
+                .filter(|e| !e.skip && !e.text.trim().is_empty())
+                .count();
+            column["stats"] = json!([
+                matches,
+                conflicts,
+                total.saturating_sub(matches + conflicts)
+            ]);
+        }
         refs.sort_by_key(|c| {
             config
                 .priority
@@ -267,6 +280,9 @@ impl Library {
                 .filter_map(|(key, lang, _)| settings.roles.get(key).map(|s| json!([lang, s])))
                 .collect::<Vec<_>>();
             extra = json!({"tone":settings.emotion,"referenceRoles":roles,"story":if settings.spoiler_safe {""} else {&settings.story},"speech":speech,"referencePriority":order,"speaker":entry.speaker,"nearby":lines,"glossary":terms,"characters":settings.characters,"style":settings.prompt});
+            if settings.examples && extra.to_string().len() < 27000 {
+                extra["reviewedStyleExamples"] = json!(self.0.examples(id, &entry)?);
+            }
             if extra.to_string().len() > 32768 {
                 return Err("Ngữ cảnh quá dài.".into());
             }

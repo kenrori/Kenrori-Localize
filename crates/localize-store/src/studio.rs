@@ -26,6 +26,7 @@ pub struct Details {
 #[derive(Default, Serialize, Deserialize, Debug, Clone)]
 #[serde(default, deny_unknown_fields)]
 pub struct Studio {
+    pub examples: bool,
     pub references: Vec<Uuid>,
     pub locales: Vec<String>,
     pub characters: BTreeMap<String, Character>,

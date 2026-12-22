@@ -9,6 +9,20 @@ use uuid::Uuid;
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Command {
+    Page {
+        from: usize,
+        query: String,
+        todo: bool,
+    },
+    BackupLibrary,
+    PrepareTranslation,
+    Testing {
+        proof: Option<(String, [bool; 4])>,
+    },
+    Layers {
+        digest: String,
+        data: Option<Value>,
+    },
     Save {
         edits: Vec<Edit>,
     },
@@ -66,6 +80,28 @@ pub fn redact(engine: &str, entries: &mut [Entry]) -> BTreeMap<String, Qa> {
 impl Library {
     pub fn editor(&mut self, id: Uuid, command: Command) -> Result<Value> {
         let rows = match command {
+            Command::Page { from, query, todo } => {
+                let (mut entries, next) = self.0.page(id, from, &query, todo)?;
+                let notices = redact(&self.0.engine(id)?, &mut entries);
+                return Ok(json!({"entries":entries,"notices":notices,"next":next}));
+            }
+            Command::BackupLibrary => {
+                self.0.engine(id)?;
+                return Ok(json!(self.0.backup_library()?));
+            }
+            Command::PrepareTranslation => return self.prepare_translation(id),
+            Command::Testing { proof } => return self.testing(id, proof),
+            Command::Layers { digest, data } => {
+                if digest.len() != 64
+                    || !digest.bytes().all(|v| v.is_ascii_hexdigit())
+                    || data.as_ref().is_some_and(|v| {
+                        !v.is_array() || v.as_array().is_some_and(|a| a.len() > 250)
+                    })
+                {
+                    return Err("Kiểm tra lại ảnh và số lớp.".into());
+                }
+                return self.0.note(id, &format!("layers/{digest}"), data.as_ref());
+            }
             Command::FindReviewed { query } => {
                 return Ok(json!(self.0.find_reviewed(id, &query)?))
             }

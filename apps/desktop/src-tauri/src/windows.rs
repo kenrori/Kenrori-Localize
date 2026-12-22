@@ -286,17 +286,20 @@ fn ready(state: State<'_, Session>, window: tauri::WebviewWindow, loaded: usize)
 }
 
 #[tauri::command]
-fn editor(
+async fn editor(
     state: State<'_, Session>,
     id: Uuid,
     command: kenrori_localize::Command,
 ) -> Reply<serde_json::Value> {
-    state
-        .lib
-        .lock()
-        .map_err(message)?
-        .editor(id, command)
-        .map_err(message)
+    let lib = state.lib.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        lib.lock()
+            .map_err(message)?
+            .editor(id, command)
+            .map_err(message)
+    })
+    .await
+    .map_err(message)?
 }
 
 #[tauri::command]
