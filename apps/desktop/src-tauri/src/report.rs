@@ -162,7 +162,9 @@ pub fn inventory(root: &Path, used: &Value, engine: &str) -> Value {
 #[test]
 fn inventory_ignores_saves_and_marks_font_and_container() {
     let d = tempfile::tempdir().unwrap();
-    let p = d.path();
+    // Match the canonical scan root, including the verbatim path prefix on Windows.
+    let root = d.path().canonicalize().unwrap();
+    let p = root.as_path();
     fs::create_dir(p.join("save")).unwrap();
     for f in [
         "save/important.json",
