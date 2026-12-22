@@ -4,7 +4,14 @@ import { invoke } from "@tauri-apps/api/core";
 import { Modal } from "./Modal";
 import { displayPath, engines } from "./presentation";
 import type { Project } from "./App";
-export type Details = { icon: string; note: string; platform: string; version: string };
+export type Details = {
+  appid?: string;
+  cover?: string;
+  icon: string;
+  note: string;
+  platform: string;
+  version: string;
+};
 export function ProjectDetails({
   p,
   close,

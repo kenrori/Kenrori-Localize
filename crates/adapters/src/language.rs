@@ -41,6 +41,9 @@ impl Evidence {
 #[derive(Default)]
 pub(crate) struct Probe {
     pub(crate) languages: BTreeMap<String, usize>,
+    pub(crate) files: BTreeSet<String>,
+    pub(crate) categories: BTreeMap<String, usize>,
+    pub(crate) details: Vec<localize_core::SkippedFile>,
     checked: usize,
     ja: Evidence,
     zh: Evidence,
@@ -54,6 +57,10 @@ pub(crate) struct Probe {
 }
 
 impl Probe {
+    pub(crate) fn classify(&mut self, file: &str, kind: &str) {
+        self.files.insert(file.replace('\\', "/"));
+        *self.categories.entry(kind.into()).or_default() += 1;
+    }
     pub(crate) fn observe(&mut self, s: &str) {
         let s = s.trim();
         if s.is_empty() || !s.chars().any(char::is_alphabetic) {
@@ -185,7 +192,7 @@ impl Probe {
                     .cloned(),
             );
         }
-        json!({"localeCounts":self.languages,"code":code,"kind":kind,"checked":self.checked,"skipped":skipped,"samples":samples,
+        json!({"files":self.files,"categories":self.categories,"exceptions":self.details,"localeCounts":self.languages,"code":code,"kind":kind,"checked":self.checked,"skipped":skipped,"samples":samples,
             "counts":{"zh":self.zh.lines,"ja":self.ja.lines,"ko":self.ko.lines,"en":self.en.lines,"han":self.shared.lines}})
     }
 }
@@ -212,7 +219,11 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
         if matches!(engine, "rpgmaker_mv" | "rpgmaker_mz") {
             crate::parallel::attach(root, &mut project.entries, "und")
         }
-        for e in project.entries.iter().filter(|e| !e.skip) {
+        for e in &project.entries {
+            probe.classify(&e.file, if e.skip { "technical" } else { &e.kind });
+            if e.skip {
+                continue;
+            }
             for key in ["parallel", "parallel_warning"] {
                 if let Some(c) = e.extra.get(key).and_then(Value::as_object) {
                     for lang in c.keys() {

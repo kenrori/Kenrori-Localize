@@ -19,7 +19,20 @@ import { Modal } from "./Modal";
 import { LanguageField, languages, validCode } from "./Language";
 import { type Scan, engines, displayPath, abilities } from "./presentation";
 
+type Skipped = { file: string; reason: string };
 type Profile = {
+  audit?: {
+    used: number;
+    files: number;
+    missed: number;
+    ignored: number;
+    limited: boolean;
+    runtime: string;
+    examples: Skipped[];
+    fonts: { file: string; missing: string | null; tmp: boolean }[];
+  };
+  exceptions?: Skipped[];
+  categories?: Record<string, number>;
   locales?: string[];
   localeCounts?: Record<string, number>;
   title?: string;
@@ -78,7 +91,7 @@ function Evidence({
         Đang phân tích văn bản trong game…
       </div>
     );
-  const { code, samples, checked, skipped, kind, counts } = profile;
+  const { audit, code, samples, checked, skipped, kind, counts } = profile;
   return (
     <div className="evidence" aria-live="polite">
       <div className="finding">
@@ -132,6 +145,62 @@ function Evidence({
               </small>
             ))}
         </div>
+      )}
+      {audit && (
+        <details className="audit">
+          <summary>
+            {audit.runtime && audit.runtime + " · "}
+            {format(audit.used)} tệp có câu · {format(audit.missed)} cần kiểm tra ·{" "}
+            {audit.fonts.length} font
+          </summary>
+          <div className="signals">
+            {Object.entries(profile.categories ?? {}).map(([k, v]) => (
+              <small key={k}>
+                {(
+                  {
+                    technical: "Kỹ thuật",
+                    ui: "Giao diện",
+                    dialogue: "Hội thoại",
+                    choice: "Lựa chọn",
+                    catalog: "Ô ngôn ngữ",
+                    db: "Dữ liệu",
+                  } as Record<string, string>
+                )[k] ?? k}{" "}
+                · {format(v)}
+              </small>
+            ))}
+          </div>
+          <p>
+            Đã xét {format(audit.files)} tệp. Bỏ qua {format(audit.ignored)} mục riêng tư, ẩn
+            hoặc không đọc được. {audit.limited && "Đã chạm giới hạn quét."}
+          </p>
+          <b>Độ phủ tiếng Việt</b>
+          {!audit.fonts.length && (
+            <p>
+              Không thấy bảng ký tự công khai. Kiểm tra font trong game trước khi phát hành.
+            </p>
+          )}
+          {audit.fonts.map((f) => (
+            <div key={f.file}>
+              {f.tmp ? "TMP · " : ""}
+              {f.file}
+              <small>
+                {f.missing === null
+                  ? "Không đọc được font"
+                  : f.missing
+                    ? "Thiếu " + f.missing.length + " · " + f.missing
+                    : "Đủ 178 chữ dựng sẵn"}
+              </small>
+            </div>
+          ))}
+          {!!(skipped || audit.missed) && <b>Tệp cần xem lại · ví dụ</b>}
+          {[...(profile.exceptions ?? []), ...audit.examples].map((e, i) => (
+            <div key={i}>
+              {e.file}
+              <small>{e.reason}</small>
+            </div>
+          ))}
+        </details>
       )}
       {skipped > 0 && (
         <small className="warning">

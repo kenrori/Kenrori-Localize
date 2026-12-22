@@ -24,6 +24,7 @@ import {
   Play,
   Import,
   Moon,
+  Gamepad2,
   ScanSearch,
   Sun,
   X,
@@ -165,11 +166,23 @@ export default function App() {
     correct(undefined);
     setError("");
   }
-  function scan() {
+  const [steam, listGames] =
+    useState<{ appid: string; title: string; build: string; path: string }[]>();
+  const [gameQuery, filterSteam] = useState("");
+  function browseSteam(browse: boolean) {
+    void run(async () => {
+      filterSteam("");
+      listGames(await invoke("steam_library", { browse }));
+    });
+  }
+  function scan(appid?: string) {
     void run(async () => {
       setScanning(true);
       try {
-        setDialog(await invoke<Scan[] | null>("scan_folder"));
+        setDialog(
+          await invoke<Scan[] | null>(appid ? "steam_scan" : "scan_folder", { appid }),
+        );
+        listGames(undefined);
       } finally {
         setScanning(false);
       }
@@ -359,7 +372,60 @@ export default function App() {
               <h1>Thư viện dự án</h1>
             </div>
             <div className="line">
-              <button disabled={busy} className="primary" onClick={scan}>
+              <button disabled={busy} onClick={() => browseSteam(false)}>
+                <Gamepad2 />
+                Steam
+              </button>
+              {steam && (
+                <Modal
+                  title="Thư viện Steam"
+                  icon={Gamepad2}
+                  subtitle="Chỉ đọc thông tin cài đặt có trên máy"
+                  close={() => listGames(undefined)}
+                  busy={busy}
+                  footer={
+                    <button disabled={busy} onClick={() => browseSteam(true)}>
+                      Chọn thư mục Steam khác
+                    </button>
+                  }
+                >
+                  <div className="steam-list">
+                    <input
+                      aria-label="Tìm game Steam"
+                      placeholder="Tên game hoặc AppID"
+                      value={gameQuery}
+                      onChange={(e) => filterSteam(e.target.value)}
+                    />
+                    {error && <p role="alert">{error}</p>}
+                    {!steam.length && (
+                      <p>Không tìm thấy game cài trên máy. Chọn thư mục có chứa steamapps.</p>
+                    )}
+                    {steam
+                      .filter((g) =>
+                        (g.title + " " + g.appid)
+                          .toLowerCase()
+                          .includes(gameQuery.toLowerCase()),
+                      )
+                      .map((g) => (
+                        <button
+                          key={g.path}
+                          disabled={busy}
+                          onClick={() => scan(g.appid)}
+                          title={g.path}
+                        >
+                          <ScanSearch />
+                          <span>
+                            {g.title}
+                            <small>
+                              AppID {g.appid} · {g.build}
+                            </small>
+                          </span>
+                        </button>
+                      ))}
+                  </div>
+                </Modal>
+              )}
+              <button disabled={busy} className="primary" onClick={() => scan()}>
                 {scanning ? <LoaderCircle className="spin" /> : <ScanSearch />}
                 {scanning ? "Đang quét…" : "Quét game"}
               </button>

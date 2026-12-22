@@ -2,7 +2,7 @@ use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use localize_store::Details;
 use std::io::Read;
-fn small(path: &Path, limit: u64) -> Option<Vec<u8>> {
+pub(crate) fn small(path: &Path, limit: u64) -> Option<Vec<u8>> {
     if !path.is_file() || path.is_symlink() || path.canonicalize().ok()? != path {
         return None;
     }
@@ -42,46 +42,132 @@ fn json_file(path: &Path) -> serde_json::Value {
         .and_then(|b| serde_json::from_slice(b.strip_prefix(&[239, 187, 191]).unwrap_or(&b)).ok())
         .unwrap_or_default()
 }
-fn steam(start: &Path) -> Option<(String, String)> {
-    let game = start.ancestors().find(|p| {
-        p.parent().is_some_and(|p| {
-            p.ends_with("common") && p.parent().is_some_and(|s| s.ends_with("steamapps"))
-        })
-    })?;
-    let folder = game.file_name()?.to_str()?;
-    for item in fs::read_dir(game.parent()?.parent()?)
-        .ok()?
-        .flatten()
-        .take(4096)
-    {
-        let file = item.path();
-        if !item
-            .file_name()
-            .to_string_lossy()
-            .starts_with("appmanifest_")
-            || !file.extension().is_some_and(|v| v == "acf")
+
+#[derive(Serialize, Clone)]
+pub struct Game {
+    pub appid: String,
+    pub title: String,
+    pub build: String,
+    pub path: PathBuf,
+}
+fn fields(raw: &str) -> impl Iterator<Item = (&str, &str)> {
+    raw.lines().filter_map(|line| {
+        let mut it = line.trim().strip_prefix('"')?.split('"');
+        let key = it.next()?;
+        if !it.next()?.trim().is_empty() {
+            return None;
+        }
+        Some((key, it.next()?))
+    })
+}
+fn manifests(steamapps: &Path) -> Vec<Game> {
+    let mut out = vec![];
+    if !steamapps.canonicalize().is_ok_and(|v| v == steamapps) {
+        return out;
+    }
+    let Ok(dir) = fs::read_dir(steamapps) else {
+        return out;
+    };
+    for item in dir.flatten().take(4096) {
+        let filename = item.file_name();
+        let Some(id) = filename
+            .to_str()
+            .and_then(|s| s.strip_prefix("appmanifest_")?.strip_suffix(".acf"))
+            .filter(|v| v.parse::<u32>().is_ok() && v.bytes().all(|b| b.is_ascii_digit()))
+        else {
+            continue;
+        };
+        let Some(raw) = small(&item.path(), 512 * 1024).and_then(|b| String::from_utf8(b).ok())
+        else {
+            continue;
+        };
+        let get = |k: &str| {
+            fields(&raw)
+                .find(|(key, _)| *key == k)
+                .map(|x| x.1)
+                .unwrap_or("")
+        };
+        let (folder, title) = (get("installdir"), get("name"));
+        if folder.is_empty()
+            || folder.contains(['/', '\\', ':'])
+            || folder.starts_with('.')
+            || title.trim().is_empty()
+            || title.len() > 512
+            || title.chars().any(char::is_control)
         {
             continue;
         }
-        let Some(raw) = small(&file, 512 * 1024).and_then(|b| String::from_utf8(b).ok()) else {
-            continue;
-        };
-        let value = |key: &str| {
-            raw.lines().find_map(|line| {
-                let mut f = line.split('"');
-                f.next()?;
-                if f.next()? != key {
-                    return None;
-                }
-                f.next()?;
-                f.next()
-            })
-        };
-        if value("installdir").is_some_and(|v| v.eq_ignore_ascii_case(folder)) {
-            return Some((
-                value("name")?.to_owned(),
-                value("buildid").unwrap_or_default().into(),
-            ));
+        let path = steamapps.join("common").join(folder);
+        if path.is_dir() && path.canonicalize().is_ok_and(|v| v == path) {
+            out.push(Game {
+                appid: id.into(),
+                title: title.into(),
+                build: get("buildid").chars().take(30).collect(),
+                path,
+            });
+        }
+    }
+    out
+}
+pub fn steam_library(base: &Path) -> Result<Vec<Game>> {
+    let root = local_path(base, true)?;
+    let apps = if root.ends_with("steamapps") {
+        root
+    } else {
+        root.join("steamapps")
+    };
+    let mut roots = std::collections::BTreeSet::from([apps.clone()]);
+    if let Some(raw) = small(&apps.join("libraryfolders.vdf"), 2 * 1024 * 1024)
+        .and_then(|v| String::from_utf8(v).ok())
+    {
+        for (_, value) in fields(&raw)
+            .filter(|(k, _)| k.eq_ignore_ascii_case("path"))
+            .take(32)
+        {
+            if let Ok(path) = local_path(Path::new(&value.replace(r"\\", r"\")), true) {
+                roots.insert(path.join("steamapps"));
+            }
+        }
+    }
+    let mut games: Vec<_> = roots.iter().flat_map(|p| manifests(p)).take(4096).collect();
+    games.sort_by_key(|g| g.title.to_lowercase());
+    Ok(games)
+}
+fn steam(start: &Path) -> Option<Game> {
+    let game = start
+        .ancestors()
+        .find(|p| p.parent().is_some_and(|p| p.ends_with("steamapps/common")))?;
+    manifests(game.parent()?.parent()?)
+        .into_iter()
+        .find(|g| g.path == game)
+}
+pub fn default_steam() -> Option<PathBuf> {
+    std::env::var_os("ProgramFiles(x86)")
+        .map(|p| PathBuf::from(p).join("Steam"))
+        .filter(|v| v.is_dir())
+}
+fn cover(g: &Game) -> Option<String> {
+    let id = &g.appid;
+    let dir = g.path.ancestors().nth(3)?;
+    for root in [
+        Some(dir.to_owned()),
+        default_steam().and_then(|v| local_path(&v, true).ok()),
+    ]
+    .into_iter()
+    .flatten()
+    {
+        let cache = root.join("appcache/librarycache");
+        for file in [
+            format!("{id}_library_600x900.jpg"),
+            format!("{id}/library_600x900.jpg"),
+            format!("{id}/header.jpg"),
+            format!("{id}_header.jpg"),
+        ] {
+            if let Some(b) = small(&cache.join(file), 256 * 1024)
+                .filter(|v| v.starts_with(&[255, 216, 255]) && v.ends_with(&[255, 217]))
+            {
+                return Some(format!("data:image/jpeg;base64,{}", STANDARD.encode(b)));
+            }
         }
     }
     None
@@ -97,7 +183,7 @@ fn profile(hit: &Detection) -> (String, Details) {
         .find(|s| !matches!(&*s.to_lowercase(), "www" | "data" | "resources" | "app"))
         .unwrap_or(&hit.engine);
     let title = [
-        steam.as_ref().map(|s| s.0.as_str()),
+        steam.as_ref().map(|s| s.title.as_str()),
         system["gameTitle"].as_str(),
         package["window"]["title"].as_str(),
         Some(base),
@@ -127,6 +213,8 @@ fn profile(hit: &Detection) -> (String, Details) {
         title.into(),
         Details {
             icon,
+            appid: steam.as_ref().map(|g| g.appid.clone()).unwrap_or_default(),
+            cover: steam.as_ref().and_then(cover).unwrap_or_default(),
             note: String::new(),
             platform: if steam.is_some() {
                 "Steam".into()
@@ -134,7 +222,7 @@ fn profile(hit: &Detection) -> (String, Details) {
                 String::new()
             },
             version: steam
-                .map(|s| s.1)
+                .map(|s| s.build)
                 .filter(|s| !s.is_empty() && s.len() <= 120)
                 .unwrap_or_else(|| {
                     package["version"]

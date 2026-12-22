@@ -14,6 +14,7 @@ struct Pending {
     data: Vec<u8>,
 }
 struct Session {
+    games: Mutex<Vec<kenrori_localize::profile::Game>>,
     media: Mutex<Option<kenrori_localize::media::Media>>,
     images: std::path::PathBuf,
     lib: Arc<Mutex<Library>>,
@@ -84,6 +85,50 @@ fn import_project(state: State<'_, Session>, token: Uuid, copy: bool) -> Reply<U
     Ok(id)
 }
 
+#[tauri::command]
+async fn steam_library(
+    state: State<'_, Session>,
+    browse: bool,
+) -> Reply<Vec<kenrori_localize::profile::Game>> {
+    let base = if browse {
+        None
+    } else {
+        kenrori_localize::profile::default_steam()
+    };
+    let Some(root) = base.or_else(|| {
+        rfd::FileDialog::new()
+            .set_title("Chọn Steam hoặc SteamLibrary")
+            .pick_folder()
+    }) else {
+        return Ok(vec![]);
+    };
+    let list = tauri::async_runtime::spawn_blocking(move || {
+        kenrori_localize::profile::steam_library(&root).map_err(message)
+    })
+    .await
+    .map_err(message)??;
+    *state.games.lock().map_err(message)? = list.clone();
+    Ok(list)
+}
+#[tauri::command]
+async fn steam_scan(state: State<'_, Session>, appid: String) -> Reply<Vec<Detection>> {
+    let p = state
+        .games
+        .lock()
+        .map_err(message)?
+        .iter()
+        .find(|g| g.appid == appid)
+        .ok_or("Chọn lại game.")?
+        .path
+        .clone();
+    let hits = tauri::async_runtime::spawn_blocking(move || {
+        kenrori_localize::scan_install(&p).map_err(message)
+    })
+    .await
+    .map_err(message)??;
+    *state.scanned.lock().map_err(message)? = hits.clone();
+    Ok(hits)
+}
 #[tauri::command]
 async fn scan_folder(state: State<'_, Session>) -> Reply<Option<Vec<Detection>>> {
     state.scanned.lock().map_err(message)?.clear();
@@ -336,7 +381,9 @@ pub fn start() {
             let dir = if smoke {
                 std::env::temp_dir().join(Uuid::new_v4().to_string())
             } else {
-                app.path().app_local_data_dir()?
+                let exe = std::env::current_exe()?;
+                kenrori_localize::data_dir(&exe, app.path().app_local_data_dir()?)
+                    .map_err(|e| std::io::Error::other(e.to_string()))?
             };
             fs::create_dir_all(&dir)?;
             let mut lib = Library::open(&dir.join("library.sqlite"))
@@ -360,6 +407,7 @@ pub fn start() {
                 }
             }
             app.manage(Session {
+                games: Default::default(),
                 media: Mutex::new(None),
                 images: dir.join("image-backups"),
                 lib: Arc::new(Mutex::new(lib)),
@@ -381,6 +429,8 @@ pub fn start() {
             choose_project,
             import_project,
             scan_folder,
+            steam_library,
+            steam_scan,
             inspect_language,
             correct_source,
             choose_font,

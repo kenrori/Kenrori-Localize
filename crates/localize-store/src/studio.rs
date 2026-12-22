@@ -14,6 +14,8 @@ PRAGMA user_version=6;";
 #[derive(Default, Serialize, Deserialize, Debug)]
 #[serde(default, deny_unknown_fields)]
 pub struct Details {
+    pub appid: String,
+    pub cover: String,
     pub icon: String,
     pub note: String,
     pub platform: String,
@@ -66,6 +68,10 @@ impl Store {
             || name.chars().count() > 160
             || name.chars().any(char::is_control)
             || details.note.len() > 8192
+            || details.appid.len() > 12
+            || !details.appid.bytes().all(|b| b.is_ascii_digit())
+            || details.cover.len() > 360000
+            || (!details.cover.is_empty() && !details.cover.starts_with("data:image/jpeg;base64,"))
             || details.icon.len() > 1500000
             || details.version.len() > 160
             || details.platform.len() > 120
