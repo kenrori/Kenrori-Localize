@@ -38,6 +38,9 @@ pub enum Command {
     Dictionary {
         dictionary: Dictionary,
     },
+    FindReviewed {
+        query: String,
+    },
     Memory {
         segment: String,
     },
@@ -63,6 +66,9 @@ pub fn redact(engine: &str, entries: &mut [Entry]) -> BTreeMap<String, Qa> {
 impl Library {
     pub fn editor(&mut self, id: Uuid, command: Command) -> Result<Value> {
         let rows = match command {
+            Command::FindReviewed { query } => {
+                return Ok(json!(self.0.find_reviewed(id, &query)?))
+            }
             Command::Memory { segment } => return Ok(json!(self.0.memory(id, &segment)?)),
             Command::Dictionary { dictionary } => {
                 self.0.set_dictionary(id, &dictionary)?;

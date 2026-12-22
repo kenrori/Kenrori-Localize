@@ -366,6 +366,10 @@ fn import_rows(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::
 }
 
 #[tauri::command]
+fn live_window(window: tauri::WebviewWindow, enabled: bool) -> Reply<()> {
+    window.set_always_on_top(enabled).map_err(message)
+}
+#[tauri::command]
 fn choose_font() -> Reply<Option<kenrori_localize::Font>> {
     rfd::FileDialog::new()
         .add_filter("Font", &["ttf", "otf"])
@@ -434,6 +438,7 @@ pub fn start() {
             steam_scan,
             inspect_language,
             correct_source,
+            live_window,
             choose_font,
             edition,
             export_catalog,

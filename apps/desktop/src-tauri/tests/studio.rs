@@ -184,6 +184,10 @@ fn embedded_languages_and_shared_reviewed_memory() -> Result<()> {
         serde_json::from_value(json!({"action":"memory","segment":v.entries[0].id}))?,
     )?;
     assert_eq!(matches, json!(["Bắt đầu"]));
+    let command =
+        || serde_json::from_value(json!({"action":"find_reviewed","query":"đầu"})).unwrap();
+    assert_eq!(app.editor(id, command())?[0]["project"], "ref");
+    assert_eq!(app.editor(id, command())?[0]["text"], "Start");
     Ok(())
 }
 

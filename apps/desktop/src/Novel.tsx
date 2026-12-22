@@ -152,6 +152,13 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
     [status, note] = useState("");
   const [art, assign] = useState<Record<string, number>>({}),
     [follow, sync] = useState(false);
+  const [onTop, pin] = useState(false);
+  useEffect(
+    () => () => {
+      if (onTop) void invoke("live_window", { enabled: false }).catch(() => {});
+    },
+    [onTop],
+  );
   const primary = useFont(report),
     fallback = useFont(report);
   const fontKey = "game-font-" + p.id + "-" + p.target;
@@ -474,6 +481,7 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
         </aside>
       )}
       <section className="vn-center" aria-label="Visual Novel Editor">
+        {onTop && <button onClick={() => pin(false)}>Bỏ ghim trên game</button>}
         <div className="stage-toolbar">
           {hidden && !focus && (
             <button title="Hiện cảnh" onClick={files}>
@@ -794,6 +802,23 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
                   gói.
                 </small>
               )}
+              <label className="tick">
+                <input
+                  type="checkbox"
+                  checked={onTop}
+                  onChange={(ev) => {
+                    const enabled = ev.target.checked;
+                    if (!enabled) {
+                      pin(false);
+                      return;
+                    }
+                    void invoke("live_window", { enabled })
+                      .then(() => pin(true))
+                      .catch((err) => report(String(err)));
+                  }}
+                />
+                Ghim trình biên tập trên cửa sổ game
+              </label>
               <label className="tick">
                 <input
                   type="checkbox"
