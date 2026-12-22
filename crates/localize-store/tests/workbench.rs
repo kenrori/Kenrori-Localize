@@ -41,3 +41,35 @@ fn migrate_eight_page_and_back_up_without_losing_edits() -> Result<()> {
     assert_eq!(copy.source(id)?, raw);
     Ok(())
 }
+
+#[test]
+fn recovery_checks_the_entire_row_and_never_commits_a_draft() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("library.sqlite");
+    let mut db = Store::open(&path)?;
+    let data = json!({"engine":"renpy","source_lang":"en","target_lang":"vi","entries":[{"file":"game/a.rpy","text":"Hello","id":"a"}]});
+    let id = db.import_bytes(&serde_json::to_vec(&data)?, "a", false)?;
+    db.quick_draft(id, Some(("a".into(), 0, "Chào bạn".into())), false)?;
+    drop(db);
+    let mut db = Store::open(&path)?;
+    let incoming = db.quick_draft(id, None, false)?;
+    assert_eq!(incoming["conflict"], false);
+    assert_eq!(incoming["draft"], "Chào bạn");
+    assert_eq!(db.project(id)?.entries[0].translation, "");
+    db.edit(
+        id,
+        &[Edit {
+            id: "a".into(),
+            revision: 0,
+            translation: "Xin chào".into(),
+            reviewed: true,
+        }],
+    )?;
+    assert_eq!(db.quick_draft(id, None, false)?["conflict"], true);
+    assert!(db
+        .quick_draft(id, Some(("a".into(), 0, "Chào".into())), false)
+        .is_err());
+    db.quick_draft(id, None, true)?;
+    assert_eq!(db.quick_draft(id, None, false)?, serde_json::Value::Null);
+    Ok(())
+}

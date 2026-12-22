@@ -136,9 +136,11 @@ impl Library {
             .get("build_id")
             .and_then(Value::as_str)
             .unwrap_or_default();
-        let grade = if !supports_patch(&p.engine) && !trial_available(&p) {
+        let grade = if !supports_patch(&p.engine)
+            && !matches!(p.engine.as_str(), "rpgmaker_mv" | "rpgmaker_mz")
+        {
             "Unsupported"
-        } else if build.is_empty() || total == 0 {
+        } else if build.is_empty() || total == 0 || (!can_patch(&p) && !trial_available(&p)) {
             "Untested"
         } else if !stages[0] || done == 0 {
             "Bronze"

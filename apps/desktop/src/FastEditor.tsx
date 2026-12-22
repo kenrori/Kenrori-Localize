@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { Zap, Search, ChevronLeft, ChevronRight, Save, CheckCheck } from "lucide-react";
 import { Modal } from "./Modal";
 import type { Project, Entry } from "./App";
+type Draft = { draft: string; key: string; from: number; conflict: boolean };
 type Page = {
   entries: Entry[];
   next: number | null;
@@ -19,6 +20,8 @@ export function FastEditor({ p, close }: { p: Project; close: (full: boolean) =>
     [draft, type] = useState(""),
     [status, say] = useState(""),
     [applied, apply] = useState({ todo: false, query: "" });
+  const [recovery, recover] = useState<Draft | null>(null);
+  const queue = useRef(Promise.resolve());
   const command = <T,>(command: object) => invoke<T>("editor", { id: p.id, command });
   const row = page?.entries[index],
     dirty = !!row && draft !== row.translation;
@@ -51,7 +54,62 @@ export function FastEditor({ p, close }: { p: Project; close: (full: boolean) =>
       apply(opts);
     });
   }
-  useEffect(() => load([0]), [p.id]);
+  useEffect(() => {
+    void run(async () => {
+      const saved = await command<Draft | null>({ action: "quick_draft" });
+      recover(saved);
+      const data = await command<Page>({ action: "page", from: 0, query: "", todo: false });
+      set(data);
+      type(data.entries[0]?.translation ?? "");
+    });
+  }, [p.id]);
+  const discard = async () => {
+    await queue.current;
+    await command({ action: "quick_draft", discard: true });
+    recover(null);
+  };
+  useEffect(() => {
+    if (!row || !dirty || busy || recovery) return;
+    let current = true;
+    const timer = setTimeout(() => {
+      queue.current = queue.current
+        .then(async () => {
+          await command({ action: "quick_draft", write: [row.id, row.revision, draft] });
+          if (current) say("Đã giữ bản nháp tạm");
+        })
+        .catch((e) => {
+          if (current) warn(String(e));
+        });
+    }, 400);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [row, dirty, draft, busy, recovery]);
+  function restore() {
+    void run(async () => {
+      const fresh = await command<Draft | null>({ action: "quick_draft" });
+      if (!fresh || fresh.conflict) {
+        recover(fresh);
+        return;
+      }
+      const data = await command<Page>({
+        action: "page",
+        from: fresh.from,
+        query: "",
+        todo: false,
+      });
+      if (data.entries[0]?.id !== fresh.key) throw Error("Câu gốc đã thay đổi.");
+      set(data);
+      jump([fresh.from]);
+      select(0);
+      apply({ todo: false, query: "" });
+      filter(false);
+      find("");
+      type(fresh.draft);
+      recover(null);
+    });
+  }
   function save(reviewed: boolean) {
     if (!row || !page) return;
     void run(async () => {
@@ -67,6 +125,7 @@ export function FastEditor({ p, close }: { p: Project; close: (full: boolean) =>
         notices: { ...page.notices, ...changes.notices },
       });
       type(saved.translation);
+      await discard();
       say(reviewed ? "Đã duyệt" : "Đã lưu");
     });
   }
@@ -133,6 +192,24 @@ export function FastEditor({ p, close }: { p: Project; close: (full: boolean) =>
           Tìm
         </button>
       </form>
+      {recovery && (
+        <section>
+          <b>
+            {recovery.conflict
+              ? "Dữ liệu đã thay đổi · Chỉ xem bản nháp trước"
+              : "Có bản nháp chưa lưu"}
+          </b>
+          <p>{recovery.draft}</p>
+          {!recovery.conflict && (
+            <button disabled={busy} onClick={restore}>
+              Khôi phục bản nháp
+            </button>
+          )}
+          <button disabled={busy} onClick={() => void run(discard)}>
+            Bỏ bản nháp tạm
+          </button>
+        </section>
+      )}
       {error && <p role="alert">{error}</p>}
       {busy && <p role="status">Đang xử lý…</p>}
       {page && !page.entries.length && <p>Không có câu phù hợp.</p>}
@@ -167,19 +244,21 @@ export function FastEditor({ p, close }: { p: Project; close: (full: boolean) =>
             </small>
             <p>{row.text}</p>
             <textarea
-              disabled={busy || row.skip}
+              disabled={busy || !!recovery || row.skip}
               aria-label="Bản dịch nhanh"
               rows={5}
               value={draft}
               onChange={(ev) => {
                 say("");
-                type(ev.target.value);
+                const newValue = ev.target.value;
+                type(newValue);
+                if (newValue === row.translation) void run(discard);
               }}
             />
             {note && <small>{[...note.errors, ...note.warnings].join(" · ")}</small>}
             <p role="status">
               {dirty
-                ? "Có thay đổi chưa lưu"
+                ? status || "Có thay đổi chưa lưu"
                 : status || (row.skip ? "Bỏ qua" : row.reviewed ? "Đã duyệt" : "")}
             </p>
             <div className="quick-search">
@@ -187,8 +266,10 @@ export function FastEditor({ p, close }: { p: Project; close: (full: boolean) =>
                 <button
                   disabled={busy}
                   onClick={() => {
-                    type(row.translation);
-                    warn("");
+                    void run(async () => {
+                      await discard();
+                      type(row.translation);
+                    });
                   }}
                 >
                   Hủy sửa
@@ -200,7 +281,7 @@ export function FastEditor({ p, close }: { p: Project; close: (full: boolean) =>
               </button>
               <button
                 className="primary"
-                disabled={busy || row.skip || !draft.trim()}
+                disabled={busy || !!recovery || row.skip || !draft.trim()}
                 onClick={() => save(true)}
               >
                 <CheckCheck />

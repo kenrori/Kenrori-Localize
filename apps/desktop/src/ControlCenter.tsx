@@ -1,3 +1,4 @@
+import { engines } from "./presentation";
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -133,7 +134,7 @@ export function ControlCenter({
       subtitle={
         p.name +
         " · " +
-        p.engine +
+        (engines[p.engine] ?? p.engine) +
         " · " +
         p.source.toUpperCase() +
         " → " +
@@ -182,7 +183,14 @@ export function ControlCenter({
               [number(report.total), "Câu có thể dịch"],
               [number(report.missing), "Chưa dịch"],
               [number(report.reviewed), "Đã duyệt"],
-              [report.grade, "Tương thích"],
+              [
+                report.grade === "Untested"
+                  ? "Chưa thử"
+                  : report.grade === "Unsupported"
+                    ? "Chưa hỗ trợ"
+                    : report.grade,
+                "Tương thích",
+              ],
             ].map(([value, label]) => (
               <div key={label}>
                 <strong>{value}</strong>

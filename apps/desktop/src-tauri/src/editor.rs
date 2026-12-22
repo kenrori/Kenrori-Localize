@@ -14,6 +14,10 @@ pub enum Command {
         query: String,
         todo: bool,
     },
+    QuickDraft {
+        write: Option<(String, u64, String)>,
+        discard: Option<bool>,
+    },
     BackupLibrary,
     PrepareTranslation,
     Testing {
@@ -88,6 +92,9 @@ impl Library {
                 let (mut entries, next) = self.0.page(id, from, &query, todo)?;
                 let notices = redact(&self.0.engine(id)?, &mut entries);
                 return Ok(json!({"entries":entries,"notices":notices,"next":next}));
+            }
+            Command::QuickDraft { write, discard } => {
+                return self.0.quick_draft(id, write, discard.unwrap_or(false))
             }
             Command::BackupLibrary => {
                 self.0.engine(id)?;

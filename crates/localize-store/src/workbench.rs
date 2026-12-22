@@ -82,6 +82,53 @@ impl Store {
         }
         Ok(out)
     }
+    // A recovery record is a suggestion, never an edit. Verify the entire original
+    // entry and the language pair again after reopening or updating the game.
+    pub fn quick_draft(
+        &self,
+        id: Uuid,
+        write: Option<(String, u64, String)>,
+        discard: bool,
+    ) -> Result<Value> {
+        const SLOT: &str = "quick-draft";
+        if discard {
+            return self.note(id, SLOT, Some(&Value::Null));
+        }
+        let original = self.note(id, SLOT, None)?;
+        let key = if let Some((key, _, _)) = &write {
+            key.as_str()
+        } else if let Some(key) = original["key"].as_str() {
+            key
+        } else {
+            return Ok(Value::Null);
+        };
+        let record=self.db.query_row("SELECT s.ordinal,s.data,json_array(json_extract(p.metadata,'$.engine'),json_extract(p.metadata,'$.build_id'),json_extract(p.metadata,'$.source_lang')),coalesce(json_extract(p.metadata,'$.target_lang'),'') FROM segments s JOIN live_projects p ON p.id=s.project_id WHERE s.project_id=? AND s.legacy_id=?",params![id.to_string(),key],|r|Ok((r.get::<_,usize>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,String>(3)?)));
+        let (ordinal, raw, source, target) = match record {
+            Err(rusqlite::Error::QueryReturnedNoRows) if write.is_none() => {
+                return Ok(json!({"draft":original["draft"],"conflict":true}))
+            }
+            other => other?,
+        };
+        let entry: Entry = serde_json::from_str(&raw)?;
+        let digest = format!(
+            "{:x}",
+            Sha256::digest(serde_json::to_vec(&(&source, &target, &entry))?)
+        );
+        if let Some((_, revision, draft)) = &write {
+            if entry.skip || entry.revision != *revision {
+                return Err("Câu gốc đã thay đổi.".into());
+            }
+            let data = json!({"key":key,"draft":draft,"digest":digest});
+            self.note(id, SLOT, Some(&data))?;
+            return Ok(Value::Null);
+        }
+        if original["draft"] == entry.translation {
+            return self.note(id, SLOT, Some(&Value::Null));
+        }
+        Ok(
+            json!({"draft":original["draft"],"key":key,"from":ordinal,"conflict":original["digest"]!=digest}),
+        )
+    }
     pub fn backup_library(&self) -> Result<String> {
         let file = self.db.path().ok_or("Cần thư viện trên ổ đĩa.")?;
         let parent = Path::new(file).parent().ok_or("Thiếu thư mục dữ liệu.")?;

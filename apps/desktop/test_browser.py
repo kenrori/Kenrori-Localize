@@ -169,7 +169,14 @@ def main(studio=False):
             quick=page.get_by_label("Bản dịch nhanh")
             old=quick.input_value()
             quick.fill("Bản nháp mới")
+            text("Đã giữ bản nháp tạm").wait_for()
+            page.reload()
+            text("Mở nhanh").first.click()
+            text("Khôi phục bản nháp").click()
+            text("Hủy sửa").wait_for()
+            assert quick.input_value()=="Bản nháp mới"
             text("Hủy sửa").click()
+            text("Hủy sửa").wait_for(state="hidden")
             assert quick.input_value()==old
             page.get_by_placeholder("Tìm câu, bản dịch hoặc mã câu").fill("Bắt")
             page.locator(".quick-search").get_by_role("button", name="Tìm", exact=True).click()
