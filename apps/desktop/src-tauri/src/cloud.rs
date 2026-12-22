@@ -161,14 +161,26 @@ impl Service {
         Ok(s.into())
     }
     pub fn send(&self, t: &Task, draft: Option<&str>, key: &str) -> Result<String> {
+        Ok(self.send_measured(t, draft, key)?.0)
+    }
+    pub fn send_measured(
+        &self,
+        t: &Task,
+        draft: Option<&str>,
+        key: &str,
+    ) -> Result<(String, Option<u64>)> {
         let address = self.address()?;
-        if !self.local() && (key.is_empty() || !key.bytes().all(|b| b.is_ascii_graphic())) {
-            return Err("Hãy lưu khóa API hợp lệ.".into());
-        }
         self.post(t, draft, key, &address)
     }
-    fn post(&self, t: &Task, draft: Option<&str>, key: &str, address: &str) -> Result<String> {
-        self.parse(t, &self.raw(&self.body(t, draft)?, key, address, 3)?)
+    fn post(
+        &self,
+        t: &Task,
+        draft: Option<&str>,
+        key: &str,
+        address: &str,
+    ) -> Result<(String, Option<u64>)> {
+        let reply = self.raw(&self.body(t, draft)?, key, address, 3)?;
+        Ok((self.parse(t, &reply)?, crate::batch::usage(&reply)))
     }
     pub(crate) fn raw(
         &self,
@@ -295,7 +307,7 @@ mod tests {
                 write!(stream,"HTTP/1.1 {status}\r\nRetry-After: 0\r\nLocation: http://127.0.0.1:1/\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{answer}",answer.len()).unwrap();
             }
         });
-        assert_eq!(service.post(&task, None, "sample-key", &url)?, "Bắt đầu");
+        assert_eq!(service.post(&task, None, "sample-key", &url)?.0, "Bắt đầu");
         assert!(service.post(&task, None, "sample-key", &url).is_err());
         server.join().unwrap();
         Ok(())

@@ -759,6 +759,7 @@ async fn translate(
     segment: Option<String>,
     revision: Option<u64>,
     draft: Option<String>,
+    measured: Option<bool>,
 ) -> Reply<serde_json::Value> {
     let lib = state.lib.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -767,10 +768,13 @@ async fn translate(
             .map_err(message)?
             .task(id, segment.as_deref(), revision, service.context)
             .map_err(message)?;
-        let value = service
-            .send(&task, draft.as_deref(), &secret(&service)?)
+        let (value, tokens) = service
+            .send_measured(&task, draft.as_deref(), &secret(&service)?)
             .map_err(message)?;
         if segment.is_some() {
+            if measured == Some(true) {
+                return Ok(serde_json::json!({"value":value,"tokens":tokens}));
+            }
             return Ok(serde_json::json!(value));
         }
         let mut db = lib.lock().map_err(message)?;

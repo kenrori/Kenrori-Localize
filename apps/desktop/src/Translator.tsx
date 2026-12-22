@@ -459,19 +459,49 @@ export function Translator({
       lock(false);
     }
   }
-  function ask(s: Service, draft?: string) {
-    return run(async () => {
-      const value = await invoke<string>("translate", {
+  async function requestAnswer(s: Service, draft?: string) {
+    const started = performance.now();
+    const { value, tokens } = await invoke<{ value: string; tokens: number | null }>(
+      "translate",
+      {
         id: p.id,
         service: s,
         segment: e.id,
         revision: e.revision,
         draft,
-      });
-      set((old) => [
-        ...old,
-        { value, label: providers[s.provider] + (draft ? " · Soát dịch" : "") },
+        measured: true,
+      },
+    );
+    const elapsed = ((performance.now() - started) / 1000).toFixed(2);
+    const unitPrice = Number(s === primary ? price : reviewRate);
+    const count =
+      tokens ??
+      Math.ceil((e.text.length + value.length + (draft?.length ?? 0)) / 2) +
+        90 +
+        (s.context ? 400 : 0);
+    const label = [
+      providers[s.provider],
+      s.model,
+      draft ? "Soát dịch" : "",
+      elapsed + " giây",
+      (tokens == null ? "≈ " : "") + count + " token",
+      unitPrice > 0 ? "≈ " + ((unitPrice * count) / 1e6).toFixed(6) + " USD" : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    set((old) => [...old, { value, label }]);
+  }
+  function ask(s: Service, draft?: string) {
+    return run(() => requestAnswer(s, draft));
+  }
+  function compareBoth() {
+    return run(async () => {
+      const results = await Promise.allSettled([
+        requestAnswer(primary),
+        requestAnswer(secondary),
       ]);
+      const failed = results.find((r) => r.status === "rejected");
+      if (failed?.status === "rejected") throw failed.reason;
     });
   }
   function batch(resume: boolean) {
@@ -796,8 +826,37 @@ export function Translator({
                   label="Dịch vụ đối chiếu"
                   run={run}
                 />
+                <label>
+                  Đơn giá đối chiếu · USD / triệu token
+                  <input
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    value={reviewRate}
+                    onChange={(ev) => reviewPrice(ev.target.value)}
+                  />
+                </label>
+                <small>
+                  So sánh gửi cùng câu đến cả hai dịch vụ. Chi phí theo đơn giá đã nhập, thời
+                  gian gồm cả kết nối. Không tự lưu kết quả vào bản dịch.
+                </small>
                 <div className="line">
-                  <button disabled={!valid(secondary)} onClick={() => ask(secondary)}>
+                  <button
+                    disabled={
+                      e.skip ||
+                      !valid(primary) ||
+                      !valid(secondary) ||
+                      Number(reviewRate) < 0 ||
+                      Number(price) < 0
+                    }
+                    onClick={compareBoth}
+                  >
+                    Gửi cho cả hai để so sánh
+                  </button>
+                  <button
+                    disabled={!valid(secondary) || e.skip}
+                    onClick={() => ask(secondary)}
+                  >
                     Dịch độc lập
                   </button>
                   <button

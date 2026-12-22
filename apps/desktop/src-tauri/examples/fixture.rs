@@ -155,6 +155,8 @@ Heal 100 HP[p]"##,
                 )?;
                 if args["segment"].is_null() {
                     app.finish(id(), &task.entry, "Tạm biệt")?
+                } else if args["measured"] == true {
+                    json!({"value":"Xin chào","tokens":42})
                 } else {
                     json!("Xin chào")
                 }

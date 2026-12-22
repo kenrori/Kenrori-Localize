@@ -143,7 +143,7 @@ fn answers(s: &Service, tasks: &[Task], data: &Value) -> Result<Vec<String>> {
     }
     Ok(values)
 }
-fn usage(v: &Value) -> Option<u64> {
+pub(crate) fn usage(v: &Value) -> Option<u64> {
     let u = &v["usage"];
     u["total_tokens"]
         .as_u64()
