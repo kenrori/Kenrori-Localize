@@ -144,7 +144,9 @@ export function Workspace({
     () => localStorage.getItem(prefix + "hideFiles") === "true",
   );
   const [font, size] = useState(() => {
-    const saved = Number(localStorage.getItem(prefix + "textSize") ?? localStorage.getItem("textSize"));
+    const saved = Number(
+      localStorage.getItem(prefix + "textSize") ?? localStorage.getItem("textSize"),
+    );
     return [15, 17, 19, 21, 23].includes(saved) ? saved : 17;
   });
   const [search, searchFor] = useState("");
@@ -254,7 +256,7 @@ export function Workspace({
           : keys === "Page"
             ? ["PageDown", "PageUp"]
             : ["ArrowDown", "ArrowUp"];
-      const code=e.code || e.key;
+      const code = e.code || e.key;
       if ([next, prev].includes(code)) {
         e.preventDefault();
         go(code === next ? after : before);

@@ -336,6 +336,19 @@ impl Library {
         if root.canonicalize()? != root || root.to_string_lossy() != p.root {
             return Err("Hãy chọn lại đúng bản cài ban đầu.".into());
         }
+        if can_patch(&p) {
+            if [".kenrori-localize", ".kenrori-session"]
+                .iter()
+                .any(|d| root.join(d).symlink_metadata().is_ok())
+            {
+                return Err("Gỡ bản vá và tắt thu câu trước khi cập nhật.".into());
+            }
+            let hit = scan_install(root)?
+                .into_iter()
+                .find(|h| h.root == root && h.engine == p.engine)
+                .ok_or("Thiếu bằng chứng engine ban đầu.")?;
+            return hit.read(&p.source_lang, &p.target_lang);
+        }
         let mut candidate =
             localize_adapters::clean_extract(root, &p.engine, &p.source_lang, &p.target_lang)?;
         localize_adapters::parallel::attach(root, &mut candidate.entries, &p.source_lang);
@@ -366,6 +379,13 @@ fn can_patch(p: &localize_core::Project) -> bool {
             || p.extra.get("adapter").and_then(|v| v.as_str()) == Some("unity-v2"))
 }
 impl Library {
+    pub fn patch_status(&self, id: Uuid, root: &Path) -> Result<serde_json::Value> {
+        let p = self.0.project(id)?;
+        if !can_patch(&p) || root.canonicalize()?.to_string_lossy() != p.root {
+            return Err("Hãy chọn đúng game.".into());
+        }
+        localize_patcher::status(root)
+    }
     pub fn native_patch(
         &self,
         id: Uuid,

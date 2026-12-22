@@ -171,3 +171,43 @@ fn p0_legacy_same_slug_and_stale_csv() {
         "Hồi 100 HP"
     );
 }
+#[test]
+fn new_script_build_requires_identical_resource_and_freezes_history() -> localize_store::Result<()>
+{
+    let tmp = tempfile::tempdir()?;
+    let path = tmp.path().join("novel");
+    let dir = path.join("Assets/Source");
+    fs::create_dir_all(&dir)?;
+    fs::write(dir.join("Menu.nani"), "Shop: Welcome")?;
+    fs::write(dir.join("Story.nani"), "Sky: Hello")?;
+    let game = kenrori_localize::scan(&path)?.remove(0);
+    let mut lib = kenrori_localize::Library::open(&tmp.path().join("library.sqlite"))?;
+    let id = lib.extract_game(&game, "en", "vi")?;
+    fs::write(dir.join("Story.nani"), "Sky: Goodbye\nMoon: Farewell")?;
+    let plan = lib.preview_update(id, &game.root)?;
+    assert_eq!(plan.counts, [1, 1, 1, 0, 0]);
+    fs::write(dir.join("Story.nani"), "Sky: Hello there")?;
+    assert!(lib.apply_update(id, &game.root, &plan.token).is_err());
+    let plan = lib.preview_update(id, &game.root)?;
+    lib.apply_update(id, &game.root, &plan.token)?;
+    let history = lib.history(id)?;
+    assert_eq!(history.len(), 2);
+    assert!(lib
+        .open_project(id)?
+        .entries
+        .iter()
+        .any(|e| e.needs_review && e.text == "Hello there"));
+    fs::write(dir.join("Story.nani"), "Sky: End")?;
+    fs::write(dir.join("Menu.nani"), "Shop: New Game")?;
+    assert!(lib.preview_update(id, &game.root).is_err());
+    lib.restore(
+        id,
+        history.iter().find(|s| s.build == plan.from).unwrap().id,
+    )?;
+    assert!(lib
+        .open_project(id)?
+        .entries
+        .iter()
+        .any(|e| e.text == "Hello"));
+    Ok(())
+}

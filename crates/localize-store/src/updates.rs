@@ -44,28 +44,62 @@ fn field<'a>(p: &'a Project, k: &str) -> Result<&'a str> {
         .filter(|v| !v.is_empty())
         .ok_or_else(|| "Thiếu bằng chứng bản cài. Hãy trích xuất lại từ bản sạch.".into())
 }
+fn native(p: &Project) -> bool {
+    matches!(
+        p.extra.get("adapter").and_then(Value::as_str),
+        Some("text-v1" | "extended-v1" | "unity-v2")
+    )
+}
 fn validate(old: &Project, new: &Project) -> Result<()> {
     if old.root.is_empty()
         || old.root != new.root
         || old.engine != new.engine
         || old.source_lang != new.source_lang
         || old.target_lang != new.target_lang
-        || old.extra.get("game_identity") != new.extra.get("game_identity")
-        || old
-            .extra
-            .get("game_identity")
-            .and_then(|v| v[0].as_str())
-            .is_none_or(|s| s.trim().is_empty())
         || field(old, "adapter")? != field(new, "adapter")?
-        || field(old, "platform")? != field(new, "platform")?
         || new.entries.is_empty()
     {
         return Err("Sai game, bản cài, engine hoặc cặp ngôn ngữ.".into());
     }
-    for p in [old, new] {
-        let manifest = p.extra.get("manifest").ok_or("Thiếu danh sách tệp gốc.")?;
-        if field(p, "build_id")? != hash(&serde_json::to_vec(manifest)?) {
-            return Err("Sai mã bản dựng.".into());
+    if native(old) {
+        let sources = |p: &Project| -> Result<()> {
+            let m = p.extra.get("source_hashes").ok_or("Thiếu nguồn.")?;
+            if !m.is_object() || field(p, "build_id")? != hash(&serde_json::to_vec(m)?) {
+                return Err("Mã nguồn không khớp.".into());
+            }
+            Ok(())
+        };
+        sources(old)?;
+        sources(new)?;
+        // A known source file must still be byte-identical, in the same relative location.
+        let files = old.extra["source_hashes"].as_object().unwrap();
+        let anchor = old.entries.iter().any(|e| {
+            !e.skip
+                && !e.text.trim().is_empty()
+                && files.get(&e.file).is_some_and(|h| {
+                    h.as_str().is_some_and(|s| s.len() == 64)
+                        && &new.extra["source_hashes"][&e.file] == h
+                })
+        });
+        if !anchor {
+            return Err("Không có tệp văn bản gốc trùng khớp để xác nhận bản cài. Hãy trích xuất thành dự án mới.".into());
+        }
+    } else {
+        if old.extra.get("game_identity") != new.extra.get("game_identity")
+            || old
+                .extra
+                .get("game_identity")
+                .and_then(|v| v[0].as_str())
+                .is_none_or(|v| v.trim().is_empty())
+            || field(old, "platform")? != field(new, "platform")?
+        {
+            return Err("Sai game hoặc nền tảng.".into());
+        }
+        for p in [old, new] {
+            let manifest = p.extra.get("manifest").ok_or("Thiếu danh sách tệp gốc.")?;
+            if field(p, "build_id")? != hash(&serde_json::to_vec(manifest)?) {
+                return Err("Sai mã bản dựng.".into());
+            }
         }
     }
     if field(old, "build_id")? == field(new, "build_id")? {
@@ -77,10 +111,12 @@ fn validate(old: &Project, new: &Project) -> Result<()> {
 fn diff(old: &Project, mut new: Project) -> Result<(Plan, Project)> {
     validate(old, &new)?;
     new.project_id = old.project_id;
-    new.extra.insert(
-        "installation_id".into(),
-        json!(field(old, "installation_id")?),
-    );
+    if !native(old) {
+        new.extra.insert(
+            "installation_id".into(),
+            json!(field(old, "installation_id")?),
+        );
+    }
     let mut digest = Sha256::new();
     digest.update(serde_json::to_vec(old)?);
     digest.update(serde_json::to_vec(&new)?);
@@ -136,6 +172,11 @@ fn diff(old: &Project, mut new: Project) -> Result<(Plan, Project)> {
             Some(p)
                 if totals[&(e.file.clone(), e.text.clone())] == 1
                     && by_text[&(e.file.clone(), e.text.clone())].is_empty()
+                    && (!native(old)
+                        || p.id == e.id
+                            && p.loc == e.loc
+                            && p.extra.get("scene") == e.extra.get("scene")
+                            && p.extra.get("object_id") == e.extra.get("object_id"))
                     && p.kind == e.kind
                     && p.speaker == e.speaker
                     && p.extra.get("context") == e.extra.get("context")

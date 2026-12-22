@@ -423,6 +423,7 @@ pub fn start() {
             editor,
             suggest,
             native_patch,
+            patch_status,
             unity_tools,
             export_rows,
             import_rows,
@@ -480,7 +481,7 @@ pub fn start() {
 #[tauri::command]
 fn preview_update(state: State<'_, Session>, id: Uuid) -> Reply<Option<localize_store::Plan>> {
     let Some(root) = rfd::FileDialog::new()
-        .set_title("Chọn lại bản game sạch chứa data và js")
+        .set_title("Chọn đúng bản cài sạch sau khi cập nhật game")
         .pick_folder()
     else {
         return Ok(None);
@@ -550,6 +551,23 @@ async fn suggest(
         .map_err(|_| "Không thể tạo gợi ý.".to_owned())?
 }
 
+#[tauri::command]
+fn patch_status(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::Value>> {
+    let Some(path) = rfd::FileDialog::new()
+        .set_title("Chọn lại bản cài để kiểm tra")
+        .pick_folder()
+    else {
+        return Ok(None);
+    };
+    let root = local_path(&path, true).map_err(message)?;
+    state
+        .lib
+        .lock()
+        .map_err(message)?
+        .patch_status(id, &root)
+        .map(Some)
+        .map_err(message)
+}
 #[tauri::command]
 fn native_patch(
     state: State<'_, Session>,

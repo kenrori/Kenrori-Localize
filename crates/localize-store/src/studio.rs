@@ -14,7 +14,9 @@ PRAGMA user_version=6;";
 #[derive(Default, Serialize, Deserialize, Debug)]
 #[serde(default, deny_unknown_fields)]
 pub struct Details {
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub appid: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub cover: String,
     pub icon: String,
     pub note: String,

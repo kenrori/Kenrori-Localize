@@ -29,11 +29,15 @@ fn roundtrip(engine: &str, files: &[(&str, &str)], translation: &str) -> Result<
     e.translation = translation.into();
     let patch = create(&p, "9", "local", true)?;
     install(&root, &patch)?;
+    let status = localize_patcher::status(&root)?;
+    assert_eq!(status["installed"], true);
+    assert_eq!(status["conflicts"], serde_json::json!([]));
     assert_eq!(
         fs::read_to_string(&path)?,
         before.replace("Welcome", translation)
     );
     remove(&root)?;
+    assert_eq!(localize_patcher::status(&root)?["installed"], false);
     for (path, body) in files {
         assert_eq!(fs::read_to_string(root.join(path))?, *body)
     }

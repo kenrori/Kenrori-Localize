@@ -1,6 +1,6 @@
 //! Offline delta packages. The archive is created here and never extracted by this program.
 mod journal;
-pub use journal::{install, remove, repair, unity};
+pub use journal::{install, remove, repair, status, unity};
 use localize_core::{qa, Project};
 pub use localize_store::Result;
 use serde::{Deserialize, Serialize};

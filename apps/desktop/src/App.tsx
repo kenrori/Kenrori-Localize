@@ -312,7 +312,7 @@ export default function App() {
               {v.native_patch && (
                 <NativePatch id={p.id} engine={p.engine} disabled={busy || blocked} />
               )}
-              {v.trial_available && (
+              {(v.trial_available || v.native_patch) && (
                 <Updates id={p.id} disabled={blocked || busy} reload={() => open(p)} />
               )}
               {v.trial_available && (
