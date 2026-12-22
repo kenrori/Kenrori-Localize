@@ -106,7 +106,13 @@ export function Studio({
   novel: boolean;
   toggleNovel: () => void;
   changeEdition: (id: string) => Promise<void>;
-  layout: { focus: boolean; hideEditor: boolean; onFocus: () => void; onToggle: () => void };
+  layout: {
+    preferences: React.ReactNode;
+    focus: boolean;
+    hideEditor: boolean;
+    onFocus: () => void;
+    onToggle: () => void;
+  };
   p: Project;
   v: View;
   e: Entry;
@@ -263,6 +269,7 @@ export function Studio({
   return (
     <>
       <nav className="studio-nav" aria-label="Công cụ dự án">
+        {layout.preferences}
         <button aria-pressed={novel} disabled={blocked || job.running} onClick={toggleNovel}>
           {novel ? (
             <>

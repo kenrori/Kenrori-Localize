@@ -283,6 +283,10 @@ Heal 100 HP[p]"##,
                 )?;
                 json!(true)
             }
+            "steam_library" => {
+                json!([{"appid":"18","title":"Sky","build":"123","path":"Steam/common/Sky"}])
+            }
+            "steam_scan" => json!(scan(&samples)?),
             "scan_folder" => json!(scan(&samples)?),
             "open_project" => json!(app.open_project(id())?),
             "set_flags" => {

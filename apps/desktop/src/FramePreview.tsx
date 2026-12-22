@@ -72,6 +72,28 @@ export function FramePreview({
           />
         </label>
       </div>
+      {(result.horizontal || result.vertical) && (
+        <button
+          onClick={() => {
+            for (let i = size - 1; i >= 12; i--) {
+              ctx.font = i + "px " + family;
+              const m = measureLines(
+                text,
+                (s) => ctx.measureText(s).width,
+                width,
+                rpg ? 4 : 3,
+              );
+              if (!m.horizontal && !m.vertical) {
+                change(i);
+                return;
+              }
+            }
+            report("Câu vẫn tràn ở 12 px. Thử rút gọn câu.");
+          }}
+        >
+          Tìm cỡ chữ vừa khung
+        </button>
+      )}
       <button onClick={choose}>{font?.name || "Chọn font TTF hoặc OTF"}</button>
       <div className="simulation">
         <div
@@ -94,7 +116,8 @@ export function FramePreview({
         </div>
       </div>
       <small>
-        {engines[p.engine]} · Mô phỏng {result.lines.length} dòng. Cần kiểm tra lại trong game.
+        {engines[p.engine]} · Mô phỏng {result.lines.length} dòng. Cần kiểm tra lại trong
+        game.
       </small>
       {(result.vertical || result.horizontal) && (
         <div className="warning">Văn bản vượt khung thoại.</div>

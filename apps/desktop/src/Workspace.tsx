@@ -1,3 +1,5 @@
+import { Modal } from "./Modal";
+import { SlidersHorizontal } from "lucide-react";
 import { Novel } from "./Novel";
 import { Studio } from "./Studio";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
@@ -106,7 +108,14 @@ export function Workspace({
   onSelect,
   update,
 }: Props) {
-  const [novel, mode] = useState(false),
+  const prefix = "workspace-" + p.engine + "-";
+  const [prefs, configure] = useState(false);
+  const [density, spacing] = useState(
+    () => localStorage.getItem(prefix + "density") || "normal",
+  );
+  const [flipped, flip] = useState(() => localStorage.getItem(prefix + "flip") === "true");
+  const [keys, shortcuts] = useState(() => localStorage.getItem(prefix + "keys") || "Arrow");
+  const [novel, mode] = useState(() => localStorage.getItem(prefix + "novel") === "true"),
     [preview, live] = useState<{ key: string; text: string }>();
   const [focus, concentrate] = useState(false),
     [hideEditor, toggleEditor] = useState(false);
@@ -131,9 +140,11 @@ export function Workspace({
     if (!focus) void document.documentElement.requestFullscreen?.().catch(() => {});
     concentrate(!focus);
   }
-  const [hidden, hide] = useState(() => localStorage.getItem("hideFiles") === "true");
+  const [hidden, hide] = useState(
+    () => localStorage.getItem(prefix + "hideFiles") === "true",
+  );
   const [font, size] = useState(() => {
-    const saved = Number(localStorage.getItem("textSize"));
+    const saved = Number(localStorage.getItem(prefix + "textSize") ?? localStorage.getItem("textSize"));
     return [15, 17, 19, 21, 23].includes(saved) ? saved : 17;
   });
   const [search, searchFor] = useState("");
@@ -167,7 +178,7 @@ export function Workspace({
   }, [file]);
   const virtual = !!entries && entries.length > 2000 && window.innerWidth > 980;
   const [top, scroll] = useState(0);
-  const rowHeight = 94;
+  const rowHeight = density === "dense" ? 76 : density === "wide" ? 114 : 94;
   const collapsed = hidden || focus;
   const displayedEditor = (!hideEditor || focus) && !!selection;
   const rows = useMemo(() => {
@@ -203,7 +214,7 @@ export function Workspace({
       );
       scroll(pane.scrollTop);
     }
-  }, [virtual, file, index, filter, search]);
+  }, [virtual, file, index, filter, search, rowHeight]);
   const lineNumber = selection ? ordinals.get(selection.id) : 0;
   const pos = novel && selection ? v.entries.indexOf(selection) : -1;
   const before = novel ? v.entries[pos - 1] : rows[index - 1],
@@ -213,12 +224,12 @@ export function Workspace({
     searchFor("");
   }
   function toggleFiles() {
-    localStorage.setItem("hideFiles", String(!hidden));
+    localStorage.setItem(prefix + "hideFiles", String(!hidden));
     hide(!hidden);
   }
   function resize(n: number) {
     size(n);
-    localStorage.setItem("textSize", String(n));
+    localStorage.setItem(prefix + "textSize", String(n));
   }
   function go(e?: Entry) {
     if (!e || e === selection) return;
@@ -237,9 +248,16 @@ export function Workspace({
         e.target instanceof HTMLSelectElement
       )
         return;
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      const [next, prev] =
+        keys === "JK"
+          ? ["KeyJ", "KeyK"]
+          : keys === "Page"
+            ? ["PageDown", "PageUp"]
+            : ["ArrowDown", "ArrowUp"];
+      const code=e.code || e.key;
+      if ([next, prev].includes(code)) {
         e.preventDefault();
-        go(e.key === "ArrowDown" ? after : before);
+        go(code === next ? after : before);
       }
     }
     window.addEventListener("keydown", key);
@@ -261,6 +279,7 @@ export function Workspace({
           novel={novel}
           toggleNovel={() => {
             mode(!novel);
+            localStorage.setItem(prefix + "novel", String(!novel));
             resetFilters();
             toggleEditor(false);
             live(undefined);
@@ -273,6 +292,15 @@ export function Workspace({
           blocked={blocked}
           selected={marked}
           layout={{
+            preferences: (
+              <button
+                onClick={() => configure(true)}
+                title="Tùy chỉnh bố cục"
+                aria-label="Tùy chỉnh bố cục"
+              >
+                <SlidersHorizontal />
+              </button>
+            ),
             focus,
             hideEditor,
             onFocus: toggleFocus,
@@ -292,14 +320,72 @@ export function Workspace({
           go={go}
         />
       )}
+      {prefs && (
+        <Modal
+          title="Bố cục biên tập"
+          subtitle={"Lưu riêng cho " + p.engine}
+          close={() => configure(false)}
+          icon={SlidersHorizontal}
+        >
+          <div className="studio-form">
+            <label>
+              Khoảng cách dòng trong bảng
+              <select
+                value={density}
+                onChange={(e) => {
+                  spacing(e.target.value);
+                  localStorage.setItem(prefix + "density", e.target.value);
+                }}
+              >
+                <option value="wide">Rộng</option>
+                <option value="normal">Tiêu chuẩn</option>
+                <option value="dense">Gọn</option>
+              </select>
+            </label>
+            <label>
+              Chuyển câu bằng phím Alt
+              <select
+                value={keys}
+                onChange={(e) => {
+                  shortcuts(e.target.value);
+                  localStorage.setItem(prefix + "keys", e.target.value);
+                }}
+              >
+                <option value="Arrow">↓ / ↑</option>
+                <option value="JK">J / K</option>
+                <option value="Page">Page Down / Page Up</option>
+              </select>
+            </label>
+            <label className="tick">
+              <input
+                type="checkbox"
+                checked={flipped}
+                onChange={(e) => {
+                  flip(e.target.checked);
+                  localStorage.setItem(prefix + "flip", String(e.target.checked));
+                }}
+              />
+              Đặt ô biên tập bên trái bảng câu
+            </label>
+            <small>
+              Kéo đường phân cách để đổi chiều rộng. Kéo các thẻ tệp để sắp xếp lại.
+            </small>
+          </div>
+        </Modal>
+      )}
       <main
+        data-engine={p.engine}
+        data-density={density}
+        data-flip={flipped && !novel}
         className={
           "workspace" +
           (novel ? " visual" : "") +
           (collapsed ? " no-files" : "") +
           (focus ? " focused" : "")
         }
-        style={{ "--text-size": font + "px" } as CSSProperties}
+        style={
+          { "--row-height": rowHeight + "px", "--text-size": font + "px" } as CSSProperties
+        }
       >
         {novel && selection ? (
           <Novel
@@ -335,7 +421,23 @@ export function Workspace({
               {activeTabs.length > 1 && !focus && (
                 <div className="open-tabs">
                   {activeTabs.map((k) => (
-                    <span key={k} className={file === k ? "current" : ""}>
+                    <span
+                      key={k}
+                      className={file === k ? "current" : ""}
+                      draggable={!blocked}
+                      onDragStart={(e) =>
+                        e.dataTransfer.setData("application/x-kenrori-tab", k)
+                      }
+                      onDragOver={(e) => e.preventDefault()}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        const from = e.dataTransfer.getData("application/x-kenrori-tab");
+                        if (!activeTabs.includes(from) || from === k) return;
+                        const order = activeTabs.filter((t) => t !== from);
+                        order.splice(activeTabs.indexOf(k), 0, from);
+                        tabs(order);
+                      }}
+                    >
                       <button
                         disabled={blocked}
                         title={k}

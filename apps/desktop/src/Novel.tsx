@@ -154,6 +154,18 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
     [follow, sync] = useState(false);
   const primary = useFont(report),
     fallback = useFont(report);
+  const fontKey = "game-font-" + p.id + "-" + p.target;
+  const available =
+    media?.files.flatMap((item, index) =>
+      item.mime.startsWith("font/") ? [{ name: item.name, index }] : [],
+    ) ?? [];
+  useEffect(() => {
+    if (!media) return;
+    for (const [i, slot] of [primary, fallback].entries()) {
+      const saved = available.find((a) => a.name === localStorage.getItem(fontKey + i));
+      if (saved) void slot.open(media.token, saved.index);
+    }
+  }, [media?.token, fontKey]);
   const settings = v.studio?.settings;
   const [layout, edit] = useState<Record<string, number>>(settings?.layout ?? {});
   const [screen, resize] = useState(0);
@@ -658,18 +670,88 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
                   </label>
                 ))}
               </div>
+              {available.length > 0 &&
+                [primary, fallback].map((slot, i) => (
+                  <label key={i}>
+                    {i ? "Dự phòng" : "Font game"} · {p.target.toUpperCase()}
+                    <select
+                      value={
+                        available.find((a) => a.name === localStorage.getItem(fontKey + i))
+                          ?.index ?? ""
+                      }
+                      onChange={(ev) => {
+                        const found = available.find(
+                          (a) => String(a.index) === ev.target.value,
+                        );
+                        if (!found || !media) {
+                          localStorage.removeItem(fontKey + i);
+                          slot.clear();
+                          return;
+                        }
+                        localStorage.setItem(fontKey + i, found.name);
+                        void slot.open(media.token, found.index);
+                      }}
+                    >
+                      <option value="">Mặc định</option>
+                      {available.map((a) => (
+                        <option key={a.index} value={a.index}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+              {(fit.horizontal || fit.vertical) && (
+                <button
+                  onClick={() => {
+                    for (let n = Math.floor(f.size) - 1; n >= 10; n--) {
+                      const px = Math.max(1, Math.round((n * height) / h)),
+                        pad = Math.round(px * 0.8);
+                      ctx.font = px + "px " + fontFamily;
+                      const test = measureLines(
+                        line,
+                        (s) => ctx.measureText(s).width,
+                        (width * f.width) / 100 - 2 * pad - 4,
+                        Math.floor(
+                          ((height * f.height) / 100 - 2 * pad - 4) /
+                            (px + Math.round((f.spacing * height) / h)),
+                        ),
+                      );
+                      if (!test.horizontal && !test.vertical) {
+                        edit({ ...layout, size: n });
+                        return;
+                      }
+                    }
+                    report("Hãy mở rộng khung hoặc rút gọn lời thoại.");
+                  }}
+                >
+                  Tìm cỡ chữ vừa khung
+                </button>
+              )}
               <div className="line">
-                <button onClick={primary.choose}>
+                <button
+                  onClick={() => {
+                    localStorage.removeItem(fontKey + "0");
+                    void primary.choose();
+                  }}
+                >
                   <Type />
                   {primary.font?.name || "Font chính"}
                 </button>
-                <button onClick={fallback.choose}>
+                <button
+                  onClick={() => {
+                    localStorage.removeItem(fontKey + "1");
+                    void fallback.choose();
+                  }}
+                >
                   {fallback.font?.name || "Font dự phòng"}
                 </button>
               </div>
               <div className="line">
                 <button
                   onClick={() => {
+                    localStorage.removeItem(fontKey + "0");
+                    localStorage.removeItem(fontKey + "1");
                     edit({});
                     primary.clear();
                     fallback.clear();

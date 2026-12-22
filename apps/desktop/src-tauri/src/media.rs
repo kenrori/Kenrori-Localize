@@ -156,6 +156,8 @@ impl Library {
                     .to_ascii_lowercase()
                     .as_str()
                 {
+                    "ttf" => "font/ttf",
+                    "otf" => "font/otf",
                     "png" => "image/png",
                     "jpg" | "jpeg" => "image/jpeg",
                     "webp" => "image/webp",
@@ -207,8 +209,21 @@ impl Media {
         let a = self.files.get(index).ok_or("Chọn lại tài nguyên.")?;
         Ok((a, self.root.join(&a.name)))
     }
+    pub fn font(&self, index: usize) -> Result<Font> {
+        let (a, path) = self.item(index)?;
+        if !a.mime.starts_with("font/")
+            || path.canonicalize()? != path
+            || !path.starts_with(&self.root)
+        {
+            return Err(CONFLICT.into());
+        }
+        crate::font::verified(&path)
+    }
     pub fn load(&self, index: usize) -> Result<serde_json::Value> {
         let (a, path) = self.item(index)?;
+        if a.mime.starts_with("font/") {
+            return Err("Hãy mở bằng bộ xem font.".into());
+        }
         let b = read(&path, LIMIT)?;
         if a.mime.starts_with("image/") && !image(&a.mime, &b) {
             return Err("Định dạng ảnh không hợp lệ hoặc đã đóng gói.".into());

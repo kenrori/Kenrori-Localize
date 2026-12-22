@@ -123,7 +123,8 @@ it("keeps the editor beside the list and supports long files without printing in
   expect(screen.getByText(entries[0].id)).toBeTruthy();
   fireEvent.click(screen.getByTitle("Thông tin câu"));
   fireEvent.click(screen.getByTitle("Tăng cỡ chữ"));
-  expect(localStorage.getItem("textSize")).toBe("19");
+  expect(localStorage.getItem("workspace-unity-textSize")).toBe("19");
+  expect(localStorage.getItem("workspace-renpy-textSize")).toBeNull();
   const jump = screen.getByLabelText("Đến câu số");
   fireEvent.change(jump, { target: { value: "100" } });
   fireEvent.keyDown(jump, { key: "Enter" });

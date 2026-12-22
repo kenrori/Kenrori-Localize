@@ -438,6 +438,7 @@ pub fn start() {
             export_catalog,
             choose_media,
             read_media,
+            game_font,
             fill_region,
             image_patch,
             describe,
@@ -1026,7 +1027,7 @@ fn export_catalog(
 #[tauri::command]
 async fn choose_media(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde_json::Value>> {
     let Some(root) = rfd::FileDialog::new()
-        .set_title("Chọn lại thư mục đã trích xuất để đọc ảnh và âm thanh")
+        .set_title("Chọn lại thư mục đã trích xuất để đọc ảnh, font và âm thanh")
         .pick_folder()
     else {
         return Ok(None);
@@ -1043,6 +1044,22 @@ async fn choose_media(state: State<'_, Session>, id: Uuid) -> Reply<Option<serde
     let result = serde_json::to_value(&media).map_err(message)?;
     *state.media.lock().map_err(message)? = Some(media);
     Ok(Some(result))
+}
+#[tauri::command]
+async fn game_font(
+    state: State<'_, Session>,
+    token: Uuid,
+    index: usize,
+) -> Reply<kenrori_localize::Font> {
+    state
+        .media
+        .lock()
+        .map_err(message)?
+        .as_ref()
+        .filter(|m| m.token == token)
+        .ok_or("Chọn lại game.")?
+        .font(index)
+        .map_err(message)
 }
 #[tauri::command]
 async fn read_media(

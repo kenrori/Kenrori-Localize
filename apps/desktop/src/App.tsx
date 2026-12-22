@@ -106,6 +106,11 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<Scan[] | Preview | null>(null);
   const [current, setCurrent] = useState<{ p: Project; v: View } | null>(null);
+  const [opened, tabs] = useState<string[]>([]);
+  useEffect(() => {
+    const id = current?.p.id;
+    if (id) tabs((prev) => (prev.includes(id) ? prev : [...prev.slice(-7), id]));
+  }, [current?.p.id]);
   const [selection, select] = useState<Entry>();
   const [blocked, block] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -232,6 +237,12 @@ export default function App() {
     });
   }
   const { p, v } = current ?? {};
+  const projects = opened
+    .map((id) => items.find((item) => item.id === id && !item.trash_token && !item.archived))
+    .filter((x): x is Project => !!x);
+  const active = items.filter((i) => !i.trash_token && !i.archived);
+  const total = (key: "total" | "reviewed" | "translated") =>
+    active.reduce((n, p) => n + p[key], 0);
   const alert = error && (
     <div role="alert">
       {error}
@@ -343,6 +354,44 @@ export default function App() {
               </button>
             </div>
           )}
+          {projects.length > 1 && (
+            <nav aria-label="Dự án đang mở" className="open-tabs project-tabs">
+              {projects.map((item) => (
+                <span key={item.id} className={item.id === p.id ? "current" : ""}>
+                  <button
+                    disabled={busy || blocked || p.id === item.id}
+                    title={item.root}
+                    onClick={() =>
+                      void run(async () => {
+                        const next = (await refresh()).find(
+                          (r) => r.id === item.id && !r.trash_token,
+                        );
+                        if (!next) throw Error("Dự án không còn trong thư viện.");
+                        const view = await invoke<View>("open_project", { id: next.id });
+                        setTrial("");
+                        setCurrent({ p: next, v: view });
+                        select(
+                          view.entries.find(
+                            (t) => t.file === next.last_file && t.id === next.last_id,
+                          ) ?? view.entries[0],
+                        );
+                      })
+                    }
+                  >
+                    {item.name + " · " + item.target.toUpperCase()}
+                  </button>
+                  {item.id !== p.id && (
+                    <button
+                      title={"Đóng thẻ " + item.name}
+                      onClick={() => tabs(opened.filter((i) => i !== item.id))}
+                    >
+                      ×
+                    </button>
+                  )}
+                </span>
+              ))}
+            </nav>
+          )}
           <Workspace
             key={p.id}
             changeEdition={async (id) => {
@@ -440,6 +489,26 @@ export default function App() {
               </button>
             </div>
           </div>
+          {active.length > 0 && (
+            <section className="shelf-stats" aria-label="Tổng quan dự án đang làm">
+              {[
+                ["Dự án", active.length],
+                ["Chưa dịch", total("total") - total("translated")],
+                ["Chờ duyệt", total("translated") - total("reviewed")],
+                ["Đã duyệt", total("reviewed")],
+              ].map(([label, n]) => (
+                <div key={label}>
+                  <small>{label}</small>
+                  <strong>{n.toLocaleString("vi-VN")}</strong>
+                </div>
+              ))}
+              <progress
+                aria-label="Đã duyệt trên tổng số câu"
+                value={total("reviewed")}
+                max={Math.max(1, total("total"))}
+              />
+            </section>
+          )}
           <ProjectLibrary
             items={items}
             shelf={shelf}

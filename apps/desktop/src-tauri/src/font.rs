@@ -11,7 +11,6 @@ pub struct Font {
 }
 
 pub fn read_font(path: &Path) -> Result<Font> {
-    const LIMIT: u64 = 16 * 1024 * 1024;
     let ext = path
         .extension()
         .and_then(|s| s.to_str())
@@ -26,6 +25,10 @@ pub fn read_font(path: &Path) -> Result<Font> {
     {
         return Err("Hãy chọn TTF hoặc OTF cục bộ.".into());
     }
+    verified(path)
+}
+pub(super) fn verified(path: &Path) -> Result<Font> {
+    const LIMIT: u64 = 16 * 1024 * 1024;
     let mut bytes = Vec::new();
     fs::File::open(path)?
         .take(LIMIT + 1)
