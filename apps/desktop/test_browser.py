@@ -23,6 +23,9 @@ def measure(page, size):
     page.get_by_text("Benchmark",exact=True).wait_for()
     start = perf_counter()
     page.get_by_text("Benchmark",exact=True).click()
+    if size>=100000:
+        assert page.locator(".fast .journey button").count()<=100
+        page.get_by_text("Mở đầy đủ",exact=True).click()
     page.locator(".row").first.wait_for()
     assert page.locator(".row").count() == 50
     opened = perf_counter()
@@ -68,6 +71,8 @@ def measure(page, size):
     saved = perf_counter()
     page.get_by_role("button",name="Thư viện").click()
     page.get_by_text("Mở tiếp").click()
+    if size>=100000:
+        page.get_by_text("Mở đầy đủ",exact=True).click()
     page.locator(".row.selected").filter(has_text=f"Dịch {size-1}").wait_for()
     print(f"{size}: open={(opened-start)*1000:.0f}ms filter={(filtered-start_filter)*1000:.0f}ms "
           f"save={(saved-start_save)*1000:.0f}ms")
@@ -110,7 +115,7 @@ def main(studio=False):
                 let g=c.getContext("2d");
                 g.fillStyle="#6543ae";g.fillRect(0,0,400,128);
                 g.fillStyle="white";g.font="32px sans-serif";g.fillText("Start",165,76);
-                return Promise.resolve({uri:c.toDataURL(),digest:"test"});
+                return Promise.resolve({uri:c.toDataURL(),digest:"a".repeat(64)});
             }""")
         page.goto("http://localhost/")
         if size:
@@ -160,6 +165,16 @@ def main(studio=False):
         page.locator(".project strong").filter(has_text="Game").nth(1).wait_for()
         assert page.locator(".project strong").filter(has_text="Game").count() == 2
         if studio:
+            text("Mở nhanh").first.click()
+            quick=page.get_by_label("Bản dịch nhanh")
+            old=quick.input_value()
+            quick.fill("Bản nháp mới")
+            text("Hủy sửa").click()
+            assert quick.input_value()==old
+            page.get_by_placeholder("Tìm câu, bản dịch hoặc mã câu").fill("Bắt")
+            page.locator(".quick-search").get_by_role("button", name="Tìm", exact=True).click()
+            page.locator(".fast .journey button").filter(has_text="Bắt").first.wait_for()
+            page.keyboard.press("Escape")
             page.get_by_title("Thông tin dự án",exact=True).first.click()
             page.get_by_label("Tên dự án").fill("Mùa xuân")
             page.get_by_label("Ghi chú").fill("Nhánh một")
@@ -176,6 +191,17 @@ def main(studio=False):
             page.locator('button[title="Yêu thích"][aria-pressed=true]').wait_for()
             page.get_by_title("Để xem lại",exact=True).click()
             page.locator('button[title="Để xem lại"][aria-pressed=true]').wait_for()
+            panel("Lộ trình")
+            text("Trung tâm kiểm thử").click()
+            dialog.locator(".proof").wait_for()
+            assert dialog.locator(".proof input").count()==4
+            text("Sao lưu thư viện").click()
+            dialog.get_by_text("Đã sao lưu thư viện",exact=False).wait_for()
+            text("Dịch từng bước").click()
+            dialog.get_by_text("Chuẩn bị dự án",exact=False).click()
+            dialog.get_by_text("Đã lưu mốc",exact=False).wait_for()
+            close_panel()
+            print("Paged view, guided setup, backup and playtest report OK")
             panel("Tùy chỉnh bố cục")
             dialog.get_by_label("Khoảng cách dòng").select_option("wide")
             dialog.get_by_label("Chuyển câu bằng phím").select_option("JK")
@@ -197,7 +223,7 @@ def main(studio=False):
             dialog.wait_for(state="hidden")
             page.get_by_title("Tiến độ và bản sao",exact=True).click()
             text("Lưu mốc hiện tại").click()
-            text("Chọn mốc").wait_for()
+            text("Chọn mốc").nth(1).wait_for()
             close_panel()
             page.get_by_title("Ẩn hoặc hiện biên tập",exact=True).click()
             page.locator(".inspector").wait_for(state="hidden")
@@ -278,6 +304,8 @@ def main(studio=False):
             page.get_by_text("Mở tiếp",exact=True).first.click()
             text("Visual Novel").click()
             page.locator(".vn-stage").wait_for()
+            text("Phát cảnh").click()
+            text("Dừng phát").click()
             text("NVL").click()
             page.get_by_label("Độ phân giải").select_option("2160")
             assert "3840" in page.locator(".vn-caption").inner_text()
@@ -296,11 +324,20 @@ def main(studio=False):
             dialog.locator(".region").wait_for()
             dialog.get_by_label("So sánh ảnh").select_option("1")
             dialog.locator(".variant").wait_for()
+            dialog.get_by_text("OCR hàng loạt",exact=False).click()
+            dialog.get_by_text("Đã lưu OCR 1 ảnh",exact=False).wait_for()
+            text("Mở OCR").click()
             text("Đọc chữ").click()
             assert dialog.get_by_label("Văn bản nhận dạng").input_value()=="こんにちは！"
             text("Lấp nền").click()
             dialog.get_by_label("Chữ thay thế").fill("Bắt đầu")
             text("Chốt vùng chữ").click()
+            text("Lưu lớp chữ").click()
+            dialog.get_by_text("Đã lưu lớp chữ",exact=False).wait_for()
+            dialog.get_by_title("Sửa lớp").click()
+            dialog.get_by_label("Chữ thay thế").fill("Nháp khác")
+            text("Mở lớp đã lưu").click()
+            dialog.get_by_text("Đã mở 1 lớp",exact=False).wait_for()
             dialog.get_by_title("Ẩn hoặc hiện lớp").click()
             dialog.get_by_title("Ẩn hoặc hiện lớp").click()
             dialog.get_by_title("Sửa lớp").click()

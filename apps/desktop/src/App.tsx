@@ -1,3 +1,4 @@
+import { FastEditor } from "./FastEditor";
 import { Releases } from "./Utilities";
 import { ScanDialog } from "./ScanDialog";
 import { Modal } from "./Modal";
@@ -146,6 +147,7 @@ export default function App() {
       await invoke("resume", { id: p.id, file: e.file, segment: e.id });
     });
   }
+  const [fast, quick] = useState<Project>();
   function open(p: Project) {
     setTrial("");
     void run(async () => {
@@ -519,10 +521,23 @@ export default function App() {
             busy={busy}
             run={run}
             refresh={refresh}
-            open={open}
+            open={(p) => (p.total >= 100000 ? quick(p) : open(p))}
+            quick={quick}
             correct={correct}
           />
         </main>
+      )}
+      {fast && (
+        <FastEditor
+          p={fast}
+          close={(full) => {
+            quick(undefined);
+            void run(async () => {
+              const fresh = (await refresh()).find((x) => x.id === fast.id);
+              if (full && fresh) open(fresh);
+            });
+          }}
+        />
       )}
       {correcting && (
         <CorrectSource

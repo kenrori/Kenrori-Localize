@@ -67,6 +67,7 @@ type Props = {
   loading: boolean;
   run: (task: () => Promise<void>) => Promise<void>;
   refresh: () => Promise<Project[]>;
+  quick: (p: Project) => void;
   open: (p: Project) => void;
   correct: (p: Project) => void;
 };
@@ -157,6 +158,7 @@ export function ProjectLibrary({
   run,
   refresh,
   open,
+  quick,
   correct,
 }: Props) {
   const [detail, details] = useState<Project>();
@@ -518,10 +520,17 @@ export function ProjectLibrary({
                       Khôi phục
                     </button>
                   ) : (
-                    <button disabled={busy} onClick={() => open(p)}>
-                      {p.last_id ? "Mở tiếp" : "Mở dự án"}
-                      <ChevronRight />
-                    </button>
+                    <span className="launch-pair">
+                      {p.total < 100000 && (
+                        <button disabled={busy} onClick={() => quick(p)}>
+                          Mở nhanh
+                        </button>
+                      )}
+                      <button disabled={busy} onClick={() => open(p)}>
+                        {p.last_id ? "Mở tiếp" : "Mở dự án"}
+                        <ChevronRight />
+                      </button>
+                    </span>
                   ))}
               </footer>
             </article>

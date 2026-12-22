@@ -19,6 +19,10 @@ pub enum Command {
     Testing {
         proof: Option<(String, [bool; 4])>,
     },
+    OcrDraft {
+        digest: String,
+        text: Option<String>,
+    },
     Layers {
         digest: String,
         data: Option<Value>,
@@ -91,6 +95,19 @@ impl Library {
             }
             Command::PrepareTranslation => return self.prepare_translation(id),
             Command::Testing { proof } => return self.testing(id, proof),
+            Command::OcrDraft { digest, text } => {
+                if digest.len() != 64
+                    || !digest.bytes().all(|v| v.is_ascii_hexdigit())
+                    || text.as_ref().is_some_and(|s| s.len() > 65536)
+                {
+                    return Err("Kiểm tra lại ảnh và độ dài văn bản OCR.".into());
+                }
+                return self.0.note(
+                    id,
+                    &format!("ocr/{digest}"),
+                    text.map(Value::String).as_ref(),
+                );
+            }
             Command::Layers { digest, data } => {
                 if digest.len() != 64
                     || !digest.bytes().all(|v| v.is_ascii_hexdigit())

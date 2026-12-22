@@ -192,7 +192,7 @@ function Provider({
             checked={s.context}
             onChange={(e) => change({ ...s, context: e.target.checked })}
           />
-          Kèm câu lân cận, thuật ngữ, hồ sơ, chỉ dẫn và bản tham khảo
+          Kèm câu lân cận, thuật ngữ, hồ sơ, chỉ dẫn, bản tham khảo và câu mẫu nếu đã bật
         </label>
       )}
     </div>
@@ -304,6 +304,7 @@ export function useBatch(
         total(
           [
             calls + " lượt gọi",
+            Math.round((done * 60000) / Math.max(1, Date.now() - begin)) + " câu/phút",
             (estimate ? "≈ " : "") + tokens.toLocaleString("vi-VN") + " token",
             options.price || cost ? cost.toFixed(5) + " USD" : "",
             backup ? backup + " lượt dự phòng" : "",
@@ -344,6 +345,7 @@ export function useBatch(
 }
 import type { Proposal } from "./Studio";
 export function Translator({
+  whole = false,
   propose,
   job,
   p,
@@ -353,6 +355,7 @@ export function Translator({
   selected,
   lock,
 }: {
+  whole?: boolean;
   propose: (data: Proposal) => void;
   job: ReturnType<typeof useBatch>;
   p: Project;
@@ -370,7 +373,7 @@ export function Translator({
     [editRate, editPrice] = useState("0");
   const [proposal, suggest] = useState<Proposal>();
   const [comparison, review] = useState<string[]>();
-  const [scope, choose] = useState("single");
+  const [scope, choose] = useState(whole ? "project" : "single");
   const [price, rate] = useState("0");
   const [busy, busyAs] = useState(false),
     [error, report] = useState(""),

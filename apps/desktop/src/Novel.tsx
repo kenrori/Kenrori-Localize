@@ -310,7 +310,47 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
         f.by + (i + 1) * (f.bh + 1) > 101 ||
         pitch > (height * f.bh) / 100,
     );
+  const [playing, play] = useState(false);
+  const player = useRef<HTMLAudioElement>(null);
+  const stop = () => {
+    play(false);
+    player.current?.pause();
+  };
+  const next = scene[at + 1];
+  useEffect(() => {
+    if (!playing) return;
+    if (blocked || busy || assets || at < 0 || e.kind === "choice" || e.scene?.jump) {
+      stop();
+      return;
+    }
+    if (track >= 0 && audio && player.current) {
+      let live = true;
+      void player.current.play().catch(() => {
+        if (live) {
+          play(false);
+          note("Không thể phát giọng thoại.");
+        }
+      });
+      return () => {
+        live = false;
+      };
+    }
+    const timer = setTimeout(
+      () => {
+        if (track >= 0) {
+          play(false);
+          note("Chưa tải được giọng thoại.");
+          return;
+        }
+        if (next) go(next);
+        else play(false);
+      },
+      track >= 0 ? 12000 : Math.min(9500, Math.max(1800, line.length * 67)),
+    );
+    return () => clearTimeout(timer);
+  }, [playing, blocked, busy, assets, at, e.id, track, audio, next, line]);
   function move(r?: Entry) {
+    stop();
     if (r && !busy && !blocked) go(r);
   }
   const jump = (r: Entry) => {
@@ -601,10 +641,32 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
               </span>
             )}
           </div>
+          <div className="line">
+            <button
+              aria-pressed={playing}
+              disabled={busy || blocked || e.kind === "choice" || !!e.scene?.jump}
+              onClick={() => (playing ? stop() : play(true))}
+            >
+              {playing ? "Dừng phát" : "Phát cảnh"}
+            </button>
+            <small>Tự dừng ở lựa chọn hoặc cuối cảnh.</small>
+          </div>
           {audio && (
             <div className="line">
               <Volume2 />
-              <audio controls src={audio.uri} preload="metadata" />
+              <audio
+                ref={player}
+                key={e.id + track}
+                onEnded={() => {
+                  if (playing) {
+                    if (next && !blocked && !busy) go(next);
+                    else stop();
+                  }
+                }}
+                controls
+                src={audio.uri}
+                preload="metadata"
+              />
             </div>
           )}
           <div className="vn-tabs">
@@ -837,6 +899,7 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
       </section>
       {assets && media && (
         <ImageStudio
+          entries={v.entries}
           p={p}
           media={media}
           close={() => open(false)}

@@ -9,14 +9,14 @@ export function useMedia(
   index: number,
   onError: (s: string) => void,
 ) {
-  const [source, load] = useState<ImageDataRef>();
+  const [source, load] = useState<{ data: ImageDataRef; media: Media; index: number }>();
   useEffect(() => {
     let disposed = false;
     load(undefined);
     if (media && index >= 0)
       invoke<ImageDataRef>("read_media", { token: media.token, index })
         .then((v) => {
-          if (!disposed) load(v);
+          if (!disposed) load({ data: v, media, index });
         })
         .catch((err) => {
           if (!disposed) onError(String(err));
@@ -25,7 +25,7 @@ export function useMedia(
       disposed = true;
     };
   }, [media, index]);
-  return source;
+  return source && source.media === media && source.index === index ? source.data : undefined;
 }
 export function useFont(report: (s: string) => void) {
   const [font, select] = useState<{ face: FontFace; name: string; ranges: Range[] }>();
