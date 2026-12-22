@@ -194,7 +194,11 @@ impl Reader<'_> {
     }
     fn script(&mut self, file: &str, input: &str, binary: bool) {
         let data = input.trim_start_matches('\u{feff}').trim();
-        if file.to_ascii_lowercase().ends_with(".csv") && self.table(file, data) {
+        if [".csv", ".tsv"]
+            .iter()
+            .any(|ext| file.to_ascii_lowercase().ends_with(ext))
+            && self.table(file, data)
+        {
             return;
         }
         if data.starts_with(['[', '{']) {
@@ -488,37 +492,50 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
 // translations are ambiguous because runtime matching uses the source string.
 impl Reader<'_> {
     fn table(&mut self, file: &str, data: &str) -> bool {
-        if !data.starts_with("Key,") && !data.starts_with("\"Key\",") {
+        let Some(sep) = data
+            .lines()
+            .next()
+            .and_then(|s| s.bytes().find(|b| matches!(b, b',' | b'\t' | b';')))
+        else {
             return false;
-        }
-        let mut rows = csv::Reader::from_reader(data.as_bytes());
+        };
+        let mut rows = csv::ReaderBuilder::new()
+            .delimiter(sep)
+            .from_reader(data.as_bytes());
         let Ok(head) = rows.headers() else {
             return false;
         };
-        if head.get(0) != Some("Key") || !head.get(1).is_some_and(|v| v.eq_ignore_ascii_case("id"))
-        {
+        let i2 = head.get(0) == Some("Term")
+            && head.get(1) == Some("Type")
+            && head
+                .get(2)
+                .is_some_and(|s| matches!(s, "Desc" | "Description"));
+        let offset = if i2 {
+            3
+        } else if head.get(0).is_some_and(|s| s.eq_ignore_ascii_case("key")) {
+            if head.get(1).is_some_and(|s| s.eq_ignore_ascii_case("id")) {
+                2
+            } else {
+                1
+            }
+        } else {
             return false;
-        }
+        };
         let langs: Vec<_> = head
             .iter()
             .enumerate()
-            .skip(2)
-            .filter_map(|(idx, label)| {
-                let code = label
-                    .trim_end_matches(')')
-                    .rsplit('(')
-                    .next()?
-                    .trim()
-                    .replace('_', "-");
-                (valid_lang(&code) && matches!(code.split('-').next()?.len(), 2 | 3))
-                    .then_some((idx, code))
-            })
+            .skip(offset)
+            .filter_map(|(idx, label)| Some((idx, locale_code(label)?)))
             .collect();
         if langs.is_empty() {
             return false;
         }
-        let lang = self.locale.replace('_', "-");
-        let candidates: Vec<_> = langs
+        let lang = locale_code(self.locale).unwrap_or_else(|| self.locale.to_owned());
+        let exact: Vec<_> = langs
+            .iter()
+            .filter(|(_, s)| s.eq_ignore_ascii_case(&lang))
+            .collect();
+        let same: Vec<_> = langs
             .iter()
             .filter(|(_, s)| {
                 s.split('-')
@@ -526,17 +543,21 @@ impl Reader<'_> {
                     .is_some_and(|v| v.eq_ignore_ascii_case(self.src))
             })
             .collect();
-        let chosen = langs
-            .iter()
-            .find(|(_, s)| s.eq_ignore_ascii_case(&lang))
-            .or_else(|| {
-                if candidates.len() == 1 {
-                    Some(candidates[0])
-                } else {
-                    None
-                }
-            });
-        for r in rows.records().flatten().take(500000) {
+        let chosen = match exact.as_slice() {
+            [only] => Some(*only),
+            [] if same.len() == 1 && (!lang.contains('-') || !same[0].1.contains('-')) => {
+                Some(same[0])
+            }
+            _ => None,
+        };
+        for r in rows.records().take(500000).flatten() {
+            if i2
+                && !r
+                    .get(1)
+                    .is_some_and(|s| s.is_empty() || s.eq_ignore_ascii_case("Text"))
+            {
+                continue;
+            }
             if let Some(probe) = self.probe.as_mut() {
                 for (i, lang) in &langs {
                     if let Some(t) = r.get(*i) {
@@ -587,4 +608,60 @@ impl Reader<'_> {
         }
         true
     }
+}
+
+fn locale_code(label: &str) -> Option<String> {
+    let value = label
+        .trim()
+        .trim_end_matches(')')
+        .rsplit('(')
+        .next()?
+        .trim()
+        .replace('_', "-");
+    let lower = value.to_ascii_lowercase();
+    let code = match lower.as_str() {
+        "japanese" | "日本語" => "ja",
+        "english" => "en",
+        "vietnamese" | "Tiếng Việt" | "tiếng việt" => "vi",
+        "korean" | "한국어" => "ko",
+        "chinese" => "zh",
+        "simplified" | "chinese simplified" | "chinese/simplified" | "简体中文" | "zh-hans"
+        | "zh-cn" => "zh-CN",
+        "traditional"
+        | "chinese traditional"
+        | "chinese/traditional"
+        | "繁體中文"
+        | "zh-hant"
+        | "zh-tw" => "zh-TW",
+        _ if valid_lang(&value)
+            && value.split('-').next().is_some_and(|s| {
+                s.len() == 2 && s.bytes().all(|b| b.is_ascii_alphabetic())
+                    || matches!(s, "eng" | "jpn" | "zho" | "vie" | "kor")
+            }) =>
+        {
+            &value
+        }
+        _ => return None,
+    };
+    Some(code.to_owned())
+}
+#[test]
+fn parallel_tsv_and_i2_select_regions_and_reject_ambiguous_keys() {
+    let mut r = Reader {
+        src: "zh",
+        locale: "zh",
+        probe: None,
+        entries: vec![],
+        index: BTreeMap::new(),
+    };
+    let data = "Key\tId\t简体中文\t繁體中文\tJapanese\tEnglish\na\t22\t开始\t開始\t開始する\tStart";
+    assert!(r.table("a.tsv", data));
+    assert!(r.entries.is_empty());
+    r.locale = "zh-Hans";
+    assert!(r.table("a.tsv", data));
+    assert_eq!(r.entries[0].text, "开始");
+    assert_eq!(r.entries[0].extra["parallel"]["ja"], "開始する");
+    r.table("b.csv","Term;Type;Desc;Chinese (Simplified);English\nb;Text;;开始;Begin\nc;Sprite;;test.png;test.png");
+    assert_eq!(r.entries.len(), 1);
+    assert_eq!(r.entries[0].extra["parallel_warning"]["en"], "Begin");
 }

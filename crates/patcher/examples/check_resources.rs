@@ -22,13 +22,29 @@ fn main() -> Result<()> {
         })
         .ok_or("No plain segment")?;
     e.translation = e.text.replace(char::is_alphabetic, "Z");
+    let pair = (e.text.clone(), e.translation.clone());
     let path = root.join(&e.file);
     let original = fs::read(&path)?;
     let patch = create(&p, "preview", "Test", true)?;
     install(&root, &patch)?;
-    assert_ne!(fs::read(&path)?, original);
+    if p.engine == "unity" {
+        assert!(fs::read(&path)? == original);
+        let dictionary = root
+            .join("BepInEx/Translation")
+            .join(&p.target_lang)
+            .join("Text/KenroriLocalize.txt");
+        if !fs::read_to_string(dictionary)?
+            .lines()
+            .filter_map(localize_adapters::text::unity::pair)
+            .any(|row| row == pair)
+        {
+            return Err("Missing XUnity translation".into());
+        }
+    } else {
+        assert!(fs::read(&path)? != original);
+    }
     remove(&root)?;
-    assert_eq!(fs::read(&path)?, original);
+    assert!(fs::read(&path)? == original);
     println!("patch verified");
     Ok(())
 }
