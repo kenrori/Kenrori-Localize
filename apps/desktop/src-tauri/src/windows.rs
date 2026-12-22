@@ -859,17 +859,17 @@ async fn check_version() -> Reply<Option<kenrori_localize::distribution::Update>
     .map_err(message)?
 }
 #[tauri::command]
-async fn fetch_version(tag: String) -> Reply<bool> {
+async fn fetch_version(tag: String, verified: bool) -> Reply<Option<std::path::PathBuf>> {
     let Some(dir) = rfd::FileDialog::new()
-        .set_title("Lưu ZIP phiên bản mới")
+        .set_title("Chọn thư mục chứa bản phát hành mới")
         .pick_folder()
     else {
-        return Ok(false);
+        return Ok(None);
     };
     let dir = local_path(&dir, true).map_err(message)?;
     tauri::async_runtime::spawn_blocking(move || {
-        kenrori_localize::distribution::download(&tag, &dir)
-            .map(|_| true)
+        kenrori_localize::distribution::download(&tag, &dir, verified)
+            .map(Some)
             .map_err(message)
     })
     .await
