@@ -129,3 +129,15 @@ Beta 9 · Quét, dịch và cập nhật
   Tải ZIP thủ công không cần CLI. EXE chưa ký số. Giữ bản cũ để quay lại.
   Gỡ gói và ảnh bằng đúng phiên bản đã cài, đóng ứng dụng rồi dùng bản sao cũ.
   https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA9.md
+
+Beta 10 · Dự án lớn và kiểm thử bản dịch
+Đóng ứng dụng và sao lưu cả %LOCALAPPDATA%\com.kenrori.localize hoặc KenroriData
+trước khi nâng thư viện sang schema 9. Cài sang thư mục riêng. Để quay lại Beta 9,
+gỡ gói và ảnh đã cài, đóng Beta 10, giữ riêng dữ liệu mới và dùng lại bản sao cũ.
+Mở nhanh tải 100 câu mỗi trang và cho khôi phục nháp sau gián đoạn.
+Chọn Lộ trình để chuẩn bị dữ liệu tại chỗ, xem chi phí AI và kiểm tra bản dịch.
+Trong Trung tâm kiểm thử, chỉ xác nhận các bước đã thử trên đúng bản game.
+Visual Novel có phát cảnh, OCR hàng loạt và lưu lớp chữ. Xuất gói ảnh để giữ nền.
+Gói ZIP cho MV, MZ và Ren’Py có thể kèm phông nếu bạn được phép phân phối.
+Unity Mono và IL2CPP đã kiểm tra tệp và gỡ. Cần tự xác minh hiển thị trong game.
+https://github.com/kenrori/Kenrori-Localize/blob/v0.4.0-beta.10/docs/localize/BETA10.md
