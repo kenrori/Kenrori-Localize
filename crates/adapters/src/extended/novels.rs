@@ -22,11 +22,17 @@ pub fn allowed(engine: &str, file: &str) -> bool {
             .strip_suffix(".txt")
             .is_some_and(|s| (1..=2).contains(&s.len()) && s.bytes().all(|v| v.is_ascii_digit())),
         "srpgstudio" => file == SRPG,
-        "rpgmaker_unite" => {
-            file.starts_with("Assets/RPGMaker/Storage/")
-                && file.contains("/JSON/")
-                && file.ends_with(".json")
-        }
+        "rpgmaker_unite" => file
+            .strip_prefix("Assets/RPGMaker/Storage/")
+            .and_then(|rel| rel.split_once("/JSON/"))
+            .is_some_and(|(area, name)| {
+                name.ends_with(".json")
+                    && match area {
+                        "Event" => name.starts_with("Event/"),
+                        "Character" | "Initializations" | "Item" | "Word" => !name.contains('/'),
+                        _ => false,
+                    }
+            }),
         e if SDK.contains(&e) => {
             if file.starts_with("KenroriDialogue/") {
                 return file.ends_with(".json") && file.matches('/').count() == 1;
@@ -144,14 +150,40 @@ fn dialogue(raw: &[u8]) -> Result<Vec<Span>> {
     }
     Ok(out)
 }
-fn unite(raw: &[u8]) -> Result<Vec<Span>> {
+fn unite(file: &str, raw: &[u8]) -> Result<Vec<Span>> {
+    let input = std::str::from_utf8(raw)?.trim_start_matches('\u{feff}');
+    // Validate nesting before recursively locating the original JSON tokens.
+    let doc: Value = serde_json::from_str(input)?;
     let mut fields = BTreeMap::new();
-    splice::locate(
-        serde_json::from_str(std::str::from_utf8(raw)?.trim_start_matches('\u{feff}'))?,
-        "",
-        &mut fields,
-    )?;
+    splice::locate(serde_json::from_str(input)?, "", &mut fields)?;
     let mut out = vec![];
+    if file.contains("/Event/JSON/Event/") {
+        // Only the first parameter of Show Text continuation is dialogue.
+        // Other commands include resource names, scripts and engine switches.
+        if let Some(commands) = doc["eventCommands"].as_array() {
+            for (i, command) in commands.iter().enumerate() {
+                if command["code"].as_u64() != Some(401) {
+                    continue;
+                }
+                let Some(text) = command["parameters"][0]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                else {
+                    continue;
+                };
+                let key = format!("/eventCommands/{i}/parameters/0");
+                let token = fields.get(&key).ok_or("Thiếu nội dung lệnh 401.")?;
+                let start = token.as_ptr() as usize - raw.as_ptr() as usize;
+                out.push(Span::new(
+                    &key,
+                    text,
+                    start..start + token.len(),
+                    "dialogue",
+                ));
+            }
+        }
+        return Ok(out);
+    }
     for (k, v) in fields {
         let kind = match k.rsplit('/').next().unwrap_or_default() {
             "name" | "displayName" | "nickname" | "gameTitle" => "name",
@@ -199,7 +231,7 @@ pub fn parse(engine: &str, file: &str, raw: &[u8]) -> Result<Vec<Span>> {
         return locale_json::parse(engine, file, raw);
     }
     if engine == "rpgmaker_unite" {
-        return unite(raw);
+        return unite(file, raw);
     }
     let (s, mode) = catalog::decode(raw)?;
     let mut pos = raw.len() - catalog::encoded(&s, mode)?.len();

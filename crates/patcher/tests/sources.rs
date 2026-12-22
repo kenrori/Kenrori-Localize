@@ -70,9 +70,26 @@ fn authored_sources_keep_commands_and_undo() -> Result<()> {
     roundtrip(
         "rpgmaker_unite",
         &[(
-            "Assets/RPGMaker/Storage/Initializations/JSON/item.json",
-            r#"[{"id":"abc","name":"Welcome","icon":"icon.png"}]"#,
+            "Assets/RPGMaker/Storage/Item/JSON/item.json",
+            r#"[{"basic":{"id":"abc","name":"Welcome","icon":"icon.png"}}]"#,
         )],
+        "Xin chào",
+    )
+}
+#[test]
+fn unite_event_edits_only_message_text_and_restores_original_bytes() -> Result<()> {
+    roundtrip(
+        "rpgmaker_unite",
+        &[
+            (
+                "Assets/RPGMaker/Storage/Event/JSON/Event/abc-0.json",
+                r#"{"eventCommands":[{"code":241,"parameters":["Theme.wav"]},{"code":101,"parameters":["portrait"]},{"code":401,"parameters":["Welcome","0"]},{"code":355,"parameters":["name"]},{"code":401,"parameters":[]},{"code":0}],"name":"Scene"}"#,
+            ),
+            (
+                "Assets/RPGMaker/Storage/AssetManage/JSON/assetsData.json",
+                r#"[{"name":"keep.png"}]"#,
+            ),
+        ],
         "Xin chào",
     )
 }
