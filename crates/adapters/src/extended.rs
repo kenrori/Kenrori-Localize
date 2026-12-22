@@ -292,6 +292,7 @@ pub fn extract(
         .find(|(e, _, _)| *e == engine)
         .ok_or("Thiếu dấu hiệu game.")?;
     let folder = match engine {
+        _ if marker == "SDK · KenroriScenes/*.json" => "KenroriScenes",
         _ if marker == "SDK · KenroriDialogue/*.json" => "KenroriDialogue",
         e if novels::folder(e).is_some() => novels::folder(e).unwrap(),
         "pgmmv" | "vnm" => "data",
