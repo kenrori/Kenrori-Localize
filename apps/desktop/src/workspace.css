@@ -1432,6 +1432,14 @@ kbd svg {
 .area-bar small {
   font-size: 12px;
 }
+@media (max-width: 1500px) {
+  .area-bar button {
+    padding-inline: 7px;
+  }
+  .area-actions svg {
+    display: none;
+  }
+}
 .area-bar > small {
   flex-basis: 100%;
 }

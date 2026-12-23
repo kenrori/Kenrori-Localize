@@ -18,6 +18,11 @@ export const areas: [Area, string, string][] = [
 ];
 export const within = (e: Entry, area: Area) => area === "all" || (e.area ?? "story") === area;
 export const todo = (e: Entry) => !e.skip && (!e.translation?.trim() || e.needs_review);
+const compact = new Intl.NumberFormat("vi-VN", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+const short = (n: number) => (n < 10000 ? number : compact).format(n);
 const empty = (e: Entry) => !e.skip && !e.translation?.trim();
 
 /** Untranslated entries whose source text already has one agreed translation. */
@@ -112,12 +117,12 @@ export function AreaBar({
         {areas.map(([key, label, hint]) => (
           <button
             key={key}
-            title={hint}
+            title={hint + " · " + number.format(counts[key][0]) + " câu"}
             aria-pressed={area === key}
             disabled={blocked || (!counts[key][0] && area !== key)}
             onClick={() => choose(key)}
           >
-            {label} <small>{number.format(counts[key][0])}</small>
+            {label} <small>{short(counts[key][0])}</small>
           </button>
         ))}
       </div>
@@ -128,7 +133,7 @@ export function AreaBar({
             title="Dùng lại bản dịch của câu có nguyên văn giống hệt. Các câu được điền vẫn chờ duyệt"
             onClick={() => void fill()}
           >
-            <CopyCheck /> Điền trùng <small>{number.format(same.length)}</small>
+            <CopyCheck /> Điền trùng <small>{short(same.length)}</small>
           </button>
         )}
         <button
@@ -138,7 +143,7 @@ export function AreaBar({
         >
           <SkipForward /> Chưa dịch{" "}
           <small>
-            {number.format(counts[area][1] - (area === "all" ? counts.outside[1] : 0))}
+            {short(counts[area][1] - (area === "all" ? counts.outside[1] : 0))}
           </small>
         </button>
       </div>
