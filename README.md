@@ -2,15 +2,17 @@
 
 Ứng dụng biên tập chính cho Windows x64 dùng Rust, SQLite và Tauri 2. Bạn có thể dịch thủ công ngoại tuyến, dùng font cục bộ, quản lý nhiều dự án và trao đổi gói dịch với điện thoại. AI tắt mặc định trên desktop. Bản Beta hỗ trợ Windows 10/11 x64 với Microsoft Edge WebView2.
 
-**[Tải Kenrori Localize v0.4.0-beta.8 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.8)**
+**[Tải Kenrori Localize v0.4.0-beta.10 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.10)**
 
-Chọn `Kenrori-Localize-v0.4.0-beta.8-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
+Chọn `Kenrori-Localize-v0.4.0-beta.10-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
 
 ```powershell
-Get-FileHash .\Kenrori-Localize-v0.4.0-beta.8-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Kenrori-Localize-v0.4.0-beta.10-windows-x64.zip -Algorithm SHA256
 ```
 
-**[Mới trong Beta 8](apps/desktop/README.md#beta-8-trên-windows)** · Đọc và dịch theo cảnh trong Visual Novel Editor. Xem ảnh, phát giọng thoại và thử bố cục. Tạo nhiều bản ngôn ngữ, dùng bản tham khảo đã duyệt và xuất riêng từng bản. [Xem kết quả trên 19 bộ đọc và giới hạn chuyển ngôn ngữ trong game](docs/localize/BETA8.md).
+**[Mới trong Beta 10](docs/localize/NATIVE.md#lọc-chữ-trong-tệp-unity-từ-beta-10)** · Game Unity chỉ liệt kê tệp có chữ người chơi đọc được, bỏ tên đối tượng, shader và phông. Dự án cũ cần quét lại.
+
+**[Beta 8](apps/desktop/README.md#beta-8-trên-windows)** · Đọc và dịch theo cảnh trong Visual Novel Editor. Xem ảnh, phát giọng thoại và thử bố cục. Tạo nhiều bản ngôn ngữ, dùng bản tham khảo đã duyệt và xuất riêng từng bản. [Xem kết quả trên 19 bộ đọc và giới hạn chuyển ngôn ngữ trong game](docs/localize/BETA8.md).
 
 ![Visual Novel Editor với dữ liệu minh họa](apps/desktop/novel.png)
 
