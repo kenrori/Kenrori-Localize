@@ -53,6 +53,25 @@ fn detect_web_root_and_evidence() {
     }
 }
 
+#[test]
+fn detect_and_extract_rpg_maker_inside_nwjs_folder() {
+    let tmp = tempdir().unwrap();
+    for name in ["nw.dll", "Game.exe", "d3dcompiler_47.dll"] {
+        fs::write(tmp.path().join(name), "").unwrap();
+    }
+    let game = tmp.path().join("data");
+    fs::create_dir_all(game.join("data")).unwrap();
+    fs::create_dir_all(game.join("js")).unwrap();
+    fs::write(game.join("js/rmmz_core.js"), "").unwrap();
+    fs::write(game.join("package.json"), "{}").unwrap();
+    fs::write(game.join("data/System.json"), r#"{"gameTitle":"ゲーム"}"#).unwrap();
+    let hits = scan(tmp.path()).unwrap();
+    let hit = hits.iter().find(|h| h.engine == "rpgmaker_mz").unwrap();
+    assert_eq!(hit.root, game.canonicalize().unwrap());
+    let found = localize_adapters::clean_extract(&hit.root, "rpgmaker_mz", "ja", "vi").unwrap();
+    assert!(found.entries.iter().any(|e| e.text == "ゲーム"));
+}
+
 #[cfg(unix)]
 #[test]
 fn ignore_link_to_external_game() {
