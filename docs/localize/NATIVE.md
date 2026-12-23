@@ -57,6 +57,19 @@ Với Unity 5.5 trở lên, bộ đọc xem bảng đối tượng của từng 
 
 Trên Kailius 1.0 với nguồn `en`, số mục giảm từ 924 xuống dưới 40. Đã đối chiếu các cảnh level0 đến level4, lời thoại và nhãn menu còn đủ, còn vài nhãn lẻ của Unity trong resources.assets. Chưa đối chiếu với game IL2CPP hoặc bundle nén thật. Dự án cũ giữ nguyên các mục đã trích. Quét lại để tạo dự án mới. Hoàn tác bằng cách dùng lại Beta 9, cấu trúc SQLite không đổi.
 
+### Nhiều ngôn ngữ trong game Unity
+
+Bộ đọc nhận bốn dạng bảng ngôn ngữ và ghép theo khóa:
+
+- I2 Localization trong MonoBehaviour.
+- Bảng chuỗi của gói Unity Localization, kể cả khi mỗi ngôn ngữ nằm ở một gói riêng.
+- Tệp JSON tách theo mã ngôn ngữ, như `lang/en.json` hoặc `ui_en`, trong StreamingAssets và TextAsset.
+- Bảng CSV có cột ngôn ngữ trong StreamingAssets và TextAsset.
+
+Trong **Kết quả quét**, phần **Ngôn ngữ có trong game** cho chọn ngôn ngữ nguồn và tối đa 5 ngôn ngữ xem kèm. Trong màn hình biên tập, nút hình chữ dịch cạnh tên tệp bật hoặc tắt từng cột. Câu đang sửa cũng hiện các ngôn ngữ này dưới nguyên văn. Câu thiếu biến hoặc cùng nguyên văn mà bản tham khảo khác nhau có dấu ⚠ và không gửi cho AI. Ngôn ngữ xem kèm được gửi cho AI như bản tham khảo khi bật dịch AI.
+
+Các dạng này mới thử bằng dữ liệu tổng hợp dựng theo cấu trúc đã biết, chưa thử với game thật dùng I2 hoặc Unity Localization. Bảng đã đổi cấu trúc hoặc mã hóa sẽ được đọc như chuỗi thường. Dự án cũ cần quét lại.
+
 **Trích xuất một phần từ Beta 2** · Trình đọc hỗ trợ thêm gói UnityFS v6 có phần đệm 16 byte từ Unity 2019.4.15. Gói sai định dạng, lỗi giải nén, tệp vượt giới hạn đọc hoặc từ điển XUnity sai mã hóa được bỏ qua riêng. Mở dự án, bấm **Đã bỏ qua … tệp** để xem tổng số, tối đa 10 đường dẫn tương đối kèm lý do. Kenrori lưu cảnh báo trong dự án. Không quét chuỗi thô trong gói lỗi. Những câu chỉ có trong tệp bị bỏ qua vẫn thiếu. Khi không có câu nào, kiểm tra ngôn ngữ nguồn và cân nhắc thu khi chơi nếu game tương thích.
 
 Tất cả tệp nguồn đã nhận diện, kể cả gói bị bỏ qua, vẫn được tính vào mã build. Từ điển XUnity tiếp tục nằm ngoài mã build. Lỗi đọc đĩa, liên kết không an toàn và sai bản game vẫn chặn thao tác. Dùng bản sao sạch để kiểm tra lại, tránh thay tệp trong lúc quét.

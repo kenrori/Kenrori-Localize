@@ -202,7 +202,9 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
     let mut probe = Probe::default();
     let mut locales = BTreeSet::new();
     let skipped = if engine == "unity" {
-        text::unity::inspect(root, &mut probe)?
+        let skipped = text::unity::inspect(root, &mut probe)?;
+        locales.extend(probe.languages.keys().cloned());
+        skipped
     } else {
         let mut project = match engine {
             "rpgmaker_mv" | "rpgmaker_mz" => clean_extract(root, engine, "und", "vi")?,

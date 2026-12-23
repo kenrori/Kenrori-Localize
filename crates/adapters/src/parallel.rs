@@ -1,7 +1,7 @@
 //! Optional MV/MZ locale directories. Match structural keys in the same read-only scan.
 use super::*;
 use std::collections::{BTreeSet, HashMap};
-fn locale(s: &str) -> Option<String> {
+pub(crate) fn locale(s: &str) -> Option<String> {
     let normalized = s.replace('_', "-");
     let mut parts = normalized.split('-');
     let language = parts.next()?.to_ascii_lowercase();

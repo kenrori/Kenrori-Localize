@@ -1,3 +1,4 @@
+import { LocaleMenu } from "./GameLocales";
 import { Modal } from "./Modal";
 import { SlidersHorizontal } from "lucide-react";
 import { Novel } from "./Novel";
@@ -489,6 +490,18 @@ export function Workspace({
                     <CheckCheck />
                     {marked.size || "Chọn"}
                   </button>
+                  <LocaleMenu
+                    id={p.id}
+                    view={v}
+                    disabled={blocked}
+                    update={(view) =>
+                      selection &&
+                      update(
+                        view,
+                        view.entries.find((x) => x.id === selection.id) ?? selection,
+                      )
+                    }
+                  />
                   <div className="font-size">
                     <button
                       title="Giảm cỡ chữ"
@@ -552,7 +565,12 @@ export function Workspace({
                   </label>
                 </div>
               </div>
-              <div className="langs" style={grid}>
+              <div className={
+                  "langs" +
+                  (columns.length ? " compared" : "") +
+                  (columns.length > 3 ? " many" : "")
+                }
+                style={grid}>
                 {picking ? (
                   <button
                     className="mark-rows"
@@ -571,7 +589,7 @@ export function Workspace({
                   <span>#</span>
                 )}
                 <span>
-                  Nguyên văn{" "}
+                  <span className="lang-name">{columns.length ? "Gốc" : "Nguyên văn"}</span>
                   <button
                     className="locale edit-code"
                     title="Sửa ngôn ngữ nguồn"
@@ -587,7 +605,8 @@ export function Workspace({
                   </span>
                 ))}
                 <span>
-                  Bản dịch <b className="locale">{p.target}</b>
+                  <span className="lang-name">{columns.length ? "Dịch" : "Bản dịch"}</span>
+                  <b className="locale">{p.target}</b>
                 </span>
                 <CheckCheck aria-label="Trạng thái câu" />
               </div>

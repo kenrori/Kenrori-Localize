@@ -244,6 +244,9 @@ export function Editor({
   const hints = Object.entries(view.dictionary?.terms ?? {}).filter(([term]) =>
     entry.text.includes(term),
   );
+  const references = (view.studio?.columns ?? []).filter(
+    (c) => Object.hasOwn(c.rows, entry.id) || c.conflicts?.[entry.id],
+  );
   const who = view.dictionary?.pronouns[entry.speaker];
   return (
     <section className="editor">
@@ -267,6 +270,24 @@ export function Editor({
         {entry.speaker && <small>{entry.speaker}</small>}
         {entry.text}
       </div>
+      {references.length > 0 && (
+        <dl className="references" aria-label="Ngôn ngữ xem kèm">
+          {references.map((c) => (
+            <div key={c.id}>
+              <dt>
+                <span className="locale">{c.language}</span>
+              </dt>
+              {Object.hasOwn(c.rows, entry.id) ? (
+                <dd lang={c.language}>{c.rows[entry.id]}</dd>
+              ) : (
+                <dd lang={c.language} className="differs">
+                  ⚠ {c.conflicts?.[entry.id]}
+                </dd>
+              )}
+            </div>
+          ))}
+        </dl>
+      )}
       {entry.menuHint && target.startsWith("vi") && !draft && (
         <button
           className="hints"

@@ -81,6 +81,30 @@ Heal 100 HP[p]"##,
         port.join("StreamingAssets/menu.json"),
         r#"["开始游戏","欢迎来到夜港","读取存档","你准备好出发了吗？"]"#,
     )?;
+    let isles = samples.join("Đảo đa ngữ/Isles_Data");
+    fs::create_dir_all(isles.join("StreamingAssets/lang"))?;
+    fs::write(isles.join("globalgamemanagers"), "sample")?;
+    for (code, texts) in [
+        ("en", ["New Game", "Where am I?", "You found {0} coins."]),
+        (
+            "ja",
+            ["はじめから", "ここはどこ？", "コインを{0}枚見つけた。"],
+        ),
+        (
+            "fr",
+            [
+                "Nouvelle partie",
+                "Où suis-je ?",
+                "Vous avez trouvé {0} pièces.",
+            ],
+        ),
+        ("zh-CN", ["新游戏", "我在哪里？", "你找到了金币。"]),
+    ] {
+        fs::write(
+            isles.join(format!("StreamingAssets/lang/{code}.json")),
+            json!({"start":texts[0],"intro":texts[1],"coins":texts[2]}).to_string(),
+        )?;
+    }
     let unity = kenrori_localize::UnityTools::default();
     let mut next_font = 0;
     let mut exchange = Vec::new();

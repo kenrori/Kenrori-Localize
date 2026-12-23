@@ -6,6 +6,7 @@ use std::{io::Read, sync::LazyLock};
 mod bundle;
 mod objects;
 mod prose;
+mod tables;
 use prose::{noise, readable, Origin};
 
 pub fn data_dir(root: &Path) -> Result<PathBuf> {
@@ -94,6 +95,22 @@ struct Reader<'a> {
     probe: Option<&'a mut language::Probe>,
     entries: Vec<Entry>,
     index: BTreeMap<String, usize>,
+    tables: tables::Store,
+    /// Language tables without the chosen source, with what they do offer.
+    unmatched: BTreeMap<String, std::collections::BTreeSet<String>>,
+}
+impl<'a> Reader<'a> {
+    fn new(src: &'a str, locale: &'a str, probe: Option<&'a mut language::Probe>) -> Self {
+        Self {
+            src,
+            locale,
+            probe,
+            entries: vec![],
+            index: BTreeMap::new(),
+            tables: Default::default(),
+            unmatched: BTreeMap::new(),
+        }
+    }
 }
 impl Reader<'_> {
     fn add(&mut self, file: &str, speaker: &str, s: &str, tr: &str) {
@@ -171,30 +188,16 @@ impl Reader<'_> {
             }
         }
     }
-    fn json(&mut self, file: &str, v: &Value) {
-        match v {
-            Value::String(s) => self.candidate(file, s, Origin::File),
-            Value::Array(a) => {
-                for x in a {
-                    self.json(file, x)
-                }
-            }
-            Value::Object(m) => {
-                for x in m.values() {
-                    self.json(file, x)
-                }
-            }
-            _ => (),
-        }
-    }
     fn script(&mut self, file: &str, input: &str, origin: Origin) {
         let data = input.trim_start_matches('\u{feff}').trim();
         if file.to_ascii_lowercase().ends_with(".csv") && self.table(file, data) {
             return;
         }
         if data.starts_with(['[', '{']) {
-            if let Ok(v) = serde_json::from_str::<Value>(data) {
-                self.json(file, &v);
+            if let Some(texts) = tables::json_texts(data) {
+                for (_, s) in texts {
+                    self.candidate(file, &s, Origin::File)
+                }
                 return;
             }
         }
@@ -253,6 +256,19 @@ impl Reader<'_> {
             }
             let (name, body) = objects::split(class, &bytes[range]);
             if prose::stock(name) {
+                continue;
+            }
+            if class == objects::TEXT_ASSET {
+                if let Some(text) = tables::text_asset(body) {
+                    if !self.table(file, text)
+                        && !self.language_file(file, name, text, Origin::Object)
+                    {
+                        self.script(file, text, Origin::Object)
+                    }
+                    continue;
+                }
+            }
+            if class == objects::MONO_BEHAVIOUR && self.object_table(file, name, body) {
                 continue;
             }
             let found = strings(body);
@@ -381,13 +397,7 @@ pub(crate) fn inspect(root: &Path, probe: &mut language::Probe) -> Result<usize>
     let mut inputs = BTreeMap::new();
     sources(&root, &data_dir(&root)?, &mut inputs)?;
     let mut report = UnityScan::default();
-    let mut reader = Reader {
-        src: "",
-        locale: "",
-        probe: Some(probe),
-        entries: vec![],
-        index: BTreeMap::new(),
-    };
+    let mut reader = Reader::new("", "", Some(probe));
     read_sources(&root, inputs, &mut reader, &mut report)?;
     probe.details = report.details;
     Ok(report.skipped)
@@ -420,12 +430,16 @@ fn read_sources(
                 if let Some(decoded) =
                     encoding.decode_without_bom_handling_and_without_replacement(&raw[offset..])
                 {
-                    reader.script(&file, &decoded, Origin::File);
+                    if !reader.language_file(&file, &file, &decoded, Origin::File) {
+                        reader.script(&file, &decoded, Origin::File);
+                    }
                 } else {
                     report.skip(file, "Văn bản Unicode bị lỗi.");
                 }
             } else if let Ok(text) = std::str::from_utf8(&raw) {
-                reader.script(&file, text, Origin::File);
+                if !reader.language_file(&file, &file, text, Origin::File) {
+                    reader.script(&file, text, Origin::File);
+                }
             } else {
                 report.skip(file, "Văn bản cần UTF-8 hoặc UTF-16 có BOM.");
             }
@@ -443,6 +457,7 @@ fn read_sources(
             Err(_) => report.skip(file, bundle::INVALID),
         }
     }
+    reader.finish_tables(report);
     Ok(())
 }
 
@@ -460,13 +475,8 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
     // Skipped files are still part of the exact build required by Patcher.
     let hashes = fingerprint(root, &files)?;
     let mut report = UnityScan::default();
-    let mut reader = Reader {
-        src: &src.split(['-', '_']).next().unwrap().to_ascii_lowercase(),
-        locale: src,
-        probe: None,
-        entries: vec![],
-        index: BTreeMap::new(),
-    };
+    let base = src.split(['-', '_']).next().unwrap().to_ascii_lowercase();
+    let mut reader = Reader::new(&base, src, None);
     read_sources(root, inputs, &mut reader, &mut report)?;
     let mut captures = vec![];
     for dir in UNITY_DIRS {
@@ -590,43 +600,53 @@ impl Reader<'_> {
                 }
                 continue;
             }
-            let Some((i, _)) = chosen else { return true };
+            let Some((i, _)) = chosen else {
+                self.unmatched
+                    .entry(file.into())
+                    .or_default()
+                    .extend(langs.iter().map(|(_, l)| l.clone()));
+                return true;
+            };
             let Some(text) = r.get(*i).filter(|v| safe_key(v)) else {
                 continue;
             };
             self.add(file, "", text, "");
-            let Some(idx) = self.index.get(text) else {
+            let Some(idx) = self.index.get(text).copied() else {
                 continue;
             };
-            let e = &mut self.entries[*idx];
             for (j, code) in &langs {
-                let Some(other) = r.get(*j).filter(|s| !s.trim().is_empty() && j != i) else {
-                    continue;
-                };
-                let conflict = !localize_core::qa("unity", text, other).errors.is_empty()
-                    || e.extra
-                        .get("parallel")
-                        .and_then(|m| m.get(code))
-                        .is_some_and(|v| v != other)
-                    || e.extra
-                        .get("parallel_warning")
-                        .and_then(|m| m.get(code))
-                        .is_some();
-                if conflict {
-                    if let Some(m) = e.extra.get_mut("parallel").and_then(Value::as_object_mut) {
-                        m.remove(code);
-                    }
+                if let Some(other) = r.get(*j).filter(|s| !s.trim().is_empty() && j != i) {
+                    self.reference(idx, code, other)
                 }
-                e.extra
-                    .entry(if conflict {
-                        "parallel_warning".into()
-                    } else {
-                        "parallel".into()
-                    })
-                    .or_insert_with(|| json!({}))[code] = json!(other);
             }
         }
         true
+    }
+    /// Attach another language of the same key. Texts that disagree or lose
+    /// control codes are kept apart and never sent to a translator.
+    fn reference(&mut self, idx: usize, code: &str, other: &str) {
+        let e = &mut self.entries[idx];
+        let conflict = !localize_core::qa("unity", &e.text, other).errors.is_empty()
+            || e.extra
+                .get("parallel")
+                .and_then(|m| m.get(code))
+                .is_some_and(|v| v != other)
+            || e.extra
+                .get("parallel_warning")
+                .and_then(|m| m.get(code))
+                .is_some();
+        if conflict {
+            if let Some(m) = e.extra.get_mut("parallel").and_then(Value::as_object_mut) {
+                m.remove(code);
+            }
+        }
+        e.extra
+            .entry(if conflict {
+                "parallel_warning".into()
+            } else {
+                "parallel".into()
+            })
+            .or_insert_with(|| json!({}))[code] = json!(other);
     }
 }
 
@@ -642,13 +662,7 @@ fn packed(texts: &[&str]) -> Vec<u8> {
 }
 #[cfg(test)]
 fn read(src: &str, file: &[u8]) -> Vec<String> {
-    let mut r = Reader {
-        src,
-        locale: src,
-        probe: None,
-        entries: vec![],
-        index: BTreeMap::new(),
-    };
+    let mut r = Reader::new(src, src, None);
     r.scan("sharedassets21.assets", file);
     r.entries.into_iter().map(|e| e.text).collect()
 }
