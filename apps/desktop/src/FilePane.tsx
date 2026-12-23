@@ -70,15 +70,14 @@ export function FilePane({ project, view, files, active, select, disabled, close
   const tree = useReveal(active + ":" + query + ":" + open);
   const needle = query.trim().toLowerCase();
   const hits = new Set<string>();
-  if (needle) {
-    for (const path of files.keys()) {
-      if (!path.toLowerCase().includes(needle)) continue;
-      let key = path;
-      while (key) {
-        hits.add(key);
-        const slash = key.lastIndexOf("/");
-        key = slash < 0 ? "" : key.slice(0, slash);
-      }
+  // Files without text in the chosen area are not passed in.
+  for (const path of files.keys()) {
+    if (needle && !path.toLowerCase().includes(needle)) continue;
+    let key = path;
+    while (key) {
+      hits.add(key);
+      const slash = key.lastIndexOf("/");
+      key = slash < 0 ? "" : key.slice(0, slash);
     }
   }
   function toggle(path: string) {
@@ -119,7 +118,7 @@ export function FilePane({ project, view, files, active, select, disabled, close
       <div className="file-list" ref={tree}>
         {needle && !hits.size && <p>Không tìm thấy tệp</p>}
         {Object.entries(view.tree).map(([path, count]) => {
-          if (!path || (needle && !hits.has(path))) return null;
+          if (!path || !hits.has(path)) return null;
           const parts = path.split("/");
           if (
             !needle &&

@@ -1,5 +1,5 @@
 import { Ai } from "./Ai";
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
   BookText,
@@ -126,6 +126,7 @@ export function Editor({
   const [acting, setBusy] = useState(false);
   const [saving, setSaving] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [approving, requestApproval] = useState(false);
   const busy = acting || saving;
   const latest = useRef(entry.translation);
   const pending = useRef(false);
@@ -152,6 +153,13 @@ export function Editor({
     setDraft(s);
     block(pending.current || s !== entry.translation);
   };
+  const twins = useMemo(
+    () =>
+      view.entries.filter(
+        (e) => e.text === entry.text && e.id !== entry.id && !e.skip && !e.translation?.trim(),
+      ),
+    [view.entries, entry.id, entry.text],
+  );
   const notice = view.notices?.[entry.id];
   const preview =
     tools === "replace" && needle
@@ -227,6 +235,27 @@ export function Editor({
       block(latest.current !== saved);
     }
   }
+  /** Save, approve and move on in one step. */
+  async function approve() {
+    if (!latest.current.trim()) return;
+    pending.current = true;
+    let done = false;
+    await execute(async () => {
+      const message = commit(
+        await command<Changes>({ action: "save", edits: [edit(entry, latest.current, true)] }),
+      );
+      done = true;
+      return message;
+    });
+    pending.current = false;
+    if (done) next?.();
+  }
+  useEffect(() => {
+    // Wait for an automatic save that is still running.
+    if (!approving || busy || composing) return;
+    requestApproval(false);
+    void approve();
+  }, [approving, busy, composing]);
   useEffect(() => {
     if (!dirty || busy || composing || error) return;
     const timer = setTimeout(() => void saveDraft(), advance.current ? 0 : 450);
@@ -347,6 +376,7 @@ export function Editor({
             )
               return;
             e.preventDefault();
+            if (e.shiftKey) return requestApproval(true);
             if (!dirty && !saving) return next?.();
             advance.current = true;
             void saveDraft();
@@ -378,6 +408,7 @@ export function Editor({
       <fieldset disabled={busy || dirty} className="edit-actions">
         <button
           className="primary"
+          title="Ctrl + Shift + Enter: duyệt và sang câu tiếp"
           disabled={!entry.translation || entry.skip}
           onClick={() => save([edit(entry, entry.translation, !entry.reviewed)])}
         >
@@ -393,6 +424,15 @@ export function Editor({
           Hoàn tác
         </button>
       </fieldset>
+      {twins.length > 0 && entry.translation.trim() && !dirty && (
+        <button
+          className="hints twins"
+          disabled={busy}
+          onClick={() => save(twins.map((e) => edit(e, entry.translation)))}
+        >
+          Điền cho {twins.length} câu giống hệt chưa dịch
+        </button>
+      )}
       <div className="tools-heading between">
         <b>Công cụ dịch</b>
         {tools && (

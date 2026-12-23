@@ -41,6 +41,28 @@ Thao tác quét, tự lưu, **Quản lý bản dịch** và đóng gói như tr�
 - Dùng cùng lệnh build ở trên. Chạy `target/debug/examples/engine_package tyrano <bản-nguồn> <ánh-xạ.json> <patch.json-mới>` rồi install trên bản sao. Trích 220 mục, dịch 5 mục gồm lời thoại trước và sau lựa chọn cùng ba nút. Chromium 1280 × 720 chặn truy cập ngoài, qua màn hình bắt đầu, đến scene1.ks, xác nhận câu đầu tiên, cả ba nhãn và câu sau từng nhánh. 3/3 trước, 3/3 sau cài và 3/3 sau hai lượt remove. So sánh đệ quy data đúng từng byte. Lặp lại đóng gói sau khi bổ sung thư mục lồng nhau, đạt thêm 3/3 nhánh và khôi phục đúng byte. Hoàn tác bằng nút Gỡ bản dịch trước khi quay về 9728e27 và DB đã sao lưu.
 - Cùng lệnh kiểm tra như Ren’Py. 40 Rust, 6 UI, 98 Python, không lỗi hoặc bỏ qua, Chromium và SQLite đạt. [Desktop Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50610318652), [Android](https://github.com/kenrori/Kenrori-Localize/actions/runs/50610318585) và [Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50610318650) đạt 4/4 tác vụ. TyranoScript PASSED cho .ks dạng nguồn.
 
+### Ngôn ngữ khác trong visual novel
+
+Với Ren'Py, ứng dụng ghép lời thoại trong `game/tl/<ngôn ngữ>` theo tệp, dòng và người nói. Lựa chọn, menu và tên lấy từ khối `translate <ngôn ngữ> strings`, ghép theo nguyên văn. Cùng nguyên văn có hai bản khác nhau thì để trống. Với TyranoScript, ứng dụng đọc các thư mục `data_<mã>` song song. Nguồn dịch luôn là kịch bản chính. Các ngôn ngữ còn lại là bản tham khảo. Trong **Visual Novel**, ô chọn ngôn ngữ trên khung đổi cả lời thoại và lựa chọn.
+
+## Chữ trong và ngoài game
+
+Thanh phía trên bảng câu chia toàn dự án thành ba nhóm. Nhóm chỉ dùng để lọc, không sửa hay xóa câu nào.
+
+| Nhóm | Nội dung |
+|---|---|
+| Lời thoại | Hội thoại, lựa chọn, người nói |
+| Giao diện | Menu, vật phẩm, kỹ năng, mô tả |
+| Ngoài game | Có dạng tên tệp, đường dẫn, mã, tên biến hoặc chữ mẫu của engine |
+
+Dịch AI cho tệp hoặc toàn bộ game mặc định bỏ qua nhóm **Ngoài game**. Đổi ở mục **Loại chữ**. Việc chia nhóm dựa trên loại dữ liệu và dạng chữ nên có thể nhầm, nhất là với Unity. Hãy xem qua nhóm **Ngoài game** trước khi đóng gói.
+
+Thao tác nhanh:
+
+- **Điền trùng** dùng lại bản dịch cho mọi câu giống hệt chưa dịch. Bỏ qua khi các bản dịch đã có khác nhau. Câu được điền vẫn chờ duyệt và **Hoàn tác** bỏ cả lượt.
+- **Chưa dịch** hoặc `Alt + N` đến câu chưa dịch kế tiếp trong dự án.
+- `Ctrl + Shift + Enter` lưu, duyệt và sang câu tiếp.
+
 ## Unity
 
 Từ Beta 4, kiểm tra ngôn ngữ gợi ý và mẫu văn bản trước khi trích xuất. [Sửa nguồn cho dự án cũ](../../apps/desktop/README.md#sửa-dự-án-cũ) nếu cần. Trong **Quản lý bản dịch**, chọn **Plugin và thu câu** để kiểm tra XUnity, cài plugin hoặc điều khiển phiên. Trở lại **Bản dịch** để cài, sửa chữa hoặc gỡ bản dịch.

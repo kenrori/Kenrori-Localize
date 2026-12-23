@@ -48,6 +48,7 @@ fn category(e: &Entry) -> &'static str {
 }
 pub fn annotate(e: &mut Entry) {
     let category = category(e);
+    let area = crate::areas::area(e);
     let hint = crate::editions::menu(&e.text);
     let scene = e.extra.remove("scene");
     e.loc = Value::Null;
@@ -59,6 +60,7 @@ pub fn annotate(e: &mut Entry) {
         e.extra.insert("scene".into(), info);
     }
     e.extra.insert("category".into(), json!(category));
+    e.extra.insert("area".into(), json!(area));
 }
 impl Library {
     pub fn configure(&mut self, id: Uuid, config: Studio) -> Result<()> {

@@ -193,15 +193,88 @@ pub fn translations(root: &Path) -> BTreeMap<String, PathBuf> {
     }
     out
 }
+/// Menus, choices and names from "translate <language> strings" blocks. Ren'Py
+/// looks these up by text, so one pair serves every place. None marks a clash.
+fn renpy_strings(dir: &Path, budget: &mut u64) -> BTreeMap<String, Option<String>> {
+    let literal = |s: &str| {
+        let mut found = vec![];
+        text::renpy("", s, &mut found);
+        (found.len() == 1 && found[0].speaker.is_empty()).then(|| found.remove(0).text)
+    };
+    let mut out = BTreeMap::new();
+    let mut dirs = vec![dir.to_path_buf()];
+    let mut seen = 0;
+    while let Some(dir) = dirs.pop() {
+        let Ok(items) = fs::read_dir(dir) else {
+            continue;
+        };
+        for path in items.flatten().map(|i| i.path()) {
+            seen += 1;
+            if seen > 4096 || path.canonicalize().ok().as_ref() != Some(&path) {
+                continue;
+            }
+            if path.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            let Ok(meta) = path.metadata() else { continue };
+            if path.extension().is_none_or(|e| e != "rpy") || meta.len() > (*budget).min(8 << 20) {
+                continue;
+            }
+            *budget -= meta.len();
+            let Ok(raw) = fs::read_to_string(path) else {
+                continue;
+            };
+            let mut block = false;
+            let mut old = None;
+            for line in raw.trim_start_matches('\u{feff}').lines() {
+                let s = line.trim();
+                if s.is_empty() || s.starts_with('#') {
+                    continue;
+                }
+                if !line.starts_with([' ', '\t']) {
+                    let mut words = s.trim_end_matches(':').split_whitespace();
+                    block = words.next() == Some("translate") && words.nth(1) == Some("strings");
+                    old = None;
+                } else if let Some(s) = s.strip_prefix("old ").filter(|_| block) {
+                    old = literal(s.trim());
+                } else if let Some(s) = s.strip_prefix("new ").filter(|_| block) {
+                    if let (Some(old), Some(new)) = (old.take(), literal(s.trim())) {
+                        out.entry(old)
+                            .and_modify(|v: &mut Option<String>| {
+                                if v.as_ref() != Some(&new) {
+                                    *v = None
+                                }
+                            })
+                            .or_insert(Some(new.clone()));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
 pub fn renpy(root: &Path, entries: &mut [Entry], source: &str) {
     let mut files = BTreeMap::<String, Vec<usize>>::new();
     for (i, e) in entries.iter().enumerate() {
         files.entry(e.file.clone()).or_default().push(i)
     }
-    let mut budget = 64 * 1024 * 1024;
+    let mut budget = 64 * 1024 * 1024u64;
     for (lang, dir) in translations(root).into_iter().take(24) {
         if source.eq_ignore_ascii_case(&lang) {
             continue;
+        }
+        let strings = renpy_strings(&dir, &mut budget);
+        for e in entries.iter_mut().filter(|e| e.kind != "dialogue") {
+            let Some(Some(other)) = strings.get(&e.text) else {
+                continue;
+            };
+            let key = if qa("renpy", &e.text, other).errors.is_empty() {
+                "parallel"
+            } else {
+                "parallel_warning"
+            };
+            e.extra.entry(key.into()).or_insert_with(|| json!({}))[&lang] = json!(other);
         }
         for (file, idx) in &files {
             let Some(relative) = file.strip_prefix("game/") else {

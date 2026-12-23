@@ -371,6 +371,7 @@ export function Translator({
   const [proposal, suggest] = useState<Proposal>();
   const [comparison, review] = useState<string[]>();
   const [scope, choose] = useState("single");
+  const [part, limit] = useState("game");
   const [price, rate] = useState("0");
   const [busy, busyAs] = useState(false),
     [error, report] = useState(""),
@@ -410,6 +411,9 @@ export function Translator({
           !r.skip &&
           !r.reviewed &&
           !r.translation?.trim() &&
+          (scope === "selected" ||
+            part === "any" ||
+            (part === "game" ? r.area !== "outside" : r.area === part)) &&
           (scope === "project" ||
             (scope === "file"
               ? r.file === e.file
@@ -417,7 +421,7 @@ export function Translator({
                 ? selected.has(r.id)
                 : r.id === e.id)),
       ),
-    [v.entries, e, scope, selected],
+    [v.entries, e, scope, selected, part],
   );
   const units = useMemo(
     () =>
@@ -677,6 +681,17 @@ export function Translator({
               <option value="project">Toàn bộ game</option>
             </select>
           </label>
+          {(scope === "file" || scope === "project") && (
+            <label>
+              Loại chữ
+              <select value={part} onChange={(e) => limit(e.target.value)}>
+                <option value="game">Chữ trong game</option>
+                <option value="story">Chỉ lời thoại</option>
+                <option value="interface">Chỉ giao diện</option>
+                <option value="any">Tất cả, kể cả ngoài game</option>
+              </select>
+            </label>
+          )}
           <label>
             USD / triệu token ước tính
             <input

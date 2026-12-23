@@ -1,3 +1,4 @@
+mod areas;
 pub mod batch;
 pub mod cloud;
 pub mod distribution;
