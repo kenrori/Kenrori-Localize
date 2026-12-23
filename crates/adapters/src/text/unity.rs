@@ -147,15 +147,7 @@ impl Reader<'_> {
                 .any(|c| language::is_kana(c) || language::is_han(c)),
             "zh" => s.chars().any(language::is_han),
             "ko" => s.chars().any(language::is_hangul),
-            _ => {
-                s.chars().any(char::is_alphabetic)
-                    && (!binary
-                        || (!s.contains(['/', '\\', '_'])
-                            && !s
-                                .as_bytes()
-                                .windows(2)
-                                .any(|w| w[0].is_ascii_lowercase() && w[1].is_ascii_uppercase())))
-            }
+            _ => s.chars().any(char::is_alphabetic) && (!binary || prose(s)),
         };
         if matches
             && s.chars().count() <= 2000
@@ -233,6 +225,22 @@ impl Reader<'_> {
         }
     }
     fn scan(&mut self, file: &str, bytes: &[u8]) {
+        let start = self.entries.len();
+        self.scan_strings(file, bytes);
+        // A Latin-script asset that only yields one or two short labels is
+        // almost always object or font names. Drop it so the file list only
+        // shows assets that carry readable text. Runtime capture still finds
+        // real one-word labels.
+        let latin = !matches!(self.src, "" | "ja" | "zh" | "ko");
+        let fresh = &self.entries[start..];
+        if latin && !fresh.is_empty() && fresh.len() < 3 && !fresh.iter().any(|e| sentence(&e.text))
+        {
+            for e in self.entries.drain(start..) {
+                self.index.remove(&e.text);
+            }
+        }
+    }
+    fn scan_strings(&mut self, file: &str, bytes: &[u8]) {
         let mut i = 0;
         while i + 4 <= bytes.len() {
             let n = u32::from_le_bytes(bytes[i..i + 4].try_into().unwrap()) as usize;
@@ -251,6 +259,100 @@ impl Reader<'_> {
         }
     }
 }
+/// Ends like a sentence or line of dialogue.
+fn sentence(s: &str) -> bool {
+    let t = s.trim_end_matches(['"', '\'', '”', '’', ')', '」', '』']);
+    t.chars().filter(|c| c.is_alphabetic()).count() >= 3
+        && t.ends_with(['.', '!', '?', '…', '。', '！', '？'])
+}
+
+/// Latin-script strings found inside binary assets. Unity stores object,
+/// component, shader and font names next to player text, so keep only what
+/// reads like words a player sees: no code symbols or identifiers, mostly
+/// letters, and either a sentence or several words.
+fn prose(s: &str) -> bool {
+    static TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"<[^<>]{1,40}>").unwrap());
+    static IDENT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\p{Ll}\p{Lu}|\p{L}\.\p{L}|\p{L}\d|\((?i:clone|tmp|\d+)\)").unwrap()
+    });
+    static OBJECT: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\b(camera|light|canvas|panel|sprite|image|text|button|background|bg|material|shader|renderer|collider|controller|manager|object|prefab|sdf|atlas|layer|default|font|mesh|audio|source|effect|particle|root|container|holder|group|slot|icon|system|bold|regular|italic|scroll|view|viewport|template|item|label|toggle|slider|handle|fill|area|mask|placeholder|content|scrollbar|dropdown|checkmark|arrow|caption)\b").unwrap()
+    });
+    let text = TAG.replace_all(s, "");
+    let text = text.trim();
+    if text.contains([
+        '=', '{', '}', '|', ';', '$', '^', '*', '~', '`', '@', '#', '\\', '/', '_', '<', '>', '[',
+        ']', '%', '&', '+',
+    ]) || IDENT.is_match(text)
+    {
+        return false;
+    }
+    let visible = text.chars().filter(|c| !c.is_whitespace()).count();
+    let letters = text.chars().filter(|c| c.is_alphabetic()).count();
+    if letters < 3 || letters * 10 < visible * 7 {
+        return false;
+    }
+    let words = text
+        .split_whitespace()
+        .filter(|w| w.chars().any(char::is_alphabetic))
+        .count();
+    sentence(text) && words >= 2 || words >= 3 || words == 2 && !OBJECT.is_match(text)
+}
+
+#[test]
+fn binary_assets_keep_player_text_and_drop_object_names() {
+    for junk in [
+        "p=",
+        "Main Camera",
+        "Directional Light",
+        "Text (TMP)",
+        "Button (1)",
+        "LiberationSans SDF",
+        "UnityEngine.UI",
+        "m_Script",
+        "Hidden/Internal-Colored",
+        "Canvas",
+        "OnClick",
+        "Layer2 Background",
+        "{0} / {1}",
+    ] {
+        assert!(!prose(junk), "{junk}");
+    }
+    for text in [
+        "New Game",
+        "Return to title screen",
+        "Are you sure?",
+        "<color=red>Watch out</color> behind you!",
+        "I can't believe it's already morning.",
+    ] {
+        assert!(prose(text), "{text}");
+    }
+    let mut asset = vec![];
+    for s in ["p=", "Main Camera", "Canvas", "New Game"] {
+        asset.extend_from_slice(&(s.len() as u32).to_le_bytes());
+        asset.extend_from_slice(s.as_bytes());
+        asset.resize(asset.len().next_multiple_of(4), 0);
+    }
+    let mut r = Reader {
+        src: "en",
+        locale: "en",
+        probe: None,
+        entries: vec![],
+        index: BTreeMap::new(),
+    };
+    // One short label and nothing else: the whole asset is treated as noise.
+    r.scan("sharedassets21.assets", &asset);
+    assert!(r.entries.is_empty() && r.index.is_empty());
+    for s in ["Load Game", "Where am I?"] {
+        asset.extend_from_slice(&(s.len() as u32).to_le_bytes());
+        asset.extend_from_slice(s.as_bytes());
+        asset.resize(asset.len().next_multiple_of(4), 0);
+    }
+    r.scan("resources.assets", &asset);
+    let found: Vec<_> = r.entries.iter().map(|e| e.text.as_str()).collect();
+    assert_eq!(found, ["New Game", "Load Game", "Where am I?"]);
+}
+
 enum Input {
     Text,
     Binary,
