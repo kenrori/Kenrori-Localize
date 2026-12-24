@@ -516,7 +516,12 @@ impl Media {
             return Err(CONFLICT.into());
         }
         // Made on top of an installed image, a package still has to fit a clean game.
-        let source = match Receipt::load(&store.join(hash(path.to_string_lossy().as_bytes())))? {
+        // Without the folder, nothing was ever installed.
+        let record = match store.canonicalize() {
+            Ok(store) => Receipt::load(&store.join(hash(path.to_string_lossy().as_bytes())))?,
+            Err(_) => None,
+        };
+        let source = match record {
             Some(old) if !self.packed.contains_key(&index) && old.installed(expected) => old.target,
             _ => expected.into(),
         };

@@ -125,7 +125,8 @@ fn indexed_assets_locale_variants_and_reversible_image() -> Result<()> {
     assert_eq!(m.files[1].locale, "vi");
     assert!(m.load(2).is_err());
     let encoded="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
-    let dir = root.join("backups");
+    // Not in its shortest form, as the folder of the app on Windows.
+    let dir = game.join("../backups");
     let digest = |m: &kenrori_localize::media::Media| -> Result<String> {
         Ok(m.load(0)?["digest"].as_str().unwrap().into())
     };
