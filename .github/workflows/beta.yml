@@ -68,6 +68,8 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $hash = (Get-FileHash $out -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  $archive" | Set-Content -Encoding ascii "target/distribute/SHA256SUMS.txt"
+          node tools/beta.mjs --release-notes $hash target/distribute/RELEASE-NOTES.md
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Write-Host "Verified $archive SHA256 $hash"
       - uses: actions/upload-artifact@v4
         with:
@@ -106,20 +108,7 @@ jobs:
           archive="Kenrori-Localize-$tag-windows-x64.zip"
           digest="$(sha256sum "$archive" | cut -d' ' -f1)"
           test "$(tr -d '\r' < SHA256SUMS.txt)" = "$digest  $archive"
-          cat > notes.md <<NOTES
-          **Windows 10/11 x64 · Bản Beta chưa ký số**
-
-          Tải **$archive** ở phần Assets. Đối chiếu SHA-256, giải nén vào thư mục riêng rồi mở **kenrori-localize.exe**. Dùng **kenrori-localize-patcher.exe** để tạo, cài hoặc gỡ gói bản dịch. Cần Microsoft Edge WebView2. Không cần cài Python, Rust hay Node.js.
-
-          - Biên tập dự án ngoại tuyến, tự lưu SQLite và kiểm tra mã điều khiển. AI tắt mặc định.
-          - RPG Maker MV/MZ, Ren’Py có nguồn .rpy, TyranoScript có .ks và Unity qua BepInEx cùng XUnity phù hợp.
-          - Unity đã thử dữ liệu, cài đặt và giao thức thu. Chưa xác minh hiển thị trong game đang chạy. Không kèm game, plugin hay bản dịch mẫu.
-          - Đóng game, sao lưu dữ liệu, thử trên bản sao và gỡ bản vá trước khi đổi build. Giữ riêng dự án cũ.
-
-          [Cách sử dụng](https://github.com/$GH_REPO/blob/$tag/apps/desktop/README.md) · [Từng engine và giới hạn](https://github.com/$GH_REPO/blob/$tag/docs/localize/NATIVE.md)
-
-          SHA-256 của ZIP · $digest
-          NOTES
-          gh release create "$tag" "$archive" SHA256SUMS.txt --verify-tag --prerelease --latest=false \
-            --title "Kenrori Localize $tag · Windows x64" --notes-file notes.md
-          gh release view "$tag" --json isDraft,isPrerelease,assets -q '(.isDraft == false) and .isPrerelease and (.assets | length == 2)' | grep -qx true
+          grep -qF "$digest" RELEASE-NOTES.md
+          gh release create "$tag" "$archive" SHA256SUMS.txt --verify-tag --latest \
+            --title "Kenrori Localize $tag · Windows x64" --notes-file RELEASE-NOTES.md
+          gh release view "$tag" --json isDraft,isPrerelease,assets -q '(.isDraft == false) and (.isPrerelease == false) and (.assets | length == 2)' | grep -qx true

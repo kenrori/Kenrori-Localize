@@ -281,7 +281,7 @@ Lưu 7 ngày theo cấu hình Actions. ZIP Patcher có thêm gói dữ liệu gi
 ## Beta 11 · Rust và Tauri
 
 - [Điểm mới, cách đo và giới hạn](BETA11.md). Gồm PR #17, #18 và #19. SQLite giữ schema 9.
-- Đạt cục bộ trên Linux với cargo fmt, clippy toàn workspace trên Rust 1.101, 146 kiểm thử Rust, 23 Vitest, 98 Python, 3 Node và Chromium với SQLite. CI Windows của PR #19 đạt 143 kiểm thử Rust và bài thử giao diện, đã đọc nhật ký.
+- Đạt cục bộ trên Linux với cargo fmt, clippy toàn workspace trên Rust 1.101, 146 kiểm thử Rust, 23 Vitest, 98 Python, 4 Node và Chromium với SQLite. CI Windows của PR #19 đạt 143 kiểm thử Rust và bài thử giao diện, đã đọc nhật ký.
 - Bước desktop của CI trước PR #20 có thể báo đạt khi lệnh ở giữa hỏng. PR #20 cho bước dừng ở lệnh hỏng đầu tiên. Kết quả Windows của gói phát hành theo [workflow Beta](https://github.com/kenrori/Kenrori-Localize/actions/workflows/beta.yml).
 - Chưa thử với game thương mại.
 

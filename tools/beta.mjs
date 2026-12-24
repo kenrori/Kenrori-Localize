@@ -33,6 +33,18 @@ export function digests(files) {
   return result;
 }
 
+// Text of the release page. packaging/release-notes.md is written per version.
+export function releaseNotes(digest) {
+  if (!/^[0-9a-f]{64}$/.test(digest ?? "")) throw new Error("Sai mã SHA-256 của ZIP.");
+  const tag = "v" + version;
+  const notes = read("packaging/release-notes.md").replaceAll("\r\n", "\n").replaceAll("{tag}", tag)
+    .replaceAll("{archive}", "Kenrori-Localize-" + tag + "-windows-x64.zip")
+    .replaceAll("{sha256}", digest);
+  if (!notes.includes(`/${tag}/docs/localize/BETA${version.split(".").pop()}.md`))
+    throw new Error("packaging/release-notes.md chưa viết cho " + tag + ".");
+  return notes;
+}
+
 function licenses(dir) {
   return readdirSync(dir, { withFileTypes: true })
     .filter((f) => f.isFile() && /^(licen[cs]e|notice|copying|copyright)/i.test(f.name))
@@ -73,7 +85,10 @@ function notices() {
   return parts.join("\n\n") + "\n";
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+const direct = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (direct && process.argv[2] === "--release-notes") {
+  writeFileSync(process.argv[4], releaseNotes(process.argv[3]));
+} else if (direct) {
   validateVersion(process.argv[2] ?? "v" + version);
   const out = "target/portable";
   mkdirSync(out, {recursive: true});
