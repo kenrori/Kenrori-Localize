@@ -8,8 +8,8 @@ type Page = {
   entries: Entry[];
   next: number | null;
   notices: Record<string, { errors: string[]; warnings: string[] }>;
-  /** Code, text and whether the text is doubtful, by entry. */
-  others: Record<string, [string, string, boolean][]>;
+  /** Code, text and a mark for text that is doubtful, by entry. */
+  others: Record<string, [string, string, string][]>;
 };
 export function FastEditor({ p, close }: { p: Project; close: (full: boolean) => void }) {
   const [page, set] = useState<Page>(),
@@ -115,7 +115,10 @@ export function FastEditor({ p, close }: { p: Project; close: (full: boolean) =>
   function save(reviewed: boolean) {
     if (!row || !page) return;
     void run(async () => {
-      const changes = await command<{ rows: Entry[]; notices: Page["notices"] }>({
+      const changes = await command<{
+        rows: Entry[];
+        notices: Page["notices"];
+      }>({
         action: "save",
         edits: [{ id: row.id, revision: row.revision, translation: draft, reviewed }],
       });
@@ -245,9 +248,9 @@ export function FastEditor({ p, close }: { p: Project; close: (full: boolean) =>
               {row.file} · {row.speaker || row.kind}
             </small>
             <p>{row.text}</p>
-            {page?.others[row.id]?.map(([code, text, warned]) => (
+            {page?.others[row.id]?.map(([code, text, mark]) => (
               <p key={code} lang={code} className="quick-other">
-                <b>{code.toUpperCase()}</b> {warned && "⚠ "}
+                <b>{code.toUpperCase()}</b> {mark}
                 {text}
               </p>
             ))}

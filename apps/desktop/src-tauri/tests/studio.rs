@@ -426,8 +426,8 @@ fn compiled_renpy_game_from_scan_to_columns() -> Result<()> {
     assert_eq!(
         page["others"][&v.entries[2].id],
         json!([
-            ["fr", "La pluie tombe sur [place].", false],
-            ["ja", "雨が降る。", true]
+            ["fr", "La pluie tombe sur [place].", ""],
+            ["ja", "雨が降る。", "⚠ "]
         ])
     );
     Ok(())

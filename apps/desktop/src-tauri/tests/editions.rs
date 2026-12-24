@@ -25,7 +25,7 @@ fn isolated_editions_fallback_and_qa() -> Result<()> {
     assert_eq!(lib.open_project(id)?.entries[1].translation, "");
     assert_eq!(
         lib.open_project(id)?.studio["coverage"]["en"],
-        json!([2, 1])
+        json!({"total":3,"matched":2,"loose":0,"differs":1,"untranslated":0,"files":[]})
     );
     assert_eq!(lib.resolve(id, true)?.entries[2].translation, "");
     let alt = lib.edition(id, "fr")?;
@@ -225,7 +225,10 @@ fn tyrano_reference_requires_matching_scene_actor_and_controls() -> Result<()> {
         serde_json::from_value(json!({"locales":["en"],"fallback":["local-en"]}))?,
     )?;
     let v = lib.open_project(id)?;
-    assert_eq!(v.studio["coverage"]["en"], json!([1, 1]));
+    assert_eq!(
+        v.studio["coverage"]["en"],
+        json!({"total":4,"matched":1,"loose":0,"differs":1,"untranslated":0,"files":[["data/scenario/scene.ks",[2,4]]]})
+    );
     let p = lib.resolve(id, false)?;
     assert_eq!(p.entries[0].translation, "Hello");
     assert!(p.entries[1..].iter().all(|e| e.translation.is_empty()));

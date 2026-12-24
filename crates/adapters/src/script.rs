@@ -36,6 +36,8 @@ struct Reader<'a> {
     file: String,
     data: &'a Value,
     entries: &'a mut Vec<Entry>,
+    /// Another language version only serves to read, so it may be inconsistent.
+    strict: bool,
 }
 impl Reader<'_> {
     fn add(&mut self, path: String, kind: &str, speaker: &str, context: &str) -> Option<usize> {
@@ -137,6 +139,9 @@ impl Reader<'_> {
                     choices.insert(indent, indices);
                 }
                 Some(402) => {
+                    if !self.strict {
+                        continue;
+                    }
                     let j = params[0].as_u64().ok_or("Sai chỉ số nhánh lựa chọn")? as usize;
                     let index = choices
                         .get(&indent)
@@ -170,6 +175,16 @@ impl Reader<'_> {
 }
 
 pub fn collect(name: &str, data: &Value, entries: &mut Vec<Entry>) -> Result<()> {
+    read(name, data, entries, true)
+}
+/// Lines of another language version. Only their place and text are of use.
+pub(crate) fn reference(name: &str, data: &Value) -> Vec<Entry> {
+    let mut out = vec![];
+    // What was read before an error is still good.
+    let _ = read(name, data, &mut out, false);
+    out
+}
+fn read(name: &str, data: &Value, entries: &mut Vec<Entry>, strict: bool) -> Result<()> {
     let object = map(name) || name == "System.json";
     if (object && !data.is_object()) || (!object && !data.is_array()) {
         return Err(format!("Cấu trúc JSON không đúng trong {name}.").into());
@@ -178,6 +193,7 @@ pub fn collect(name: &str, data: &Value, entries: &mut Vec<Entry>) -> Result<()>
         file: format!("data/{name}"),
         data,
         entries,
+        strict,
     };
     if map(name) {
         reader.add("/displayName".into(), "name", "", name);

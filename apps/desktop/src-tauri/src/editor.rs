@@ -91,21 +91,24 @@ impl Library {
             Command::Page { from, query, todo } => {
                 let (mut entries, next) = self.0.page(id, from, &query, todo)?;
                 let locales = self.0.studio(id)?.locales;
+                let engine = self.0.engine(id)?;
                 // The languages switched on for this project, beside each line.
                 let others: BTreeMap<_, Vec<_>> = entries
                     .iter()
                     .map(|e| {
-                        let find = |key: &str, lang: &String| {
-                            let text = e.extra.get(key)?.get(lang)?.as_str()?.to_owned();
-                            Some(json!([lang, text, key == "parallel_warning"]))
-                        };
                         let row = locales.iter().filter_map(|lang| {
-                            find("parallel", lang).or_else(|| find("parallel_warning", lang))
+                            use crate::studio::{local, Local};
+                            match local(&engine, e, lang)? {
+                                Local::Line(s) => Some(json!([lang, s, ""])),
+                                Local::Loose(s) => Some(json!([lang, s, "≈ "])),
+                                Local::Differs(s) => Some(json!([lang, s, "⚠ "])),
+                                Local::Untranslated | Local::Above => None,
+                            }
                         });
                         (e.id.clone(), row.collect())
                     })
                     .collect();
-                let notices = redact(&self.0.engine(id)?, &mut entries);
+                let notices = redact(&engine, &mut entries);
                 return Ok(
                     json!({"entries":entries,"notices":notices,"next":next,"others":others}),
                 );

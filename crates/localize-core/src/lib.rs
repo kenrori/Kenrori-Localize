@@ -123,6 +123,85 @@ pub struct Qa {
     pub warnings: Vec<String>,
 }
 
+/// How a line from another language version of the game relates to the source.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Shipped {
+    Usable,
+    /// A variable or a number is not the same, so it may be another line.
+    Differs,
+    /// The game left the source text in this language.
+    Untranslated,
+}
+/// Colors, pauses, line breaks and word order belong to a language. Only what
+/// stands for a value has to agree. Use `qa` for text that goes into the game.
+pub fn shipped(engine: &str, lang: &str, source: &str, other: &str) -> Shipped {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static VALUE: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"(?i)\\[VNP]\[[^\]\n]*\]|%(?:\d+\$)?[sdif]\b|%\d+").unwrap());
+    static BRACE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\{[^{}\n]*\}").unwrap());
+    static BRACKET: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\[\]\n]*\]").unwrap());
+    static CODE: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"\\[A-Za-z]+(?:\[[^\]\n]*\]|<[^>\n]*>)?|</?[A-Za-z#][^<>\n]*>|&#?\w+;").unwrap()
+    });
+    static NUMBER: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[0-9]+").unwrap());
+    let language = lang.split(['-', '_']).next().unwrap_or_default();
+    let count = |text: &str, set: fn(char) -> bool| text.chars().filter(|c| set(*c)).count();
+    let kana = |c| matches!(c, 'ぁ'..='ゖ' | 'ァ'..='ヺ' | 'ｦ'..='ｯ' | 'ｱ'..='ﾝ');
+    let hangul = |c| matches!(c, '가'..='힣' | 'ㄱ'..='ㆎ');
+    let han = |c| matches!(c, '一'..='鿿' | '㐀'..='䶿');
+    let same = source.trim() == other.trim();
+    let left = |set: fn(char) -> bool| {
+        let n = count(other, set);
+        n > 0 && (same || n > 2 && n > count(other, |c| c.is_ascii_alphabetic()))
+    };
+    if !language.eq_ignore_ascii_case("ja") && left(kana)
+        || !language.eq_ignore_ascii_case("ko") && left(hangul)
+        || same
+            && count(other, han) > 0
+            && !["ja", "zh"]
+                .iter()
+                .any(|l| language.eq_ignore_ascii_case(l))
+    {
+        return Shipped::Untranslated;
+    }
+    let values = |text: &str| {
+        let text: String = text
+            .chars()
+            .map(|c| match c {
+                '０'..='９' => char::from(b'0' + (c as u32 - '０' as u32) as u8),
+                _ => c,
+            })
+            .collect();
+        let mut out = vec![];
+        let mut rest = text;
+        for (pattern, use_it) in [
+            (&VALUE, true),
+            (&BRACKET, engine == "renpy"),
+            (&BRACE, engine != "renpy"),
+        ] {
+            if use_it {
+                out.extend(pattern.find_iter(&rest).map(|m| m.as_str().to_lowercase()));
+                rest = pattern.replace_all(&rest, " ").into_owned();
+            }
+        }
+        out.sort();
+        let rest = CODE.replace_all(&rest, " ").replace(',', "");
+        let mut numbers: Vec<_> = NUMBER
+            .find_iter(&rest)
+            .map(|m| m.as_str().trim_start_matches('0').to_owned())
+            .collect();
+        numbers.sort();
+        (out, numbers)
+    };
+    let ((a, x), (b, y)) = (values(source), values(other));
+    // One side may spell a number out.
+    if a != b || !x.is_empty() && !y.is_empty() && x != y {
+        return Shipped::Differs;
+    }
+    Shipped::Usable
+}
+
 pub fn qa(engine: &str, source: &str, translation: &str) -> Qa {
     use regex::Regex;
     use std::sync::LazyLock;

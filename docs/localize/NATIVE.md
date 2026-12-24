@@ -105,6 +105,25 @@ Giải nén ở ngoài game. Chạy Patcher trong gói, chọn 1 để cài, 2 �
 - Chạy `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace --locked`, `cargo build --workspace --locked`, `cargo build --example fixture --locked`, npm ci, typecheck, test, build trong apps/desktop, Chromium + SQLite và pytest trong venv với KENRORIGT_HOME tạm. Đạt 36/0/0 Rust, 6/0/0 UI và 98/0/0 Python. Chromium kiểm tra cài, sửa, gỡ và mở lại trên màn hình hẹp. Hoàn tác bằng nút Gỡ trên đúng build rồi dùng mã 3d067e1 và bản sao DB đã giữ trước đó.
 - [Windows desktop](https://github.com/kenrori/Kenrori-Localize/actions/runs/50609232040), [Android](https://github.com/kenrori/Kenrori-Localize/actions/runs/50609232017) và [Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50609232014) đạt 4/4 tác vụ. Ren’Py PASSED cho phạm vi tệp nguồn.
 
+## Cột ngôn ngữ của RPG Maker MV/MZ
+
+Kenrori đọc các thư mục dữ liệu theo ngôn ngữ nằm cạnh `data`, như `data_en` hoặc `locales/en/data`, và xếp từng câu ngang với nguyên văn. Tên, mô tả và thuật ngữ được ghép theo vị trí trong tệp. Lời thoại được ghép theo các lệnh xung quanh nó, nên người dịch đổi tên người nói, viết lại lựa chọn, thêm hoặc bớt lệnh thì câu vẫn tìm thấy nhau.
+
+| Trong cột | Ý nghĩa | Gửi cho AI, dùng khi xuất dự phòng |
+|---|---|---|
+| Chữ thường | Khớp câu | Có |
+| ≈ | Bản này chia dòng hoặc chia hộp thoại khác, chữ có thể lệch một dòng | Không |
+| 〃 | Bản này gộp câu, chữ nằm ở dòng trên | Không |
+| ⚠ | Khác biến hoặc con số, có thể là câu khác | Không |
+| Chưa dịch trong game | Game để nguyên văn trong bản ngôn ngữ này | Không |
+| — | Không tìm thấy câu tương ứng | Không |
+
+Màu chữ, khoảng dừng, ngắt dòng và số toàn khổ không tính là khác biến. Bấm nút hình chữ dịch cạnh tên tệp để xem số câu của từng ngôn ngữ và những tệp thiếu nhiều nhất.
+
+Dự án tạo từ Beta 10 trở về trước còn thiếu nhiều câu ở các cột này. Bấm **Cập nhật game → So sánh bản cài** và chọn lại thư mục game để đọc lại, bản dịch và trạng thái duyệt được giữ.
+
+Đã đo bằng hai game MZ tự tạo, mỗi game khoảng 39.000 câu. Khi bản tiếng Anh đổi tên người nói, chia và gộp dòng, số câu có chữ tăng từ 8% lên hơn 99% và không câu nào ghép nhầm. Khi bản tiếng Anh còn bỏ, thêm và gộp cả hộp thoại, 96% câu tìm được chỗ, 0,7% ghép nhầm, phần lớn nằm ở câu có dấu ≈. Chưa đo trên game thương mại. Game giữ bản dịch trong plugin riêng, tệp mã hóa hoặc bảng CSV của plugin chưa được đọc thành cột.
+
 ## TyranoScript
 
 Chọn thư mục trò chơi có data/scenario, www/data/scenario hoặc resources/app/data/scenario. Nếu có nhiều bộ kịch bản, chọn thư mục con của đúng bản cài. Cần .ks dạng nguồn. Không giải nén app.asar. Trình đọc bỏ qua chú thích và khối script. Đọc lời thoại, người nói và thuộc tính text tĩnh trong glink, button, ptext, mtext. Không đổi tên đích lựa chọn. Xuống dòng trong lời thoại tạo [r]. Giữ nguyên các mã gốc. Đặt font trong dự án TyranoScript của bạn nếu cần, công cụ không thay font của engine này.

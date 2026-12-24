@@ -105,6 +105,53 @@ Heal 100 HP[p]"##,
             json!({"start":texts[0],"intro":texts[1],"coins":texts[2]}).to_string(),
         )?;
     }
+    // The English version renames, joins and splits. Its items are untranslated.
+    let village = samples.join("Làng đa ngữ");
+    fs::create_dir_all(village.join("js"))?;
+    fs::write(village.join("js/rmmz_core.js"), "")?;
+    let bean = json!([null,{"id":1,"name":"ナオルビーンズ","description":"ＨＰを５０回復する豆菓子","note":""}]);
+    for (folder, title, chief, hero, talk) in [
+        (
+            "data",
+            "豆の村",
+            "村長",
+            "アキラ",
+            [
+                vec!["よく来たな、若者よ。", "豆は５０Ｇだ。"],
+                vec!["ありがとう、", "村長さん。"],
+                vec!["では、気をつけて。"],
+            ],
+        ),
+        (
+            "data_en",
+            "Village of Beans",
+            "Village Chief",
+            "Akira",
+            [
+                vec!["Welcome, young one.", "The beans are 50 G."],
+                vec!["Thank you, Chief."],
+                vec!["Take care out there."],
+            ],
+        ),
+    ] {
+        let mut list = vec![];
+        for (who, lines) in [chief, hero, chief].into_iter().zip(talk) {
+            list.push(json!({"code":101,"indent":0,"parameters":["People1",0,0,2,who]}));
+            for t in lines {
+                list.push(json!({"code":401,"indent":0,"parameters":[t]}));
+            }
+            list.push(json!({"code":230,"indent":0,"parameters":[30]}));
+        }
+        let map = json!({"displayName":title,"events":[null,{"id":1,"name":"EV001","note":"","pages":[{"conditions":{},"list":list}]}]});
+        fs::create_dir_all(village.join(folder))?;
+        for (name, data) in [
+            ("System.json", json!({"gameTitle":title})),
+            ("Map001.json", map),
+            ("Items.json", bean.clone()),
+        ] {
+            fs::write(village.join(folder).join(name), data.to_string())?;
+        }
+    }
     let novel = samples.join("Truyện đa ngữ/game");
     fs::create_dir_all(novel.join("tl/japanese"))?;
     fs::write(

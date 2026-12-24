@@ -64,7 +64,7 @@ fn read_alike(old: &Project, new: &Project) -> bool {
     old.entries.len() == new.entries.len()
         && old.entries.iter().zip(&new.entries).all(|(a, b)| {
             (&a.id, &a.text, &a.speaker) == (&b.id, &b.text, &b.speaker)
-                && ["scene", "parallel"]
+                && ["scene", "parallel", "parallel_loose", "parallel_warning"]
                     .iter()
                     .all(|k| a.extra.get(*k) == b.extra.get(*k))
         })
@@ -127,6 +127,12 @@ fn validate(old: &Project, new: &Project) -> Result<()> {
     Ok(())
 }
 
+fn keep(e: &mut Entry, p: &Entry) {
+    e.translation.clone_from(&p.translation);
+    e.skip = p.skip;
+    e.reviewed = p.reviewed;
+    e.needs_review = p.needs_review;
+}
 fn diff(old: &Project, mut new: Project) -> Result<(Plan, Project)> {
     validate(old, &new)?;
     new.project_id = old.project_id;
@@ -168,6 +174,8 @@ fn diff(old: &Project, mut new: Project) -> Result<(Plan, Project)> {
     }
     // Reserve exact occurrences first, so an insertion never steals a shifted line.
     let mut matches = vec![None; new.entries.len()];
+    // The same game, read by a newer version. Every line is where it was.
+    let reread = field(old, "build_id")? == field(&new, "build_id")?;
     for (i, e) in new.entries.iter().enumerate() {
         if translated.contains(&(e.file.clone(), e.text.clone()))
             && !by_text.contains_key(&(e.file.clone(), e.text.clone()))
@@ -175,7 +183,10 @@ fn diff(old: &Project, mut new: Project) -> Result<(Plan, Project)> {
             return Err("Phát hiện nội dung đã dịch trong nguồn. Chọn game sạch.".into());
         }
         if let Some(indices) = by_text.get_mut(&(e.file.clone(), e.text.clone())) {
-            if let Some(index) = indices.pop() {
+            let place = by_id.get(&e.id).filter(|_| reread);
+            let place = place.and_then(|i| indices.iter().position(|n| n == i));
+            let index = place.map(|n| indices.remove(n)).or_else(|| indices.pop());
+            if let Some(index) = index {
                 matches[i] = Some(index);
                 used.insert(index);
             }
@@ -188,6 +199,14 @@ fn diff(old: &Project, mut new: Project) -> Result<(Plan, Project)> {
         let group = match prior {
             None => 2,
             Some(p) if p.text != e.text => 1,
+            Some(p)
+                if reread
+                    && (&p.id, &p.kind, &p.speaker) == (&e.id, &e.kind, &e.speaker)
+                    && setting(p) == setting(e) =>
+            {
+                keep(e, p);
+                0
+            }
             Some(p)
                 if totals[&(e.file.clone(), e.text.clone())] == 1
                     && by_text[&(e.file.clone(), e.text.clone())].is_empty()
@@ -207,10 +226,7 @@ fn diff(old: &Project, mut new: Project) -> Result<(Plan, Project)> {
                             && p.id.contains("/list/")
                             && e.kind == "dialogue") =>
             {
-                e.translation.clone_from(&p.translation);
-                e.skip = p.skip;
-                e.reviewed = p.reviewed;
-                e.needs_review = p.needs_review;
+                keep(e, p);
                 0
             }
             _ => 3,

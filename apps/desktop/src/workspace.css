@@ -1384,6 +1384,16 @@ kbd svg {
 .locale-list label .locale {
   margin-left: auto;
 }
+.locale-list label > span:not(.locale) {
+  min-width: 0;
+  white-space: normal;
+}
+.locale-list label small {
+  display: block;
+  white-space: normal;
+  font-size: 12px;
+  line-height: 1.45;
+}
 .locale-list small {
   color: var(--muted);
 }

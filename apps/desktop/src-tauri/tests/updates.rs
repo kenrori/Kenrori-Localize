@@ -248,3 +248,65 @@ fn more_detail_about_pictures_keeps_a_translation() -> localize_adapters::Result
     assert_eq!(refused, "Bản game chưa thay đổi.");
     Ok(())
 }
+/// Up to Beta 10 a renamed speaker kept a line out of the language columns.
+#[test]
+fn reading_an_mz_game_again_fills_the_columns_and_keeps_a_translation(
+) -> localize_adapters::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?.join("Village");
+    fs::create_dir_all(root.join("js"))?;
+    fs::write(root.join("js/rmmz_core.js"), "")?;
+    for (folder, title, who, texts) in [
+        ("data", "村", "村長", ["うむ。", "行け。", "うむ。"]),
+        ("data_en", "Village", "Chief", ["Hm.", "Go.", "Right."]),
+    ] {
+        let list: Vec<_> = texts
+            .iter()
+            .flat_map(|t| {
+                [
+                    json!({"code":101,"indent":0,"parameters":["",0,0,2,who]}),
+                    json!({"code":401,"indent":0,"parameters":[t]}),
+                ]
+            })
+            .collect();
+        fs::create_dir_all(root.join(folder))?;
+        fs::write(
+            root.join(folder).join("System.json"),
+            json!({"gameTitle":title}).to_string(),
+        )?;
+        fs::write(
+            root.join(folder).join("Map001.json"),
+            json!({"events":[null,{"id":1,"name":"","note":"","pages":[{"conditions":{},"list":list}]}]})
+                .to_string(),
+        )?;
+    }
+    let read = || -> localize_adapters::Result<_> {
+        let mut p = localize_adapters::extract(&root, "rpgmaker_mz", "ja", "vi")?;
+        localize_adapters::parallel::attach(&root, &mut p.entries, "ja");
+        Ok(p)
+    };
+    let mut old = read()?;
+    for (i, e) in old.entries.iter_mut().enumerate() {
+        e.translation = format!("Dịch {i}");
+        e.reviewed = true;
+        if e.file.ends_with("Map001.json") {
+            e.extra.remove("parallel");
+        }
+    }
+    let mut db = Store::open(&tmp.path().join("db"))?;
+    let id = db.import_bytes(&serde_json::to_vec(&old)?, "Village", false)?;
+    let new = read()?;
+    let plan = db.preview_update(id, new.clone())?;
+    // Equal lines stay apart by their place, so none has to be checked again.
+    assert_eq!(plan.counts, [old.entries.len(), 0, 0, 0, 0]);
+    db.apply_update(id, new, &plan.token)?;
+    let now = db.project(id)?;
+    for (a, b) in old.entries.iter().zip(&now.entries) {
+        assert_eq!((&a.id, &a.translation), (&b.id, &b.translation));
+        assert!(b.reviewed && !b.needs_review);
+    }
+    let right = now.entries.iter().filter(|e| e.text == "うむ。").nth(1);
+    assert_eq!(right.unwrap().extra["parallel"]["en"], "Right.");
+    assert!(db.preview_update(id, read()?).is_err());
+    Ok(())
+}

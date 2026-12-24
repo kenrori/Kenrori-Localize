@@ -1,6 +1,7 @@
 //! Offline hints from source strings. Never infer the language from the game name,
 //! an installed dictionary, translation text or the user's previous project.
 use super::*;
+use localize_core::{shipped, Shipped};
 use std::collections::BTreeSet;
 
 // High-signal variants only. Common kanji like 開, 前, 会 and 語 are inconclusive.
@@ -226,9 +227,14 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
             if e.skip {
                 continue;
             }
-            for key in ["parallel", "parallel_warning"] {
+            for key in ["parallel", "parallel_loose", "parallel_warning"] {
                 if let Some(c) = e.extra.get(key).and_then(Value::as_object) {
-                    for lang in c.keys() {
+                    for (lang, text) in c {
+                        let text = text.as_str().unwrap_or_default();
+                        // A folder for a language may still hold the source text.
+                        if shipped(engine, lang, &e.text, text) == Shipped::Untranslated {
+                            continue;
+                        }
                         locales.insert(lang.clone());
                         *probe.languages.entry(lang.clone()).or_default() += 1;
                     }
