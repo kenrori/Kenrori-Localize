@@ -4,6 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import {
   Bookmark,
   Star,
+  FolderSearch,
   History,
   Search,
   ChartColumn,
@@ -14,6 +15,7 @@ import {
   Minimize2,
 } from "lucide-react";
 import type { Project, Entry, View } from "./App";
+import { GameSearch } from "./GameSearch";
 import { Modal } from "./Modal";
 import { apply, type Issue } from "./Editor";
 
@@ -197,7 +199,8 @@ export function ProjectTools({
         {focus ? <Minimize2 /> : <Maximize2 />}
       </button>
       {error && !modal && <small role="alert">{error}</small>}
-      {modal && (
+      {modal === "game" && <GameSearch p={p} close={() => choose("")} />}
+      {modal && modal !== "game" && (
         <Modal
           title={modal}
           subtitle={p.name}
@@ -216,6 +219,9 @@ export function ProjectTools({
             {error && <div role="alert">{error}</div>}
             {modal === "Tìm toàn dự án" && (
               <>
+                <button className="game-link" onClick={() => open("game")}>
+                  <FolderSearch /> Không thấy chữ trong dự án? Tìm trong thư mục game
+                </button>
                 <fieldset disabled={busy} onChange={() => show(undefined)}>
                   <div className="studio-pair">
                     <label>

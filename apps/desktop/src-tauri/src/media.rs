@@ -299,6 +299,9 @@ fn cues(root: &Path, gui: String) -> BTreeMap<String, u32> {
     layout
 }
 impl Library {
+    pub fn lookup(&self, id: Uuid, folder: &Path) -> Result<crate::lookup::Scope> {
+        crate::lookup::Scope::new(&self.0.project(id)?, folder)
+    }
     pub fn media(&self, id: Uuid, selected: &Path) -> Result<Media> {
         let root = local_path(selected, true)?;
         let project = self.0.project(id)?;

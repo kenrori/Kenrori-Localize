@@ -124,6 +124,16 @@ Dự án tạo từ Beta 10 trở về trước còn thiếu nhiều câu ở c�
 
 Đã đo bằng hai game MZ tự tạo, mỗi game khoảng 39.000 câu. Khi bản tiếng Anh đổi tên người nói, chia và gộp dòng, số câu có chữ tăng từ 8% lên hơn 99% và không câu nào ghép nhầm. Khi bản tiếng Anh còn bỏ, thêm và gộp cả hộp thoại, 96% câu tìm được chỗ, 0,7% ghép nhầm, phần lớn nằm ở câu có dấu ≈. Chưa đo trên game thương mại. Chỉ bản dịch nằm trong thư mục riêng của từng ngôn ngữ được đọc thành cột. Tệp có hậu tố như `Items_en.json`, thẻ trong ghi chú, bảng đối chiếu JSON, CSV, plugin riêng và tệp mã hóa chưa được đọc.
 
+### Tìm chữ trong thư mục game
+
+Khi chữ thấy lúc chơi không có trong dự án, bấm nút hình chữ dịch cạnh tên tệp rồi chọn **Thiếu chữ? Tìm trong thư mục game**, hoặc mở từ **Tìm toàn dự án**. Gõ một tên như trên màn hình và chọn thư mục game. Kết quả là các tệp chứa chữ đó, kèm đoạn chữ xung quanh. Tệp ứng dụng chưa đọc nằm trên cùng. Dùng được với mọi engine.
+
+- Chỉ đọc, không ghi, không gửi đi đâu. Không theo liên kết, không vào bản sao lưu của Kenrori. Chỉ nhận thư mục của game này, hoặc thư mục cha tối đa hai cấp.
+- Đọc UTF-8, UTF-16, Shift JIS, mã `\u30d2`, zlib và gzip. Tìm được cả chữ nằm giữa dữ liệu nhị phân dưới 16 MB. Không phân biệt hoa thường, chữ có thể bị ngắt dòng trong tệp.
+- Bỏ qua ảnh, âm thanh, video, font và chương trình. Bỏ qua tệp trên 64 MB và nói rõ số lượng. Dừng sau 60 giây hoặc 100 tệp và báo là chưa hết.
+- Thư mục có tệp không đọc ra chữ được liệt kê riêng. Chữ trong đó có thể đã mã hóa hoặc nén kiểu khác, ứng dụng không giải mã.
+- Đây là công cụ dò. Tìm thấy chữ không có nghĩa là ứng dụng đã dịch được tệp đó.
+
 ### Cài bản dịch thay cho một ngôn ngữ của game
 
 Game có `data_en`, `data_ko`… thường đọc thư mục của ngôn ngữ đang chọn. Bản dịch cài vào `data` khi đó không hiện ra. Trong **Quản lý bản dịch** hoặc **Đóng gói**, chọn ngôn ngữ ở ô **Hiện bản dịch khi game chạy bằng**. Lựa chọn được lưu theo dự án và áp dụng cho cả cài tại chỗ, gói ZIP và **Dựng bản thử**.

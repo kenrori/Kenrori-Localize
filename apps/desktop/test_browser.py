@@ -231,6 +231,35 @@ def main(studio=False, languages=False):
             dialog.get_by_role("status").filter(has_text="Đã xác minh · Gỡ bản dịch").wait_for()
             assert files()==clean
             page.keyboard.press("Escape")
+            (root/"ndata").mkdir()
+            (root/"ndata/names.csv").write_text("村長,Village Chief\n",encoding="utf-8")
+            (root/"ndata/names.bin").write_bytes(bytes(range(256))*8)
+            page.get_by_title("Ngôn ngữ có trong game",exact=True).click()
+            text("Thiếu chữ? Tìm trong thư mục game").click()
+            box = dialog.get_by_label("Chữ thấy trong game")
+            box.fill("village chief")
+            text("Chọn thư mục game và tìm").click()
+            dialog.get_by_role("status").filter(has_text="“village chief” có trong 2 tệp").wait_for()
+            hits = dialog.locator(".quote").all_inner_texts()
+            assert "ndata/names.csv" in hits[0] and "App chưa đọc" in hits[0] and "村長,Village Chief" in hits[0], hits
+            assert "data_en/Map001.json" in hits[1] and "App đã đọc" in hits[1], hits
+            assert "ndata (1)" in hits[2], hits
+            assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth && el.querySelector('.modal-body').scrollWidth<=el.querySelector('.modal-body').clientWidth")
+            if shots:=os.environ.get("KL_SHOTS"):
+                page.screenshot(path=shots+"/lookup.png")
+            field, button = box.bounding_box(), dialog.get_by_role("button",name="Tìm",exact=True).bounding_box()
+            assert field["y"]+field["height"]<=button["y"], (field, button)
+            assert dialog.evaluate("el=>getComputedStyle(el).backgroundColor")!="rgba(0, 0, 0, 0)"
+            box.fill("Nowhere")
+            box.press("Enter")
+            dialog.get_by_role("status").filter(has_text="Không thấy “Nowhere”").wait_for()
+            page.keyboard.press("Escape")
+            text("Tìm toàn dự án").click()
+            text("Không thấy chữ trong dự án? Tìm trong thư mục game").click()
+            box.wait_for()
+            page.keyboard.press("Escape")
+            for f in (root/"ndata").iterdir(): f.unlink()
+            (root/"ndata").rmdir()
             text("Đóng gói").click()
             assert page.get_by_role("dialog").get_by_label("Hiện bản dịch khi game chạy bằng").input_value()=="en"
             page.keyboard.press("Escape")

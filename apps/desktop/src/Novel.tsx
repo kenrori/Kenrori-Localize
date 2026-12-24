@@ -676,8 +676,7 @@ export function Novel({
             ))}
           </select>
           <LocaleMenu
-            id={p.id}
-            engine={p.engine}
+            p={p}
             view={v}
             disabled={blocked || busy}
             update={(view) => update(view, view.entries.find((r) => r.id === e.id) ?? e)}

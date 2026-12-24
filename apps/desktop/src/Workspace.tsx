@@ -532,8 +532,7 @@ export function Workspace({
                     {marked.size || "Chọn"}
                   </button>
                   <LocaleMenu
-                    id={p.id}
-                    engine={p.engine}
+                    p={p}
                     view={v}
                     disabled={blocked}
                     update={(view) =>

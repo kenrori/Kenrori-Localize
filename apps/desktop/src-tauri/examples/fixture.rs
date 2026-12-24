@@ -402,6 +402,14 @@ translate japanese strings:
                 assert!(root.starts_with(samples.canonicalize()?));
                 json!(app.native_patch(id(), &root, args["action"].as_str().unwrap(), None)?)
             }
+            "find_in_game" => {
+                let project = app.list()?.into_iter().find(|p| p.id == id()).unwrap();
+                let root = std::path::PathBuf::from(project.root);
+                assert!(root.starts_with(samples.canonicalize()?));
+                json!(app
+                    .lookup(id(), &root)?
+                    .find(args["words"].as_str().unwrap())?)
+            }
             "history" => json!(app.history(id())?),
             "restore" => {
                 app.restore(id(), args["snapshot"].as_str().unwrap().parse()?)?;
