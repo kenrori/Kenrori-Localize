@@ -1,3 +1,5 @@
+import { ControlCenter } from "./ControlCenter";
+import { Compass } from "lucide-react";
 import { LanguageField, validCode, languages } from "./Language";
 import { Globe2, Clapperboard, Table2 } from "lucide-react";
 import { ProjectTools } from "./ProjectTools";
@@ -41,6 +43,7 @@ export type Proposal = {
 export type Settings = {
   layout?: Record<string, number>;
   switchable?: boolean;
+  examples?: boolean;
   spoiler_safe?: boolean;
   emotion?: string;
   fallback?: string[];
@@ -143,6 +146,8 @@ export function Studio({
     }
   }
   const job = useBatch(p.id, v, e, blocked, update);
+  const [guide, guideOpen] = useState(false),
+    [whole, entire] = useState(false);
   const [tab, open] = useState(-1),
     [busy, lock] = useState(false);
   const [config, edit] = useState<Settings>(
@@ -164,7 +169,8 @@ export function Studio({
         characters: { ...config.characters, [who]: { ...person, ...change } },
       });
   }
-  function show(i: number) {
+  function show(i: number, project = false) {
+    entire(project);
     report("");
     open(i);
     notice("");
@@ -269,6 +275,10 @@ export function Studio({
   return (
     <>
       <nav className="studio-nav" aria-label="Công cụ dự án">
+        <button disabled={blocked || job.running} onClick={() => guideOpen(true)}>
+          <Compass />
+          Lộ trình
+        </button>
         {layout.preferences}
         <button aria-pressed={novel} disabled={blocked || job.running} onClick={toggleNovel}>
           {novel ? (
@@ -311,6 +321,21 @@ export function Studio({
           {...layout}
         />
       </nav>
+      {guide && (
+        <ControlCenter
+          p={p}
+          v={v}
+          go={go}
+          close={() => guideOpen(false)}
+          refresh={(view) => update(view, view.entries.find((x) => x.id === e.id) ?? e)}
+          launch={(i) => {
+            guideOpen(false);
+            if (i === -1) {
+              if (!novel) toggleNovel();
+            } else show(i, i === 0);
+          }}
+        />
+      )}
       {tab >= 0 && (
         <Modal
           icon={tabs[tab][1]}
@@ -330,6 +355,7 @@ export function Studio({
           <div className="studio-form">
             {tab === 0 && (
               <Translator
+                whole={whole}
                 job={job}
                 propose={propose}
                 p={p}
@@ -578,6 +604,15 @@ export function Studio({
                   />
                   Tránh tiết lộ cốt truyện · Ẩn cảnh sau trong trình biên tập và bỏ câu sau,
                   tóm tắt khi gửi ngữ cảnh từng câu
+                </label>
+                <label className="tick">
+                  <input
+                    type="checkbox"
+                    checked={!!config.examples}
+                    onChange={(ev) => edit({ ...config, examples: ev.target.checked })}
+                  />
+                  Kèm tối đa 3 câu đã duyệt trước đó cùng tệp, cảnh, người nói và loại câu khi
+                  gửi ngữ cảnh AI
                 </label>
                 <label>
                   Sắc thái hội thoại AI
@@ -907,7 +942,7 @@ export function Studio({
 function coverage(total: number, matched: number, conflicts: number) {
   return (
     Math.round((100 * matched) / (total || 1)) +
-    "% · " +
+    "% độ phủ · " +
     matched +
     " khớp · " +
     Math.max(0, total - matched - conflicts) +

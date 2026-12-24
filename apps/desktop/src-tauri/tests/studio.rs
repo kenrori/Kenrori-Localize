@@ -420,6 +420,16 @@ fn compiled_renpy_game_from_scan_to_columns() -> Result<()> {
     assert_eq!(japanese[&v.entries[7].id], "黙っている。");
     assert_eq!(v.entries[2].extra["area"], "story");
     assert_eq!(v.entries[13].extra["area"], "interface");
+    // The paged editor shows the same languages without opening the project.
+    let page = json!({"action":"page","from":0,"query":"Rain","todo":false});
+    let page = app.editor(id, serde_json::from_value(page)?)?;
+    assert_eq!(
+        page["others"][&v.entries[2].id],
+        json!([
+            ["fr", "La pluie tombe sur [place].", false],
+            ["ja", "雨が降る。", true]
+        ])
+    );
     Ok(())
 }
 #[test]

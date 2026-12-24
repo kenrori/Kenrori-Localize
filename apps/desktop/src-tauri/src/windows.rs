@@ -286,17 +286,20 @@ fn ready(state: State<'_, Session>, window: tauri::WebviewWindow, loaded: usize)
 }
 
 #[tauri::command]
-fn editor(
+async fn editor(
     state: State<'_, Session>,
     id: Uuid,
     command: kenrori_localize::Command,
 ) -> Reply<serde_json::Value> {
-    state
-        .lib
-        .lock()
-        .map_err(message)?
-        .editor(id, command)
-        .map_err(message)
+    let lib = state.lib.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        lib.lock()
+            .map_err(message)?
+            .editor(id, command)
+            .map_err(message)
+    })
+    .await
+    .map_err(message)?
 }
 
 #[tauri::command]
@@ -756,6 +759,7 @@ async fn translate(
     segment: Option<String>,
     revision: Option<u64>,
     draft: Option<String>,
+    measured: Option<bool>,
 ) -> Reply<serde_json::Value> {
     let lib = state.lib.clone();
     tauri::async_runtime::spawn_blocking(move || {
@@ -764,10 +768,13 @@ async fn translate(
             .map_err(message)?
             .task(id, segment.as_deref(), revision, service.context)
             .map_err(message)?;
-        let value = service
-            .send(&task, draft.as_deref(), &secret(&service)?)
+        let (value, tokens) = service
+            .send_measured(&task, draft.as_deref(), &secret(&service)?)
             .map_err(message)?;
         if segment.is_some() {
+            if measured == Some(true) {
+                return Ok(serde_json::json!({"value":value,"tokens":tokens}));
+            }
             return Ok(serde_json::json!(value));
         }
         let mut db = lib.lock().map_err(message)?;
@@ -883,6 +890,7 @@ async fn build_package(
     notes: String,
     rights: bool,
     reviewed: bool,
+    with_font: Option<bool>,
 ) -> Reply<Option<usize>> {
     let lib = state.lib.clone();
     let patch = tauri::async_runtime::spawn_blocking(move || {
@@ -893,6 +901,23 @@ async fn build_package(
     })
     .await
     .map_err(message)??;
+    let patch = if with_font == Some(true) {
+        let Some(path) = rfd::FileDialog::new()
+            .set_title("Chọn font được phép phân phối")
+            .add_filter("Font", &["ttf", "otf"])
+            .pick_file()
+        else {
+            return Ok(None);
+        };
+        let chosen = kenrori_localize::read_font(&path).map_err(message)?;
+        use base64::Engine;
+        let bytes = base64::prelude::BASE64_STANDARD
+            .decode(chosen.bytes)
+            .map_err(message)?;
+        patch.with_font(&bytes).map_err(message)?
+    } else {
+        patch
+    };
     let path = std::env::current_exe()
         .map_err(message)?
         .with_file_name("kenrori-localize-patcher.exe");

@@ -45,7 +45,11 @@ impl Patch {
                     self.engine.as_str(),
                     "rpgmaker_mv" | "rpgmaker_mz" | "renpy" | "tyrano" | "unity"
                 )
-            || self.font.is_some() && self.engine != "renpy"
+            || self.font.is_some()
+                && !matches!(
+                    self.engine.as_str(),
+                    "renpy" | "rpgmaker_mv" | "rpgmaker_mz"
+                )
             || self.switchable
                 && (!matches!(
                     self.engine.as_str(),
@@ -69,6 +73,16 @@ impl Patch {
             || self.checksum != self.digest()?
         {
             return Err("Sai bản vá, phiên bản, nền tảng hoặc SHA-256.".into());
+        }
+        if let Some(data) = &self.font {
+            use base64::{prelude::BASE64_STANDARD, Engine};
+            if data.len() > 22_369_624 {
+                return Err("Phông chữ quá lớn.".into());
+            }
+            let bytes = BASE64_STANDARD.decode(data)?;
+            if bytes.len() > 16 * 1024 * 1024 || ttf_parser::Face::parse(&bytes, 0).is_err() {
+                return Err("Font TTF hoặc OTF không hợp lệ.".into());
+            }
         }
         Ok(())
     }
@@ -178,11 +192,13 @@ impl Patch {
     }
     pub fn with_font(mut self, bytes: &[u8]) -> Result<Self> {
         use base64::{prelude::BASE64_STANDARD, Engine};
-        if self.engine != "renpy"
-            || bytes.len() > 16 * 1024 * 1024
+        if !matches!(
+            self.engine.as_str(),
+            "renpy" | "rpgmaker_mv" | "rpgmaker_mz"
+        ) || bytes.len() > 16 * 1024 * 1024
             || ttf_parser::Face::parse(bytes, 0).is_err()
         {
-            return Err("Cần dự án Ren’Py và font TTF/OTF hợp lệ.".into());
+            return Err("Cần dự án Ren’Py, MV hoặc MZ và font TTF/OTF hợp lệ.".into());
         }
         self.font = Some(BASE64_STANDARD.encode(bytes));
         self.checksum = self.digest()?;

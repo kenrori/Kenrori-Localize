@@ -21,6 +21,11 @@ fn roundtrip(engine: &str, files: &[(&str, &str)], translation: &str) -> Result<
     if engine == "naninovel" || e.file.starts_with("KenroriDialogue/") {
         assert_eq!(e.speaker, "Sky")
     }
+    if e.file.starts_with("KenroriScenes/") {
+        assert_eq!(e.speaker, "Sky");
+        assert_eq!(e.extra["parallel"]["zh-CN"], "欢迎");
+        assert_eq!(e.extra["parallel"]["ja"], "ようこそ");
+    }
     if e.file.starts_with("KenroriStrings/") {
         assert_eq!(e.extra["parallel"]["zh"], "欢迎")
     }
@@ -108,6 +113,18 @@ fn declarative_catalogs_are_isolated_and_reversible() -> Result<()> {
             ],
             "Xin chào",
         )?;
+        let manifest = format!(r#"{{"format":"dialogue/v2","engine":"{engine}"}}"#);
+        roundtrip(
+            engine,
+            &[
+                ("kenrori-reader.json", &manifest),
+                (
+                    "KenroriScenes/Intro.json",
+                    r#"[{"id":"s-1","speaker":"Sky","text":"Welcome","references":{"zh_CN":"欢迎","ja":"ようこそ"},"voice":"s1.ogg"}]"#,
+                ),
+            ],
+            "Xin chào",
+        )?;
         let manifest = format!(r#"{{"format":"locales/v1","engine":"{engine}"}}"#);
         roundtrip(
             engine,
@@ -170,5 +187,26 @@ fn reject_commands_and_arbitrary_reader_paths() -> Result<()> {
         r#"{"engine":"community","format":"locales/v1","path":"../"}"#,
     )?;
     assert!(text::detect(&tmp.path().canonicalize()?)?.is_empty());
+    Ok(())
+}
+
+#[test]
+fn reject_ambiguous_scene_rows() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+    fs::create_dir(root.join("KenroriScenes"))?;
+    fs::write(
+        root.join("kenrori-reader.json"),
+        r#"{"engine":"community","format":"dialogue/v2"}"#,
+    )?;
+    for raw in [
+        r#"[{"id":"q","text":"one"},{"id":"q","text":"two"}]"#,
+        r#"[{"id":"a","text":"x","references":{"zh-CN":"a","zh_cn":"b"}}]"#,
+        r#"[{"id":"a","text":"x","references":{"../en":"a"}}]"#,
+        r#"[{"id":"../a","text":"x"}]"#,
+    ] {
+        fs::write(root.join("KenroriScenes/a.json"), raw)?;
+        assert!(text::extract(&root, "community", "en", "vi").is_err())
+    }
     Ok(())
 }

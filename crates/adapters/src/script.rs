@@ -94,6 +94,34 @@ impl Reader<'_> {
                 Some(401) => {
                     self.add(format!("{prefix}/0"), "dialogue", speaker, &context);
                 }
+                Some(357) => {
+                    if let Some(args) = params[3].as_object() {
+                        for (key, value) in args {
+                            if crate::plugins::label(key, value) {
+                                self.add(
+                                    format!("{prefix}/3/{key}"),
+                                    "plugin",
+                                    "",
+                                    &format!("{context}/{}/{}", params[0], params[1]),
+                                );
+                            }
+                        }
+                    }
+                }
+                Some(355) if commands.get(i + 1).is_none_or(|c| c["code"] != 655) => {
+                    if let Some(line) = params[0].as_str() {
+                        if let Some(text) = message(line) {
+                            if let Some(index) = self.add(
+                                format!("{prefix}/0"),
+                                "message_literal",
+                                speaker,
+                                &context,
+                            ) {
+                                self.entries[index].text = text;
+                            }
+                        }
+                    }
+                }
                 Some(405) => {
                     self.add(format!("{prefix}/0"), "dialogue", "", &context);
                 }
@@ -210,4 +238,36 @@ pub fn collect(name: &str, data: &Value, entries: &mut Vec<Entry>) -> Result<()>
         }
     }
     Ok(())
+}
+
+// Only accept an entire single, literal message call. No template evaluation.
+fn message(line: &str) -> Option<String> {
+    let arg = line
+        .trim()
+        .trim_end_matches(';')
+        .trim_end()
+        .strip_prefix("$gameMessage.add(")?
+        .strip_suffix(')')?;
+    serde_json::from_str::<String>(arg)
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+}
+pub(super) fn rewritten(e: &Entry, original: &str, text: &str) -> Result<String> {
+    if e.kind != "message_literal" {
+        if original != e.text {
+            return Err("Nguyên văn thay đổi".into());
+        }
+        return Ok(text.to_owned());
+    }
+    if message(original).as_ref() != Some(&e.text) || text.contains(['\u{2028}', '\u{2029}']) {
+        return Err("Sai lệnh hiện lời thoại.".into());
+    }
+    let start = original.find('"').ok_or("Thiếu chuỗi")?;
+    let end = original.rfind('"').ok_or("Thiếu chuỗi")?;
+    Ok(format!(
+        "{}{}{}",
+        &original[..start],
+        serde_json::to_string(text)?,
+        &original[end + 1..]
+    ))
 }

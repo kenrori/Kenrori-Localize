@@ -44,13 +44,15 @@ pub fn area(e: &Entry) -> &'static str {
     if !e.speaker.is_empty() || e.kind == "choice" {
         return STORY;
     }
-    if path_or_key(text) || e.kind != "dialogue" && e.kind != "name" && placeholder(text) {
+    // A message that a plugin or script call of an MV or MZ event shows.
+    let spoken = matches!(e.kind.as_str(), "dialogue" | "message_literal");
+    if path_or_key(text) || !spoken && e.kind != "name" && placeholder(text) {
         return OUTSIDE;
     }
     let file = e.file.replace('\\', "/").to_ascii_lowercase();
     let name = file.rsplit('/').next().unwrap_or_default();
     match e.kind.as_str() {
-        "dialogue" => STORY,
+        _ if spoken => STORY,
         // Speaker names in RPG Maker events. Actors and items are menu data.
         "name"
             if e.id.contains("/parameters/")
@@ -77,6 +79,8 @@ mod tests {
             assert_eq!(check("dialogue", "", "1", text), STORY, "{text}");
         }
         assert_eq!(check("choice", "", "1", "Button"), STORY);
+        assert_eq!(check("message_literal", "", "1", "Good morning"), STORY);
+        assert_eq!(check("plugin", "", "1", "Quest log"), INTERFACE);
         assert_eq!(check("dialogue", "Aki", "1", "door_key"), STORY);
         for text in [
             "New Game",

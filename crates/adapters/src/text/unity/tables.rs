@@ -25,15 +25,15 @@ pub(super) fn code(label: &str) -> Option<String> {
     let label = label.trim();
     let lower = label.replace('_', "-").to_ascii_lowercase();
     let known = match lower.as_str() {
-        "english" => "en",
-        "japanese" => "ja",
-        "korean" => "ko",
-        "vietnamese" => "vi",
-        "french" => "fr",
-        "german" => "de",
-        "spanish" => "es",
-        "portuguese" => "pt",
-        "russian" => "ru",
+        "english" | "eng" => "en",
+        "japanese" | "jpn" | "日本語" => "ja",
+        "korean" | "kor" | "한국어" => "ko",
+        "vietnamese" | "vie" | "tiếng việt" => "vi",
+        "french" | "français" => "fr",
+        "german" | "deutsch" => "de",
+        "spanish" | "español" => "es",
+        "portuguese" | "português" => "pt",
+        "russian" | "русский" => "ru",
         "italian" => "it",
         "polish" => "pl",
         "thai" => "th",
@@ -42,12 +42,15 @@ pub(super) fn code(label: &str) -> Option<String> {
         "ukrainian" => "uk",
         "dutch" => "nl",
         "arabic" => "ar",
-        "chinese" => "zh",
+        "chinese" | "zho" | "中文" => "zh",
         "chinese (simplified)"
         | "chinese simplified"
         | "chinesesimplified"
         | "simplified chinese"
         | "simplifiedchinese"
+        | "chinese/simplified"
+        | "simplified"
+        | "简体中文"
         | "zh-hans"
         | "zh-hans-cn" => "zh-CN",
         "chinese (traditional)"
@@ -55,11 +58,24 @@ pub(super) fn code(label: &str) -> Option<String> {
         | "chinesetraditional"
         | "traditional chinese"
         | "traditionalchinese"
+        | "chinese/traditional"
+        | "traditional"
+        | "繁體中文"
         | "zh-hant"
         | "zh-hant-tw" => "zh-TW",
         _ => return crate::parallel::locale(label),
     };
     Some(known.into())
+}
+/// Language of a table heading such as "French", "English(en)" or "sv".
+pub(super) fn column(label: &str) -> Option<String> {
+    let inner = label.trim().trim_end_matches(')').rsplit('(').next()?;
+    code(label).or_else(|| code(inner)).or_else(|| {
+        let other = inner.trim().replace('_', "-");
+        let base = other.split('-').next()?;
+        let short = base.len() == 2 && base.bytes().all(|b| b.is_ascii_alphabetic());
+        (short && valid_lang(&other)).then_some(other)
+    })
 }
 
 struct Bin<'a> {
@@ -434,7 +450,7 @@ impl Reader<'_> {
             _ => None,
         }
     }
-    fn language_rows(&mut self, file: &str, rows: Vec<Texts>) {
+    pub(super) fn language_rows(&mut self, file: &str, rows: Vec<Texts>) {
         if let Some(probe) = self.probe.as_mut() {
             for row in &rows {
                 for (locale, text) in row.iter().filter(|(_, t)| !t.trim().is_empty()) {

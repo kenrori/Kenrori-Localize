@@ -34,7 +34,7 @@ pub fn allowed(engine: &str, file: &str) -> bool {
                     }
             }),
         e if SDK.contains(&e) => {
-            if file.starts_with("KenroriDialogue/") {
+            if file.starts_with("KenroriDialogue/") || file.starts_with("KenroriScenes/") {
                 return file.ends_with(".json") && file.matches('/').count() == 1;
             }
             file.rsplit_once('/')
@@ -96,13 +96,14 @@ pub fn detect(root: &Path, out: &mut Vec<(&'static str, String, bool)>) {
             }
         }
     }
-    if valid("KenroriStrings") || valid("KenroriDialogue") {
+    if valid("KenroriStrings") || valid("KenroriDialogue") || valid("KenroriScenes") {
         if let Some(v) =
             small(root, "kenrori-reader.json").and_then(|s| serde_json::from_str::<Value>(&s).ok())
         {
             let folder = match v["format"].as_str() {
                 Some("locales/v1") => "KenroriStrings",
                 Some("dialogue/v1") => "KenroriDialogue",
+                Some("dialogue/v2") => "KenroriScenes",
                 _ => return,
             };
             if valid(folder)
@@ -116,8 +117,8 @@ pub fn detect(root: &Path, out: &mut Vec<(&'static str, String, bool)>) {
         }
     }
 }
-// Public array-of-messages exchange format. Only message tokens are writable.
-fn dialogue(raw: &[u8]) -> Result<Vec<Span>> {
+// Only the original message or text token is writable. References never become targets.
+fn dialogue(raw: &[u8], multi: bool) -> Result<Vec<Span>> {
     use serde_json::value::RawValue;
     let rows: Vec<&RawValue> =
         serde_json::from_str(std::str::from_utf8(raw)?.trim_start_matches('\u{feff}'))?;
@@ -127,6 +128,53 @@ fn dialogue(raw: &[u8]) -> Result<Vec<Span>> {
     let mut out = vec![];
     for (i, row) in rows.iter().enumerate() {
         let fields: BTreeMap<String, &RawValue> = serde_json::from_str(row.get())?;
+        if multi {
+            let id: String = serde_json::from_str(fields.get("id").ok_or("Thiếu mã câu.")?.get())?;
+            if id.is_empty()
+                || id.len() > 128
+                || !id
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
+            {
+                return Err("Mã câu phải có 1 đến 128 ký tự ASCII, chữ, số, gạch dưới, gạch ngang hoặc dấu chấm.".into());
+            }
+            let v = fields.get("text").ok_or("Thiếu nguyên văn.")?;
+            let text: String = serde_json::from_str(v.get())?;
+            if text.trim().is_empty() {
+                return Err("Nguyên văn trống.".into());
+            }
+            let start = v.get().as_ptr() as usize - raw.as_ptr() as usize;
+            let mut span = Span::new(
+                &format!("/{id}/text"),
+                &text,
+                start..start + v.get().len(),
+                "dialogue",
+            );
+            if let Some(actor) = fields.get("speaker").filter(|s| s.get() != "null") {
+                span.speaker = serde_json::from_str(actor.get())?;
+            }
+            if let Some(refs) = fields.get("references") {
+                let map: BTreeMap<String, String> = serde_json::from_str(refs.get())?;
+                let mut seen = BTreeSet::new();
+                if map.len() > 32 {
+                    return Err("Tối đa 32 ngôn ngữ tham khảo.".into());
+                }
+                for (lang, value) in map {
+                    let key = lang.replace('_', "-");
+                    if lang.contains('/')
+                        || locale_json::tag(&format!("{key}.json")).is_none()
+                        || !seen.insert(key.to_ascii_lowercase())
+                    {
+                        return Err("Mã ngôn ngữ tham khảo không hợp lệ hoặc bị trùng.".into());
+                    }
+                    if !value.trim().is_empty() {
+                        span.parallel.insert(key, value);
+                    }
+                }
+            }
+            out.push(span);
+            continue;
+        }
         let Some(v) = fields.get("message") else {
             continue;
         };
@@ -226,7 +274,10 @@ fn ns_line(t: &str) -> Option<&str> {
 pub fn parse(engine: &str, file: &str, raw: &[u8]) -> Result<Vec<Span>> {
     if SDK.contains(&engine) {
         if file.starts_with("KenroriDialogue/") {
-            return dialogue(raw);
+            return dialogue(raw, false);
+        }
+        if file.starts_with("KenroriScenes/") {
+            return dialogue(raw, true);
         }
         return locale_json::parse(engine, file, raw);
     }

@@ -82,6 +82,21 @@ fn for_file(
     let Some(p) = p else {
         return Ok(original.to_vec());
     };
+    if name == "js/plugins.js" {
+        if let Some(encoded) = &p.font {
+            // Render the ordinary delta first, so removing the font restores the exact old script.
+            let mut plain = p.clone();
+            plain.font = None;
+            let mut out = for_file(Some(&plain), name, original, source)?;
+            out.extend_from_slice(b"\n;");
+            out.extend_from_slice(include_bytes!("rpg_font.js"));
+            let data = serde_json::to_string(encoded)?;
+            out.extend_from_slice(
+                format!("(\"{}\",{},{});\n", p.project, p.switchable, data).as_bytes(),
+            );
+            return Ok(out);
+        }
+    }
     if name == "js/plugins.js" && p.switchable {
         let mut table = BTreeMap::new();
         let names = p
@@ -99,9 +114,16 @@ fn for_file(
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect();
             let entries = localize_adapters::runtime_edits(file, &raw, &edits)?;
-            table.insert(&file[5..], entries);
+            table.insert(
+                if file == "js/plugins.js" {
+                    "$plugins"
+                } else {
+                    &file[5..]
+                },
+                entries,
+            );
         }
-        let params = serde_json::to_string(&(p.project, p.target.clone(), table))?;
+        let params = serde_json::to_string(&(p.project, p.target.clone(), &table))?;
         // A launcher may omit the page charset. Escape the JSON string as ASCII
         // UTF-16 code units, including surrogate pairs for non-BMP characters.
         let mut literal = String::new();
@@ -114,6 +136,11 @@ fn for_file(
             }
         }
         let mut out = original.to_vec();
+        if table.contains_key("$plugins") {
+            out.extend_from_slice(b"\n;");
+            out.extend_from_slice(include_bytes!("plugin_labels.js"));
+            out.extend_from_slice(format!("(JSON.parse({literal}));\n").as_bytes());
+        }
         out.extend_from_slice(b"\n;");
         out.extend_from_slice(include_bytes!("language.js"));
         out.extend_from_slice(format!("(JSON.parse({literal}));\n").as_bytes());
@@ -230,14 +257,15 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
         {
             return Err(CONFLICT.into());
         }
-        if p.switchable {
+        if p.switchable || p.font.is_some() {
             files.insert("js/plugins.js".into());
         }
         for id in p.edits.keys() {
             let (name, _) = id.split_once(':').ok_or(CONFLICT)?;
-            if !name.starts_with("data/")
-                || !name.ends_with(".json")
-                || name[5..].contains(['/', '\\', ':'])
+            if name != "js/plugins.js"
+                && (!name.starts_with("data/")
+                    || !name.ends_with(".json")
+                    || name[5..].contains(['/', '\\', ':']))
             {
                 return Err(CONFLICT.into());
             }

@@ -2,6 +2,7 @@
 pub mod extended;
 pub mod language;
 pub mod parallel;
+mod plugins;
 mod scenes;
 mod script;
 mod splice;
@@ -145,6 +146,11 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
         let Some(name) = rel.file_name().and_then(|v| v.to_str()) else {
             continue;
         };
+        if rel == Path::new(plugins::FILE) && root.join(rel).metadata()?.len() <= 8 * 1024 * 1024 {
+            if let Ok(raw) = fs::read_to_string(root.join(rel)) {
+                entries.extend(plugins::collect(&raw).unwrap_or_default());
+            }
+        }
         if rel.parent() != Some(Path::new("data")) || !script::supported(name) {
             continue;
         }
@@ -172,6 +178,7 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
         entries,
         extra: BTreeMap::from([
             ("adapter".into(), json!("rpg-v1")),
+            ("plugin_fields".into(), json!(true)),
             ("source_hashes".into(), hashes),
             ("manifest".into(), json!(manifest)),
             ("build_id".into(), json!(build)),
@@ -191,12 +198,17 @@ pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
     if parent.starts_with(&root) {
         return Err("Hãy chọn nơi dựng thử bên ngoài game gốc.".into());
     }
-    let clean = extract(
+    let mut clean = extract(
         &root,
         &project.engine,
         &project.source_lang,
         &project.target_lang,
     )?;
+    if !project.extra.contains_key("plugin_fields") {
+        clean
+            .entries
+            .retain(|e| !matches!(e.kind.as_str(), "plugin" | "message_literal"));
+    }
     if clean.extra.get("source_hashes") != project.extra.get("source_hashes")
         || clean.entries.len() != project.entries.len()
     {
@@ -242,7 +254,12 @@ pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
         fs::create_dir_all(out.parent().ok_or("Thiếu thư mục đích")?)?;
         let key = rel.to_string_lossy().replace('\\', "/");
         if let Some(rows) = edits.remove(key.as_str()) {
-            let patched = splice::patch(&fs::read_to_string(from)?, &rows)?;
+            let raw = fs::read_to_string(from)?;
+            let patched = if key == plugins::FILE {
+                plugins::patch(&raw, &rows)?
+            } else {
+                splice::patch(&raw, &rows)?
+            };
             expected_hashes[&key] = json!(format!("{:x}", Sha256::digest(patched.as_bytes())));
             fs::write(&out, patched)?;
         } else {
@@ -255,12 +272,17 @@ pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
     {
         return Err("Nguồn thay đổi trong lúc dựng thử.".into());
     }
-    let reopened = extract(
+    let mut reopened = extract(
         staging.path(),
         &project.engine,
         &project.source_lang,
         &project.target_lang,
     )?;
+    if !project.extra.contains_key("plugin_fields") {
+        reopened
+            .entries
+            .retain(|e| !matches!(e.kind.as_str(), "plugin" | "message_literal"));
+    }
     if reopened.extra["source_hashes"] != expected_hashes
         || reopened.entries.len() != project.entries.len()
         || reopened
@@ -321,6 +343,24 @@ pub fn render(
     original: &[u8],
     edits: &BTreeMap<String, String>,
 ) -> Result<Vec<u8>> {
+    if file == plugins::FILE {
+        let input = std::str::from_utf8(original)?;
+        let mut entries = plugins::collect(input)?;
+        let mut rows = vec![];
+        for e in &mut entries {
+            if let Some(value) = edits.get(&e.id) {
+                if !qa(engine, &e.text, value).errors.is_empty() {
+                    return Err("Lỗi QA plugin".into());
+                }
+                e.translation = value.clone();
+                rows.push(&*e);
+            }
+        }
+        if rows.len() != edits.len() {
+            return Err("Không tìm thấy tham số plugin".into());
+        }
+        return Ok(plugins::patch(input, &rows)?.into_bytes());
+    }
     let name = file.strip_prefix("data/").ok_or("Sai thư mục dữ liệu.")?;
     if !script::supported(name) || name.contains(['/', '\\']) {
         return Err("Không hỗ trợ tệp này.".into());
@@ -369,6 +409,19 @@ pub fn runtime_edits(
     original: &[u8],
     edits: &BTreeMap<String, String>,
 ) -> Result<BTreeMap<String, (String, String)>> {
+    if file == plugins::FILE {
+        render("rpgmaker_mv", file, original, edits)?;
+        let mut table = BTreeMap::new();
+        for row in plugins::collect(std::str::from_utf8(original)?)? {
+            if let Some(text) = edits.get(&row.id) {
+                table.insert(
+                    row.loc[0].as_str().ok_or("Thiếu vị trí")?.to_owned(),
+                    (row.text, text.clone()),
+                );
+            }
+        }
+        return Ok(table);
+    }
     let name = file.strip_prefix("data/").ok_or("Sai đường dẫn")?;
     let mut rows = vec![];
     script::collect(
@@ -376,13 +429,20 @@ pub fn runtime_edits(
         &serde_json::from_str(std::str::from_utf8(original)?.trim_start_matches('\u{feff}'))?,
         &mut rows,
     )?;
+    let doc: Value =
+        serde_json::from_str(std::str::from_utf8(original)?.trim_start_matches('\u{feff}'))?;
     let mut table = BTreeMap::new();
     for e in rows {
         if let Some(text) = edits.get(&e.id) {
             for loc in e.loc.as_array().ok_or("Thiếu vị trí")? {
+                let path = loc.as_str().ok_or("Vị trí không hợp lệ")?;
+                let src = doc
+                    .pointer(path)
+                    .and_then(Value::as_str)
+                    .ok_or("Thiếu nguyên văn")?;
                 table.insert(
-                    loc.as_str().ok_or("Vị trí không hợp lệ")?.into(),
-                    (e.text.clone(), text.clone()),
+                    path.into(),
+                    (src.to_owned(), script::rewritten(&e, src, text)?),
                 );
             }
         }

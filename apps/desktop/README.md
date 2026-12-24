@@ -6,6 +6,14 @@ Tìm theo tên, engine, ngôn ngữ, UUID hoặc đường dẫn. Khi hai tên g
 
 ![Thư viện với dữ liệu minh họa](library.png)
 
+## Beta 10 trên Windows
+
+Trước khi nâng cấp, đóng ứng dụng và sao lưu cả thư mục %LOCALAPPDATA%\com.kenrori.localize hoặc KenroriData ở chế độ portable.flag. Giải nén sang thư mục mới. SQLite được nâng lên schema 9. Xem [hướng dẫn, mẫu đã thử và cách quay lại Beta 9](../../docs/localize/BETA10.md).
+
+- **Mở nhanh** cho phép tìm, sửa và duyệt từng trang 100 câu. Nếu ứng dụng đóng khi chưa lưu, hãy mở lại chế độ này để kiểm tra bản nháp tạm.
+- **Lộ trình** giúp chọn dữ liệu tham khảo và chuẩn bị hồ sơ, xem chi phí, dịch, kiểm tra rồi ghi nhận chơi thử. **Trung tâm kiểm thử** phân biệt kiểm tra tự động với bước người chơi xác nhận. Mở **Sao lưu thư viện** để tạo bản sao SQLite riêng.
+- **Dịch AI** cho so sánh cùng một câu trên hai dịch vụ. **Visual Novel** phát từng cảnh, đọc chữ nhiều ảnh và lưu lớp chữ. **Tạo gói ZIP** hỗ trợ phông được phép phân phối cho Ren’Py, MV và MZ.
+
 ## Beta 9 trên Windows
 
 Đóng ứng dụng và sao lưu cả thư mục %LOCALAPPDATA%\com.kenrori.localize trước khi mở bản mới. Để dùng thư viện riêng bên cạnh EXE, tạo tệp trống **portable.flag** rồi mở ứng dụng. Dữ liệu dự án và sao lưu ảnh nằm trong **KenroriData**. Không tự di chuyển thư viện cũ. Tùy chọn WebView2 và khóa trong Windows Credential Manager vẫn thuộc máy đang dùng.

@@ -190,7 +190,11 @@ impl Reader<'_> {
     }
     fn script(&mut self, file: &str, input: &str, origin: Origin) {
         let data = input.trim_start_matches('\u{feff}').trim();
-        if file.to_ascii_lowercase().ends_with(".csv") && self.table(file, data) {
+        if [".csv", ".tsv"]
+            .iter()
+            .any(|ext| file.to_ascii_lowercase().ends_with(ext))
+            && self.table(file, data)
+        {
             return;
         }
         if data.starts_with(['[', '{']) {
@@ -539,87 +543,61 @@ pub(super) fn extract(root: &Path, src: &str, tgt: &str) -> Result<Project> {
 // translations are ambiguous because runtime matching uses the source string.
 impl Reader<'_> {
     fn table(&mut self, file: &str, data: &str) -> bool {
-        if !data.starts_with("Key,") && !data.starts_with("\"Key\",") {
+        let Some(sep) = data
+            .lines()
+            .next()
+            .and_then(|s| s.bytes().find(|b| matches!(b, b',' | b'\t' | b';')))
+        else {
             return false;
-        }
-        let mut rows = csv::Reader::from_reader(data.as_bytes());
+        };
+        let mut rows = csv::ReaderBuilder::new()
+            .delimiter(sep)
+            .from_reader(data.as_bytes());
         let Ok(head) = rows.headers() else {
             return false;
         };
-        if head.get(0) != Some("Key") || !head.get(1).is_some_and(|v| v.eq_ignore_ascii_case("id"))
-        {
+        let i2 = head.get(0) == Some("Term")
+            && head.get(1) == Some("Type")
+            && head
+                .get(2)
+                .is_some_and(|s| matches!(s, "Desc" | "Description"));
+        let offset = if i2 {
+            3
+        } else if head.get(0).is_some_and(|s| s.eq_ignore_ascii_case("key")) {
+            if head.get(1).is_some_and(|s| s.eq_ignore_ascii_case("id")) {
+                2
+            } else {
+                1
+            }
+        } else {
             return false;
-        }
-        let langs: Vec<_> = head
+        };
+        let mut langs: Vec<_> = head
             .iter()
             .enumerate()
-            .skip(2)
-            .filter_map(|(idx, label)| {
-                let code = label
-                    .trim_end_matches(')')
-                    .rsplit('(')
-                    .next()?
-                    .trim()
-                    .replace('_', "-");
-                (valid_lang(&code) && matches!(code.split('-').next()?.len(), 2 | 3))
-                    .then_some((idx, code))
-            })
+            .skip(offset)
+            .filter_map(|(idx, label)| Some((idx, tables::column(label)?)))
             .collect();
         if langs.is_empty() {
             return false;
         }
-        let lang = self.locale.replace('_', "-");
-        let candidates: Vec<_> = langs
-            .iter()
-            .filter(|(_, s)| {
-                s.split('-')
-                    .next()
-                    .is_some_and(|v| v.eq_ignore_ascii_case(self.src))
+        // Two columns of one language cannot be told apart.
+        let all: Vec<_> = langs.iter().map(|(_, l)| l.clone()).collect();
+        langs.retain(|(_, l)| all.iter().filter(|o| *o == l).count() == 1);
+        let rows = rows
+            .records()
+            .take(500000)
+            .flatten()
+            .filter(|r| {
+                let kind = r.get(1).unwrap_or_default();
+                !i2 || kind.is_empty() || kind.eq_ignore_ascii_case("Text")
+            })
+            .map(|r| {
+                let cell = |(i, l): &(usize, String)| Some((l.clone(), r.get(*i)?.to_owned()));
+                langs.iter().filter_map(cell).collect()
             })
             .collect();
-        let chosen = langs
-            .iter()
-            .find(|(_, s)| s.eq_ignore_ascii_case(&lang))
-            .or_else(|| {
-                if candidates.len() == 1 {
-                    Some(candidates[0])
-                } else {
-                    None
-                }
-            });
-        for r in rows.records().flatten().take(500000) {
-            if let Some(probe) = self.probe.as_mut() {
-                for (i, lang) in &langs {
-                    if let Some(t) = r.get(*i) {
-                        if !t.trim().is_empty() {
-                            probe.classify(file, "catalog");
-                            *probe.languages.entry(lang.clone()).or_default() += 1;
-                        }
-                        probe.observe(t)
-                    }
-                }
-                continue;
-            }
-            let Some((i, _)) = chosen else {
-                self.unmatched
-                    .entry(file.into())
-                    .or_default()
-                    .extend(langs.iter().map(|(_, l)| l.clone()));
-                return true;
-            };
-            let Some(text) = r.get(*i).filter(|v| safe_key(v)) else {
-                continue;
-            };
-            self.add(file, "", text, "");
-            let Some(idx) = self.index.get(text).copied() else {
-                continue;
-            };
-            for (j, code) in &langs {
-                if let Some(other) = r.get(*j).filter(|s| !s.trim().is_empty() && j != i) {
-                    self.reference(idx, code, other)
-                }
-            }
-        }
+        self.language_rows(file, rows);
         true
     }
     /// Attach another language of the same key. Texts that disagree or lose
@@ -754,4 +732,28 @@ fn raw_assets_keep_player_text_and_drop_names() {
         ["New Game", "Where am I?"]
     );
     assert_eq!(read("th", &packed(&["เริ่มเกม", "ออก", "ตั้งค่า"])).len(), 3);
+}
+
+#[test]
+fn parallel_tsv_and_i2_select_regions_and_reject_ambiguous_keys() {
+    let mut r = Reader::new("zh", "zh", None);
+    let data = "Key\tId\t简体中文\t繁體中文\tJapanese\tEnglish\na\t22\t开始\t開始\t開始する\tStart";
+    assert!(r.table("a.tsv", data));
+    assert!(r.entries.is_empty());
+    r.locale = "zh-Hans";
+    assert!(r.table("a.tsv", data));
+    assert_eq!(r.entries[0].text, "开始");
+    assert_eq!(r.entries[0].extra["parallel"]["ja"], "開始する");
+    r.table("b.csv","Term;Type;Desc;Chinese (Simplified);English\nb;Text;;开始;Begin\nc;Sprite;;test.png;test.png");
+    assert_eq!(r.entries.len(), 1);
+    assert_eq!(r.entries[0].extra["parallel_warning"]["en"], "Begin");
+    // Names, codes and native names give the same columns as an I2 asset.
+    let mut r = Reader::new("en", "en", None);
+    let head = "Key,English(en),French,Português,Chinese (Traditional),日本語,Swedish(sv),Notes";
+    assert!(r.table("c.csv", &format!("{head}\nd,Go,Aller,Ir,走,行く,Gå,verb")));
+    assert_eq!(
+        r.entries[0].extra["parallel"],
+        json!({"fr":"Aller","pt":"Ir","zh-TW":"走","ja":"行く","sv":"Gå"})
+    );
+    assert!(!r.table("d.csv", "Key,Value\na,b"));
 }

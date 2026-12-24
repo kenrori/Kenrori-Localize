@@ -1,9 +1,9 @@
-import { useState, useEffect, useRef, type PointerEvent } from "react";
+import { useState, useMemo, useEffect, useRef, type PointerEvent } from "react";
 import { Images, ScanText, Type, Download, Undo2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { Modal } from "./Modal";
-import { useFont, useMedia, type Media } from "./media";
-import type { Project } from "./App";
+import { useFont, useMedia, type Media, type ImageDataRef } from "./media";
+import type { Entry, Project } from "./App";
 function bytesToBase64(bytes: Uint8ClampedArray | Uint8Array) {
   let raw = "";
   for (let i = 0; i < bytes.length; i += 8192)
@@ -17,8 +17,14 @@ function layer(src: CanvasImageSource, w: number, h: number) {
   c.getContext("2d")!.drawImage(src, 0, 0);
   return c;
 }
-type Props = { p: Project; media: Media; close: () => void; refresh: () => void };
-export function ImageStudio({ p, media, close, refresh }: Props) {
+type Props = {
+  entries: Entry[];
+  p: Project;
+  media: Media;
+  close: () => void;
+  refresh: () => void;
+};
+export function ImageStudio({ entries, p, media, close, refresh }: Props) {
   const [q, search] = useState(""),
     [index, pick] = useState(media.files.findIndex((a) => a.mime.startsWith("image/")));
   const [problem, report] = useState(""),
@@ -57,6 +63,178 @@ export function ImageStudio({ p, media, close, refresh }: Props) {
   const [language, choose] = useState(p.source);
   const font = useFont(report);
   const start = useRef<{ x: number; y: number } | undefined>(undefined);
+  const stopped = useRef(false);
+  const [scanning, scan] = useState(false);
+  const suggestions = useMemo(
+    () =>
+      read.trim()
+        ? Array.from(
+            new Set(
+              entries
+                .filter(
+                  (e) =>
+                    !e.skip &&
+                    e.reviewed &&
+                    !e.needs_review &&
+                    e.text.trim() === read.trim() &&
+                    e.translation.trim(),
+                )
+                .map((e) => e.translation),
+            ),
+          ).slice(0, 8)
+        : [],
+    [read, entries],
+  );
+  const project = <T,>(command: object) => invoke<T>("editor", { id: p.id, command });
+  async function persist(save: boolean) {
+    if (!data || !base) return;
+    report("");
+    note("");
+    lock(true);
+    try {
+      const digest = data.digest;
+      const items = save
+        ? [
+            ...layers,
+            ...(target
+              ? [{ box, target, color, size, stroke, width, shadow, hidden: false }]
+              : []),
+          ].map((l) => ({ ...l, face: undefined }))
+        : undefined;
+      const saved = await project<Caption[] | null>({
+        action: "layers",
+        digest,
+        data: items,
+      });
+      if (save) {
+        note("Đã lưu lớp chữ. Xuất gói ảnh để giữ phần nền đã sửa.");
+        return;
+      }
+      if (!saved) {
+        note("Ảnh này chưa có lớp chữ đã lưu.");
+        return;
+      }
+      if (
+        !Array.isArray(saved) ||
+        saved.length > 60 ||
+        saved.some(
+          (l) =>
+            !l?.box ||
+            typeof l.target !== "string" ||
+            ![l.box.x, l.box.y, l.box.w, l.box.h, l.size, l.width].every(Number.isFinite) ||
+            l.box.x < 0 ||
+            l.box.y < 0 ||
+            l.box.w <= 0 ||
+            l.box.h <= 0 ||
+            l.box.x + l.box.w > base.width ||
+            l.box.y + l.box.h > base.height ||
+            l.size <= 0 ||
+            l.size > 1024 ||
+            l.width < 0 ||
+            l.width > 100,
+        )
+      )
+        throw Error("Dữ liệu lớp chữ không hợp lệ.");
+      stack(saved.map((l) => ({ ...l, face: font.font?.face })));
+      edit("");
+      compare(false);
+      mark(true);
+      note("Đã mở " + saved.length + " lớp với phông hiện tại.");
+    } catch (e) {
+      report(String(e));
+    } finally {
+      lock(false);
+    }
+  }
+  async function ocr(px: Uint8ClampedArray, w: number, h: number) {
+    const gray = new Uint8Array(w * h);
+    for (let i = 0; i < w * h; i++)
+      gray[i] = (px[4 * i] * 3 + px[4 * i + 1] * 6 + px[4 * i + 2]) / 10;
+    return invoke<string>("recognize", {
+      width: w,
+      height: h,
+      language,
+      pixels: bytesToBase64(gray),
+    });
+  }
+  async function batch() {
+    lock(true);
+    scan(true);
+    stopped.current = false;
+    report("");
+    let count = 0,
+      failed = 0,
+      skipped = 0;
+    try {
+      for (const n of matches) {
+        if (stopped.current) break;
+        note("Đã xử lý " + (count + failed + skipped) + "/" + matches.length + " ảnh");
+        try {
+          const { uri, digest } = await invoke<ImageDataRef>("read_media", {
+            token: media.token,
+            index: n,
+          });
+          const existing = await project<string | null>({ action: "ocr_draft", digest });
+          if (existing) {
+            skipped++;
+            if (n === index) recognize(existing);
+            continue;
+          }
+          const img = new Image();
+          img.src = uri;
+          await img.decode();
+          const w = img.naturalWidth,
+            h = img.naturalHeight;
+          if (w > 2048 || h > 2048 || !w || !h) {
+            skipped++;
+            continue;
+          }
+          const text = await ocr(
+            layer(img, w, h).getContext("2d")!.getImageData(0, 0, w, h).data,
+            w,
+            h,
+          );
+          if (!text.trim()) {
+            skipped++;
+            continue;
+          }
+          await project({ action: "ocr_draft", digest, text });
+          if (n === index) recognize(text);
+          count++;
+        } catch (e) {
+          failed++;
+          report(media.files[n].name + " · " + String(e));
+        }
+      }
+      note(
+        "Đã lưu OCR " +
+          count +
+          " ảnh · Bỏ qua " +
+          skipped +
+          " · Lỗi " +
+          failed +
+          (stopped.current ? " · Đã dừng" : ""),
+      );
+    } finally {
+      scan(false);
+      lock(false);
+    }
+  }
+  async function recall() {
+    if (!data) return;
+    lock(true);
+    report("");
+    note("");
+    try {
+      const text = await project<string | null>({ action: "ocr_draft", digest: data.digest });
+      if (text) recognize(text);
+      else note("Chưa có văn bản OCR đã lưu cho ảnh này.");
+    } catch (e) {
+      report(String(e));
+    } finally {
+      lock(false);
+    }
+  }
   function reset() {
     const img = original.current!;
     if (!img || !img.naturalWidth) return;
@@ -168,15 +346,7 @@ export function ImageStudio({ p, media, close, refresh }: Props) {
         const frame = base.getContext("2d")!.getImageData(x, y, w, h);
         const px = frame.data;
         if (action === "ocr") {
-          const gray = new Uint8Array(w * h);
-          for (let i = 0; i < w * h; i++)
-            gray[i] = (px[4 * i] * 3 + px[4 * i + 1] * 6 + px[4 * i + 2]) / 10;
-          const value = await invoke<string>("recognize", {
-            width: w,
-            height: h,
-            language,
-            pixels: bytesToBase64(gray),
-          });
+          const value = await ocr(px, w, h);
           recognize(value);
           if (!value) note("Không tìm thấy chữ trong vùng này.");
         } else {
@@ -275,6 +445,22 @@ export function ImageStudio({ p, media, close, refresh }: Props) {
               </option>
             ))}
           </select>
+          <div className="line">
+            {scanning ? (
+              <button
+                onClick={() => {
+                  stopped.current = true;
+                }}
+              >
+                Dừng sau ảnh này
+              </button>
+            ) : (
+              <button disabled={busy || !matches.length} onClick={batch}>
+                OCR hàng loạt · {matches.length} ảnh
+              </button>
+            )}
+            <small>Ảnh đã lọc, tối đa 2048 px mỗi cạnh. Bỏ qua ảnh đã lưu OCR.</small>
+          </div>
           <div className="between">
             <small>{matches.length} ảnh · Kéo trên ảnh để khoanh vùng chữ</small>
             <div className="vn-modes">
@@ -373,6 +559,32 @@ export function ImageStudio({ p, media, close, refresh }: Props) {
             </button>
             <button onClick={() => perform("fill")}>Lấp nền</button>
           </div>
+          <div className="line">
+            <button
+              onClick={() => persist(true)}
+              disabled={
+                large || (!layers.length && !target) || layers.length + Number(!!target) > 60
+              }
+            >
+              Lưu lớp chữ
+            </button>
+            <button
+              onClick={() => persist(false)}
+              title="Thay các lớp hiện tại bằng bản đã lưu"
+            >
+              Mở lớp đã lưu
+            </button>
+            <button onClick={recall}>Mở OCR</button>
+          </div>
+          <small>
+            Lưu vị trí và kiểu chữ theo ảnh gốc. Mở lại dùng phông hiện tại. Phần lấp nền chỉ
+            có trong gói xuất.
+          </small>
+          {suggestions.map((t) => (
+            <button key={t} onClick={() => edit(t)}>
+              Dùng bản đã duyệt · {t}
+            </button>
+          ))}
           {read && <textarea aria-label="Văn bản nhận dạng" value={read} readOnly />}
           <label>
             Chữ thay thế

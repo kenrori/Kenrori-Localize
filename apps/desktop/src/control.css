@@ -1,0 +1,165 @@
+.modal.mission {
+  width: min(810px, 96vw);
+}
+.modal.mission.fast {
+  width: min(1100px, 96vw);
+}
+.mission .modal-footer,
+.launch-pair,
+.mission-tabs,
+.quick-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.launch-pair {
+  gap: 5px;
+  justify-content: flex-end;
+}
+.mission-tabs {
+  margin-bottom: 18px;
+}
+.mission [aria-pressed="true"] {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: var(--active);
+}
+.mission-metrics,
+.proof {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 16px;
+}
+.mission-metrics div,
+.proof label {
+  background: var(--field);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px;
+}
+.mission-metrics strong {
+  display: block;
+  font-size: 21px;
+  letter-spacing: -0.4px;
+}
+.mission-metrics div:last-child {
+  background: var(--tint);
+  color: var(--accent);
+}
+.mission small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 400;
+  line-height: 1.5;
+}
+.mission [role="alert"] {
+  color: var(--error);
+}
+.mission [role="status"] {
+  color: var(--green);
+}
+.proof {
+  grid-template-columns: 1fr 1fr;
+  margin-top: 16px;
+}
+.proof label,
+.quick-search label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.proof input,
+.quick-search input[type="checkbox"] {
+  width: 17px;
+  height: 17px;
+  min-height: 0;
+  flex: none;
+  margin: 0;
+  accent-color: var(--active);
+}
+.quick-search label {
+  flex: none;
+  width: auto;
+}
+.journey {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.journey button {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  text-align: left;
+  padding: 13px 15px;
+  gap: 16px;
+  width: 100%;
+  white-space: normal;
+  background: var(--layer);
+}
+.journey button:hover {
+  background: var(--hover);
+  border-color: var(--accent);
+}
+.journey button span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.journey svg {
+  color: var(--accent);
+  flex: none;
+}
+.journey button svg:last-child {
+  color: var(--muted);
+}
+.quick-search > input {
+  flex: 1;
+  min-width: 175px;
+}
+.quick-split {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 18px;
+  margin-top: 18px;
+}
+.quick-split section {
+  min-width: 0;
+  max-height: 52vh;
+  overflow: auto;
+  scrollbar-gutter: stable;
+}
+.quick-split textarea {
+  margin-top: 8px;
+  width: 100%;
+  resize: vertical;
+}
+.quick-split p {
+  white-space: pre-wrap;
+}
+.quick-split .quick-other {
+  margin: 0;
+  font-size: 0.85em;
+  color: var(--muted);
+}
+.quick-split button span,
+.quick-split button small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 660px) {
+  .mission-metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .quick-split,
+  .proof {
+    grid-template-columns: 1fr;
+  }
+  .quick-split .journey {
+    max-height: 23vh;
+  }
+}
