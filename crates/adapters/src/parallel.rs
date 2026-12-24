@@ -1,7 +1,7 @@
 //! Optional MV/MZ locale directories. Match structural keys in the same read-only scan.
 use super::*;
 use std::collections::{BTreeSet, HashMap};
-fn locale(s: &str) -> Option<String> {
+pub(crate) fn locale(s: &str) -> Option<String> {
     let normalized = s.replace('_', "-");
     let mut parts = normalized.split('-');
     let language = parts.next()?.to_ascii_lowercase();
@@ -147,6 +147,30 @@ pub fn attach(root: &Path, entries: &mut [Entry], source: &str) {
     }
 }
 
+/// Code of a folder or language name used by "translate <language>".
+fn renpy_language(name: &str) -> Option<String> {
+    let name = name.to_ascii_lowercase();
+    let code = match name.as_str() {
+        "schinese" | "simplified_chinese" => "zh-CN",
+        "tchinese" | "traditional_chinese" => "zh-TW",
+        "japanese" => "ja",
+        "english" => "en",
+        "french" => "fr",
+        "vietnamese" => "vi",
+        "korean" => "ko",
+        "spanish" => "es",
+        "russian" => "ru",
+        "czech" => "cs",
+        "danish" => "da",
+        "german" => "de",
+        "italian" => "it",
+        "ukrainian" => "uk",
+        "malay" => "ms",
+        "portuguese" => "pt",
+        _ => return locale(&name),
+    };
+    Some(code.into())
+}
 pub fn translations(root: &Path) -> BTreeMap<String, PathBuf> {
     let folder = root.join("game/tl");
     let mut out = BTreeMap::new();
@@ -160,48 +184,126 @@ pub fn translations(root: &Path) -> BTreeMap<String, PathBuf> {
         if path.canonicalize().ok().as_ref() != Some(&path) || !path.is_dir() {
             continue;
         }
-        let name = path
-            .file_name()
-            .unwrap_or_default()
-            .to_string_lossy()
-            .to_ascii_lowercase();
-        let lang = match name.as_str() {
-            "schinese" | "simplified_chinese" => "zh-CN",
-            "tchinese" | "traditional_chinese" => "zh-TW",
-            "japanese" => "ja",
-            "english" => "en",
-            "french" => "fr",
-            "vietnamese" => "vi",
-            "korean" => "ko",
-            "spanish" => "es",
-            "russian" => "ru",
-            "czech" => "cs",
-            "danish" => "da",
-            "german" => "de",
-            "italian" => "it",
-            "ukrainian" => "uk",
-            "malay" => "ms",
-            "portuguese" => "pt",
-            _ => {
-                if let Some(code) = locale(&name) {
-                    out.insert(code, path);
-                }
-                continue;
-            }
-        };
-        out.insert(lang.to_string(), path);
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if let Some(lang) = renpy_language(&name) {
+            out.insert(lang, path);
+        }
     }
     out
 }
+/// Languages of a Ren'Py game, from source folders and compiled scripts.
+pub fn renpy_languages(root: &Path) -> BTreeSet<String> {
+    let packed = text::compiled::list(root).unwrap_or_default().scripts;
+    translations(root)
+        .into_keys()
+        .chain(packed.iter().filter_map(|s| renpy_language(s.language()?)))
+        .collect()
+}
+/// Menus, choices and names from "translate <language> strings" blocks. Ren'Py
+/// looks these up by text, so one pair serves every place. None marks a clash.
+fn renpy_strings(dir: &Path, budget: &mut u64) -> BTreeMap<String, Option<String>> {
+    let literal = |s: &str| {
+        let mut found = vec![];
+        text::renpy("", s, &mut found);
+        (found.len() == 1 && found[0].speaker.is_empty()).then(|| found.remove(0).text)
+    };
+    let mut out = BTreeMap::new();
+    let mut dirs = vec![dir.to_path_buf()];
+    let mut seen = 0;
+    while let Some(dir) = dirs.pop() {
+        let Ok(items) = fs::read_dir(dir) else {
+            continue;
+        };
+        for path in items.flatten().map(|i| i.path()) {
+            seen += 1;
+            if seen > 4096 || path.canonicalize().ok().as_ref() != Some(&path) {
+                continue;
+            }
+            if path.is_dir() {
+                dirs.push(path);
+                continue;
+            }
+            let Ok(meta) = path.metadata() else { continue };
+            if path.extension().is_none_or(|e| e != "rpy") || meta.len() > (*budget).min(8 << 20) {
+                continue;
+            }
+            *budget -= meta.len();
+            let Ok(raw) = fs::read_to_string(path) else {
+                continue;
+            };
+            let mut block = false;
+            let mut old = None;
+            for line in raw.trim_start_matches('\u{feff}').lines() {
+                let s = line.trim();
+                if s.is_empty() || s.starts_with('#') {
+                    continue;
+                }
+                if !line.starts_with([' ', '\t']) {
+                    let mut words = s.trim_end_matches(':').split_whitespace();
+                    block = words.next() == Some("translate") && words.nth(1) == Some("strings");
+                    old = None;
+                } else if let Some(s) = s.strip_prefix("old ").filter(|_| block) {
+                    old = literal(s.trim());
+                } else if let Some(s) = s.strip_prefix("new ").filter(|_| block) {
+                    if let (Some(old), Some(new)) = (old.take(), literal(s.trim())) {
+                        out.entry(old)
+                            .and_modify(|v: &mut Option<String>| {
+                                if v.as_ref() != Some(&new) {
+                                    *v = None
+                                }
+                            })
+                            .or_insert(Some(new.clone()));
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+fn compare(e: &mut Entry, lang: &str, other: &str) {
+    let key = if qa("renpy", &e.text, other).errors.is_empty() {
+        "parallel"
+    } else {
+        "parallel_warning"
+    };
+    e.extra.entry(key.into()).or_insert_with(|| json!({}))[lang] = json!(other);
+}
 pub fn renpy(root: &Path, entries: &mut [Entry], source: &str) {
+    for (name, packed) in text::compiled::languages(root) {
+        let Some(lang) = renpy_language(&name).filter(|l| !source.eq_ignore_ascii_case(l)) else {
+            continue;
+        };
+        for e in entries.iter_mut() {
+            let line = e.extra.get("renpy_id").and_then(|id| {
+                let lines = packed.blocks.get(id[0].as_str()?)?;
+                lines.get(id[1].as_u64()? as usize)
+            });
+            // Ren'Py translates dialogue by identifier and everything else by text.
+            let other = line.or_else(|| {
+                (e.kind != "dialogue")
+                    .then(|| packed.strings.get(&e.text)?.as_ref())
+                    .flatten()
+            });
+            if let Some(other) = other {
+                compare(e, &lang, other);
+            }
+        }
+    }
     let mut files = BTreeMap::<String, Vec<usize>>::new();
     for (i, e) in entries.iter().enumerate() {
         files.entry(e.file.clone()).or_default().push(i)
     }
-    let mut budget = 64 * 1024 * 1024;
+    let mut budget = 64 * 1024 * 1024u64;
     for (lang, dir) in translations(root).into_iter().take(24) {
         if source.eq_ignore_ascii_case(&lang) {
             continue;
+        }
+        let strings = renpy_strings(&dir, &mut budget);
+        for e in entries.iter_mut().filter(|e| e.kind != "dialogue") {
+            let Some(Some(other)) = strings.get(&e.text) else {
+                continue;
+            };
+            compare(e, &lang, other);
         }
         for (file, idx) in &files {
             let Some(relative) = file.strip_prefix("game/") else {
@@ -307,12 +409,7 @@ pub fn renpy(root: &Path, entries: &mut [Entry], source: &str) {
                 if e.speaker != a.speaker || e.text != a.text || e.kind != a.kind {
                     continue;
                 }
-                let key = if qa("renpy", &e.text, &b.text).errors.is_empty() {
-                    "parallel"
-                } else {
-                    "parallel_warning"
-                };
-                e.extra.entry(key.into()).or_insert_with(|| json!({}))[&lang] = json!(b.text);
+                compare(e, &lang, &b.text);
             }
         }
     }

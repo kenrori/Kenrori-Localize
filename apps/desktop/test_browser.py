@@ -73,7 +73,7 @@ def measure(page, size):
           f"save={(saved-start_save)*1000:.0f}ms")
 
 
-def main(studio=False):
+def main(studio=False, languages=False):
     from playwright.sync_api import sync_playwright
 
     size = int(sys.argv[1]) if len(sys.argv)>1 else 0
@@ -143,6 +143,64 @@ def main(studio=False):
             dialog.get_by_label("Đích",exact=True).select_option(target)
             assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth && el.querySelector('.modal-body').scrollWidth<=el.querySelector('.modal-body').clientWidth")
             return dialog
+
+        if languages:
+            dialog = choose("Đảo đa ngữ",None)
+            dialog.get_by_label("Dịch từ ja",exact=True).click()
+            assert dialog.get_by_label("Nguồn",exact=True).input_value()=="ja"
+            dialog.get_by_label("Dịch từ en",exact=True).click()
+            dialog.get_by_label("Xem kèm fr",exact=True).uncheck()
+            text("Trích xuất").click()
+            dialog.wait_for(state="hidden")
+            page.locator(".project strong").filter(has_text="Đảo đa ngữ").click()
+            page.locator(".ref-cell").filter(has_text="はじめから").wait_for()
+            page.locator(".ref-cell").filter(has_text="⚠ 你找到了金币。").wait_for()
+            page.get_by_title("Ngôn ngữ có trong game",exact=True).click()
+            page.locator(".locale-list").get_by_text("Tiếng Pháp").click()
+            page.locator(".ref-cell").filter(has_text="Nouvelle partie").wait_for()
+            page.locator(".references").filter(has_text="Vous avez").wait_for()
+            page.keyboard.press("Escape")
+            print("Languages in the game: source choice, columns and editor references OK")
+            page.get_by_role("button",name="Thư viện").click()
+            text("Quét game").click()
+            dialog = choose("Truyện đa ngữ")
+            text("Trích xuất").click()
+            dialog.wait_for(state="hidden")
+            page.locator(".project strong").filter(has_text="Truyện đa ngữ").click()
+            bar = page.locator(".area-bar")
+            rows = page.locator(".row")
+            for area, found in [("Ngoài game","onQuickSave"),("Giao diện","はじめる")]:
+                bar.get_by_role("button",name=area).click()
+                rows.filter(has_text=found).wait_for()
+                assert rows.count()==1
+            bar.get_by_role("button",name="Lời thoại").click()
+            rows.filter(has_text="あんまり").wait_for()
+            rows.first.click()
+            box = page.get_by_label("Sửa bản dịch")
+            box.fill("Chào buổi sáng!")
+            box.press("Control+Shift+Enter")
+            page.locator(".row.selected").filter(has_text="Yes").wait_for()
+            assert rows.first.locator(".reviewed").count()==1
+            box.fill("Có")
+            text("Điền cho 1 câu giống hệt chưa dịch").wait_for()
+            bar.get_by_role("button",name="Điền trùng").click()
+            bar.get_by_role("status").wait_for()
+            assert rows.filter(has_text="Chưa dịch").count()==2
+            page.keyboard.press("Alt+n")
+            page.locator(".row.selected").filter(has_text="Not really").wait_for()
+            text("Hoàn tác").click()
+            page.wait_for_function("[...document.querySelectorAll('.row')].filter(r=>r.innerText.includes('Chưa dịch')).length===4")
+            rows.first.click()
+            text("Visual Novel").click()
+            page.get_by_label("Ngôn ngữ trên khung").select_option(label="JA · Tham khảo")
+            page.locator(".vn-box").filter(has_text="おはよう").wait_for()
+            page.locator(".vn-option").filter(has_text="うん").wait_for()
+            text("Bảng câu").click()
+            print("Story, menu and outside text, repeated lines, approve and next, novel languages OK")
+            assert not errors, errors
+            browser.close()
+            process.stdin.close()
+            return
 
         choose("Cảng đêm",None)
         assert page.get_by_label("Nguồn",exact=True).input_value()=="zh-CN"
@@ -676,3 +734,4 @@ if __name__ == "__main__":
     main()
     if len(sys.argv)==1:
         main(studio=True)
+        main(languages=True)

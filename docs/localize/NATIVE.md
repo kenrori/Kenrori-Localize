@@ -4,12 +4,32 @@ Các mốc dưới đây tiếp tục nhánh tích hợp sau 3d067e1. Mỗi mố
 
 ## Ren’Py
 
-Trong thư viện, chọn **Quét game** rồi chọn thư mục có game chứa tệp .rpy. Trích xuất mới với đúng cặp ngôn ngữ, sửa câu, chờ tự lưu. Những dự án trước đợt chuyển đổi thiếu mã build cần giữ riêng để đối chiếu. Không dùng trực tiếp JSON cũ để ghi vào game. Không trộn hai công cụ cài đặt. Dùng công cụ cũ để gỡ bản vá cũ trước khi quét.
+Trong thư viện, chọn **Quét game** rồi chọn thư mục có game chứa tệp .rpy, .rpyc hoặc .rpa. Trích xuất mới với đúng cặp ngôn ngữ, sửa câu, chờ tự lưu. Những dự án trước đợt chuyển đổi thiếu mã build cần giữ riêng để đối chiếu. Không dùng trực tiếp JSON cũ để ghi vào game. Không trộn hai công cụ cài đặt. Dùng công cụ cũ để gỡ bản vá cũ trước khi quét.
 
 1. Đóng game, tạo một bản sao sạch để thử, chọn **Quản lý bản dịch**. Nếu cần, đánh dấu chọn font, bấm **Cài hoặc cập nhật**, chọn lại đúng bản cài rồi chọn TTF hoặc OTF có quyền sử dụng. Lần cập nhật không chọn font sẽ bỏ font đã cài của gói này.
 2. Bản Rust tạo bộ lọc của Ren’Py trong game/zz_kenrori_localize.rpy và font tùy chọn. Không ghi đè script gốc. Tệp .rpy sử dụng ngôn ngữ của chính engine, gồm khối init được Ren’Py thực thi. Máy người chơi không cần cài trình thông dịch Python riêng hoặc công cụ Python của dự án.
-3. Bộ lọc tra theo nguyên văn. Nếu cùng câu có nhiều bản dịch hoặc chỉ dịch một lần xuất hiện, ứng dụng dừng để bạn đối chiếu. Chưa hỗ trợ dịch trực tiếp từ .rpa hoặc .rpyc không có nguồn .rpy. Không tháo gói hay chạy script game khi quét.
+3. Bộ lọc tra theo nguyên văn. Nếu cùng câu có nhiều bản dịch hoặc chỉ dịch một lần xuất hiện, ứng dụng dừng để bạn đối chiếu. Không tháo gói ra đĩa hay chạy script game khi quét.
 4. Chọn **Sửa chữa** nếu gián đoạn. Chọn **Gỡ bản dịch** trước khi đổi build. Các tệp do Kenrori Localize tạo chỉ bị gỡ khi khớp bản ghi. Cache RPC2 của bộ lọc được chuyển vào thư mục lưu trữ khi khớp dấu nguồn của Ren’Py. Nếu không rõ nguồn, dừng và kiểm tra bản cài. Không nạp đối tượng Python từ cache.
+
+### Game chỉ có .rpyc hoặc .rpa
+
+Nhiều game phát hành không kèm .rpy. Bộ đọc lấy câu thẳng từ kịch bản đã biên dịch, rời trong game/ hoặc nằm trong .rpa. Không cần giải nén hay dịch ngược trước.
+
+- Thứ tự như Ren’Py: .rpy thắng .rpyc cùng tên, tệp rời thắng tệp trong .rpa, tên .rpa sau thắng tên trước.
+- Câu mang tên tệp nguồn và số dòng gốc, ví dụ game/script.rpy:12. Lời thoại, lựa chọn, câu dẫn trong menu, người nói, text, textbutton, label và chuỗi trong _() đều được lấy. Chuỗi màn hình chỉ có số hoặc biến bị bỏ.
+- Lựa chọn không có số dòng trong .rpyc nên số dòng của chúng là ước lượng.
+- Bản dịch có sẵn trong tl/ được ghép theo mã khối của Ren’Py với lời thoại, theo nguyên văn với phần còn lại.
+- Dữ liệu trong .rpyc là pickle. Bộ đọc chỉ dựng cây giá trị, tên lớp là chữ, không nạp hay gọi lớp nào. Có giới hạn dung lượng, độ sâu và số lệnh.
+- Hỗ trợ .rpa bản 1, 2, 3 của Ren’Py. Gói và kịch bản có định dạng riêng của nhà phát hành không được đọc, kết quả quét sẽ nêu tên tệp.
+- Cài bản dịch vẫn chỉ thêm game/zz_kenrori_localize.rpy và font. Không sửa .rpa hay .rpyc.
+- Khung Visual Novel chưa lấy ảnh từ trong .rpa.
+
+Kiểm chứng:
+
+- Mẫu là hai game demo có mã nguồn mở của Ren’Py, The Question và Tutorial, biên dịch bằng 7.7, 8.1.3, 8.2 và bộ phân tích của 8.6.2. Với mọi câu có ở cả bản nguồn và bản biên dịch, mã câu, nội dung, loại và người nói giống nhau. Ba đời .rpa cho kết quả như .rpyc rời.
+- The Question đóng thành một tệp RPA-3.0, không còn .rpy. Trích 214 mục, cài bản dịch rồi chạy bằng Ren’Py 8.1.3 trên Linux. Menu chính và câu thoại đầu hiện tiếng Việt đủ dấu. Gỡ xong, hai tệp đã cài mất và .rpa giữ nguyên SHA-256.
+- `crates/adapters/tests/renpy.rs` dùng một truyện ngắn tự viết, biên dịch bằng 8.1.3 và 8.6.2. Có ca tệp trùng tên, gói định dạng riêng, dữ liệu cụt và dữ liệu bị sửa.
+- Chưa thử game thương mại, chưa chạy game trên Windows, chưa chạy game bằng Ren’Py 7 hoặc 8.6.
 
 Để đóng gói trên Windows x64, lấy project_id từ **Xuất dịch**, đóng ứng dụng rồi dùng PowerShell. Chỉ xác nhận --rights khi có quyền phân phối câu dịch và font. Có thể bỏ cả phần --font và đường dẫn font.
 
@@ -41,6 +61,28 @@ Thao tác quét, tự lưu, **Quản lý bản dịch** và đóng gói như tr�
 - Dùng cùng lệnh build ở trên. Chạy `target/debug/examples/engine_package tyrano <bản-nguồn> <ánh-xạ.json> <patch.json-mới>` rồi install trên bản sao. Trích 220 mục, dịch 5 mục gồm lời thoại trước và sau lựa chọn cùng ba nút. Chromium 1280 × 720 chặn truy cập ngoài, qua màn hình bắt đầu, đến scene1.ks, xác nhận câu đầu tiên, cả ba nhãn và câu sau từng nhánh. 3/3 trước, 3/3 sau cài và 3/3 sau hai lượt remove. So sánh đệ quy data đúng từng byte. Lặp lại đóng gói sau khi bổ sung thư mục lồng nhau, đạt thêm 3/3 nhánh và khôi phục đúng byte. Hoàn tác bằng nút Gỡ bản dịch trước khi quay về 9728e27 và DB đã sao lưu.
 - Cùng lệnh kiểm tra như Ren’Py. 40 Rust, 6 UI, 98 Python, không lỗi hoặc bỏ qua, Chromium và SQLite đạt. [Desktop Windows](https://github.com/kenrori/Kenrori-Localize/actions/runs/50610318652), [Android](https://github.com/kenrori/Kenrori-Localize/actions/runs/50610318585) và [Python](https://github.com/kenrori/Kenrori-Localize/actions/runs/50610318650) đạt 4/4 tác vụ. TyranoScript PASSED cho .ks dạng nguồn.
 
+### Ngôn ngữ khác trong visual novel
+
+Với Ren'Py, ứng dụng ghép lời thoại trong `game/tl/<ngôn ngữ>` theo tệp, dòng và người nói. Lựa chọn, menu và tên lấy từ khối `translate <ngôn ngữ> strings`, ghép theo nguyên văn. Cùng nguyên văn có hai bản khác nhau thì để trống. Với TyranoScript, ứng dụng đọc các thư mục `data_<mã>` song song. Nguồn dịch luôn là kịch bản chính. Các ngôn ngữ còn lại là bản tham khảo. Trong **Visual Novel**, ô chọn ngôn ngữ trên khung đổi cả lời thoại và lựa chọn.
+
+## Chữ trong và ngoài game
+
+Thanh phía trên bảng câu chia toàn dự án thành ba nhóm. Nhóm chỉ dùng để lọc, không sửa hay xóa câu nào.
+
+| Nhóm | Nội dung |
+|---|---|
+| Lời thoại | Hội thoại, lựa chọn, người nói |
+| Giao diện | Menu, vật phẩm, kỹ năng, mô tả |
+| Ngoài game | Có dạng tên tệp, đường dẫn, mã, tên biến hoặc chữ mẫu của engine |
+
+Dịch AI cho tệp hoặc toàn bộ game mặc định bỏ qua nhóm **Ngoài game**. Đổi ở mục **Loại chữ**. Việc chia nhóm dựa trên loại dữ liệu và dạng chữ nên có thể nhầm, nhất là với Unity. Hãy xem qua nhóm **Ngoài game** trước khi đóng gói.
+
+Thao tác nhanh:
+
+- **Điền trùng** dùng lại bản dịch cho mọi câu giống hệt chưa dịch. Bỏ qua khi các bản dịch đã có khác nhau. Câu được điền vẫn chờ duyệt và **Hoàn tác** bỏ cả lượt.
+- **Chưa dịch** hoặc `Alt + N` đến câu chưa dịch kế tiếp trong dự án.
+- `Ctrl + Shift + Enter` lưu, duyệt và sang câu tiếp.
+
 ## Unity
 
 Từ Beta 4, kiểm tra ngôn ngữ gợi ý và mẫu văn bản trước khi trích xuất. [Sửa nguồn cho dự án cũ](../../apps/desktop/README.md#sửa-dự-án-cũ) nếu cần. Trong **Quản lý bản dịch**, chọn **Plugin và thu câu** để kiểm tra XUnity, cài plugin hoặc điều khiển phiên. Trở lại **Bản dịch** để cài, sửa chữa hoặc gỡ bản dịch.
@@ -56,6 +98,19 @@ Từ Beta 4, kiểm tra ngôn ngữ gợi ý và mẫu văn bản trước khi t
 Với Unity 5.5 trở lên, bộ đọc xem bảng đối tượng của từng tệp và chỉ lấy chuỗi trong MonoBehaviour, TextAsset và TextMesh, bỏ tên riêng của tài nguyên. Tên GameObject, shader, vật liệu, hoạt ảnh và phông không còn vào dự án. Tệp không có chữ thì không hiện trong danh sách. Nguồn chữ Latin còn được lọc định danh trong mã, giá trị mặc định của Unity và tài nguyên kèm theo TextMesh Pro. Tệp đời cũ, big-endian hoặc sai bảng đối tượng dùng cách dò chuỗi như trước với bộ lọc chặt hơn, có thể sót nhãn một từ.
 
 Trên Kailius 1.0 với nguồn `en`, số mục giảm từ 924 xuống dưới 40. Đã đối chiếu các cảnh level0 đến level4, lời thoại và nhãn menu còn đủ, còn vài nhãn lẻ của Unity trong resources.assets. Chưa đối chiếu với game IL2CPP hoặc bundle nén thật. Dự án cũ giữ nguyên các mục đã trích. Quét lại để tạo dự án mới. Hoàn tác bằng cách dùng lại Beta 9, cấu trúc SQLite không đổi.
+
+### Nhiều ngôn ngữ trong game Unity
+
+Bộ đọc nhận bốn dạng bảng ngôn ngữ và ghép theo khóa:
+
+- I2 Localization trong MonoBehaviour.
+- Bảng chuỗi của gói Unity Localization, kể cả khi mỗi ngôn ngữ nằm ở một gói riêng.
+- Tệp JSON tách theo mã ngôn ngữ, như `lang/en.json` hoặc `ui_en`, trong StreamingAssets và TextAsset.
+- Bảng CSV có cột ngôn ngữ trong StreamingAssets và TextAsset.
+
+Trong **Kết quả quét**, phần **Ngôn ngữ có trong game** cho chọn ngôn ngữ nguồn và tối đa 5 ngôn ngữ xem kèm. Trong màn hình biên tập, nút hình chữ dịch cạnh tên tệp bật hoặc tắt từng cột. Câu đang sửa cũng hiện các ngôn ngữ này dưới nguyên văn. Câu thiếu biến hoặc cùng nguyên văn mà bản tham khảo khác nhau có dấu ⚠ và không gửi cho AI. Ngôn ngữ xem kèm được gửi cho AI như bản tham khảo khi bật dịch AI.
+
+Các dạng này mới thử bằng dữ liệu tổng hợp dựng theo cấu trúc đã biết, chưa thử với game thật dùng I2 hoặc Unity Localization. Bảng đã đổi cấu trúc hoặc mã hóa sẽ được đọc như chuỗi thường. Dự án cũ cần quét lại.
 
 **Trích xuất một phần từ Beta 2** · Trình đọc hỗ trợ thêm gói UnityFS v6 có phần đệm 16 byte từ Unity 2019.4.15. Gói sai định dạng, lỗi giải nén, tệp vượt giới hạn đọc hoặc từ điển XUnity sai mã hóa được bỏ qua riêng. Mở dự án, bấm **Đã bỏ qua … tệp** để xem tổng số, tối đa 10 đường dẫn tương đối kèm lý do. Kenrori lưu cảnh báo trong dự án. Không quét chuỗi thô trong gói lỗi. Những câu chỉ có trong tệp bị bỏ qua vẫn thiếu. Khi không có câu nào, kiểm tra ngôn ngữ nguồn và cân nhắc thu khi chơi nếu game tương thích.
 

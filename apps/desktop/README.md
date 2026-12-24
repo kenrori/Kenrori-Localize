@@ -123,7 +123,7 @@ Các cột ghi, font, đóng gói và gỡ nói về thao tác trên bản cài 
 |---|---|---|---|---|---|---|
 | RPG Maker MV | data và rpg_core.js | JSON chuẩn | Patcher | Chưa | Patcher | Patcher |
 | RPG Maker MZ | data và rmmz_core.js | JSON chuẩn | Patcher | Chưa | Patcher | Patcher |
-| Ren’Py | game có .rpy, .rpa hoặc .rpyc | .rpy nguồn, lời thoại, menu và giao diện | Bộ lọc .rpy | TTF, OTF | Patcher | Ứng dụng hoặc Patcher |
+| Ren’Py | game có .rpy, .rpyc hoặc .rpa | .rpy nguồn, hoặc .rpyc rời và trong .rpa. Lời thoại, menu và giao diện | Bộ lọc .rpy | TTF, OTF | Patcher | Ứng dụng hoặc Patcher |
 | TyranoScript | data/scenario, gồm www và resources/app | .ks UTF-8 hoặc CP932, lời thoại và lựa chọn | Thay .ks có backup | Chưa | Patcher | Ứng dụng hoặc Patcher |
 | Unity | một thư mục `*_Data` có dấu hiệu runtime | Asset, bundle hỗ trợ, StreamingAssets, XUnity, thu khi chơi | Từ điển XUnity và cấu hình | Chưa | Patcher | Ứng dụng hoặc Patcher |
 | RPG Maker XP / VX / VX Ace | Data/System | rxdata, rvdata, rvdata2 | Tệp dữ liệu | Chưa | Patcher | Có |

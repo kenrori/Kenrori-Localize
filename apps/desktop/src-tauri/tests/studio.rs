@@ -1,7 +1,7 @@
 use kenrori_localize::{cloud::Service, scan, Library};
 use localize_store::{Details, Result, Studio};
 use serde_json::{json, Value};
-use std::fs;
+use std::{fs, path::Path};
 #[test]
 fn steam_identity_rename_and_backup() -> Result<()> {
     let tmp = tempfile::tempdir()?;
@@ -351,9 +351,11 @@ fn localized_streaming_assets_and_renpy_tl() -> Result<()> {
     fs::create_dir_all(root.join("game/tl/french"))?;
     fs::write(
         root.join("game/script.rpy"),
-        "label start:\n    a \"Hello!\"\n    a \"Goodbye!\"\n",
+        "label start:\n    a \"Hello!\"\n    a \"Goodbye!\"\n    menu:\n        \"Go home\":\n            pass\n        \"Pay [n] coins\":\n            pass\n        \"Stay\":\n            pass\n",
     )?;
     fs::write(root.join("game/tl/french/script.rpy"),"# game/script.rpy:2\ntranslate french start_abc:\n    # a \"Hello!\"\n    a \"Bonjour !\"\n# game/script.rpy:3\ntranslate french start_efg:\n    # a \"Other!\"\n    a \"Autre !\"\n")?;
+    // Ren'Py keeps choices and menus apart from dialogue, in any file.
+    fs::write(root.join("game/tl/french/menus.rpy"), "translate french strings:\n    # game/script.rpy:5\n    old \"Go home\"\n    new \"Rentrer\"\n\n    old \"Pay [n] coins\"\n    new \"Payer\"\n    old \"Stay\"\n    new \"Rester\"\n    old \"Stay\"\n    new \"Attendre\"\n")?;
     let hit = scan(&root)?
         .into_iter()
         .find(|h| h.engine == "renpy")
@@ -368,8 +370,56 @@ fn localized_streaming_assets_and_renpy_tl() -> Result<()> {
     )?;
     let v = app.open_project(id)?;
     let rows = &v.studio["columns"][0]["rows"];
-    assert_eq!(rows.as_object().unwrap().len(), 1);
+    assert_eq!(rows.as_object().unwrap().len(), 2);
     assert_eq!(rows[&v.entries[0].id], "Bonjour !");
+    assert_eq!(v.entries[2].text, "Go home");
+    assert_eq!(rows[&v.entries[2].id], "Rentrer");
+    let warned = &v.studio["columns"][0]["conflicts"];
+    assert_eq!(warned[&v.entries[3].id], "Payer");
+    assert!(warned[&v.entries[4].id].is_null());
+    assert_eq!(v.entries[2].extra["area"], "story");
+    Ok(())
+}
+#[test]
+fn compiled_renpy_game_from_scan_to_columns() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("Harbour");
+    let story =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../crates/adapters/tests/renpy/8.6/game");
+    for file in [
+        "script.rpyc",
+        "tl/french/script.rpyc",
+        "tl/japanese/script.rpyc",
+    ] {
+        let to = root.join("game").join(file);
+        fs::create_dir_all(to.parent().unwrap())?;
+        fs::copy(story.join(file), to)?;
+    }
+    fs::write(root.join("game/odd.rpyc"), "RENPY RPC2")?;
+    let hit = scan(&root)?.remove(0);
+    assert_eq!(hit.engine, "renpy");
+    assert!(hit.capabilities.extract && hit.capabilities.patch && hit.capabilities.font);
+    let seen = hit.inspect_language()?;
+    assert_eq!(seen["locales"], json!(["fr", "ja"]));
+    assert_eq!(seen["skipped"], 1);
+    assert_eq!(seen["exceptions"][0]["file"], "game/odd.rpyc");
+    let mut app = Library::open(&tmp.path().join("db"))?;
+    let id = app.extract_game(&hit, "en", "vi")?;
+    app.configure(
+        id,
+        Studio {
+            locales: vec!["fr".into(), "ja".into()],
+            ..Default::default()
+        },
+    )?;
+    let v = app.open_project(id)?;
+    assert_eq!(v.entries.len(), 17);
+    let french = &v.studio["columns"][0]["rows"];
+    assert_eq!(french[&v.entries[2].id], "La pluie tombe sur [place].");
+    let japanese = &v.studio["columns"][1]["rows"];
+    assert_eq!(japanese[&v.entries[7].id], "黙っている。");
+    assert_eq!(v.entries[2].extra["area"], "story");
+    assert_eq!(v.entries[13].extra["area"], "interface");
     Ok(())
 }
 #[test]

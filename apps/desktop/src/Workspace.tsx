@@ -1,3 +1,5 @@
+import { AreaBar, nextTodo, within, type Area } from "./Areas";
+import { LocaleMenu } from "./GameLocales";
 import { Modal } from "./Modal";
 import { SlidersHorizontal } from "lucide-react";
 import { Novel } from "./Novel";
@@ -151,6 +153,7 @@ export function Workspace({
   });
   const [search, searchFor] = useState("");
   const [filter, filterBy] = useState("all");
+  const [area, limit] = useState<Area>("all");
   const [epoch, reload] = useState(0);
   const [marked, mark] = useState(new Set<string>());
   const [picking, toggle] = useState(false);
@@ -186,9 +189,18 @@ export function Workspace({
   const rows = useMemo(() => {
     const needle = search.toLowerCase().trim();
     if (!entries) return [];
-    if (!needle && filter === "all") return entries;
-    return entries.filter((e) => matches(e, filter, needle, v));
-  }, [entries, search, filter, v]);
+    if (!needle && filter === "all" && area === "all") return entries;
+    return entries.filter((e) => within(e, area) && matches(e, filter, needle, v));
+  }, [entries, search, filter, area, v]);
+  const listed = useMemo(() => {
+    if (area === "all") return files;
+    const some = new Map<string, Entry[]>();
+    for (const [key, group] of files) {
+      const kept = group.filter((e) => within(e, area));
+      if (kept.length) some.set(key, kept);
+    }
+    return some;
+  }, [files, area]);
   const index = selection ? rows.indexOf(selection) : -1;
   const list = useReveal(selection?.id + ":" + index + ":" + font);
   const ordinals = useMemo(
@@ -225,6 +237,31 @@ export function Workspace({
     filterBy("all");
     searchFor("");
   }
+  function showAll() {
+    resetFilters();
+    limit("all");
+  }
+  function chooseArea(next: Area) {
+    resetFilters();
+    limit(next);
+    if (selection && !within(selection, next))
+      go(entries?.find((e) => within(e, next)) ?? v.entries.find((e) => within(e, next)));
+  }
+  function jump(e?: Entry) {
+    if (!e) return;
+    if (!matches(e, filter, search.toLowerCase().trim(), v)) resetFilters();
+    go(e);
+  }
+  function accept(view: View, row: Entry) {
+    if (
+      row.id === selection?.id &&
+      (row.revision !== selection.revision ||
+        row.translation !== selection.translation ||
+        row.reviewed !== selection.reviewed)
+    )
+      reload((x) => x + 1);
+    update(view, row);
+  }
   function toggleFiles() {
     localStorage.setItem(prefix + "hideFiles", String(!hidden));
     hide(!hidden);
@@ -257,6 +294,10 @@ export function Workspace({
             ? ["PageDown", "PageUp"]
             : ["ArrowDown", "ArrowUp"];
       const code = e.code || e.key;
+      if (code === "KeyN") {
+        e.preventDefault();
+        jump(nextTodo(v.entries, selection, novel ? "all" : area));
+      }
       if ([next, prev].includes(code)) {
         e.preventDefault();
         go(code === next ? after : before);
@@ -308,17 +349,7 @@ export function Workspace({
             onFocus: toggleFocus,
             onToggle: () => toggleEditor(!hideEditor),
           }}
-          update={(view, row) => {
-            if (
-              row.id === selection.id &&
-              (row.revision !== selection.revision ||
-                row.translation !== selection.translation ||
-                row.reviewed !== selection.reviewed)
-            ) {
-              reload((x) => x + 1);
-            }
-            update(view, row);
-          }}
+          update={accept}
           go={go}
         />
       )}
@@ -407,7 +438,7 @@ export function Workspace({
             {!collapsed && (
               <FilePane
                 project={p}
-                files={files}
+                files={listed}
                 view={v}
                 active={file}
                 disabled={blocked}
@@ -419,6 +450,17 @@ export function Workspace({
               />
             )}
             <section className="sheet" aria-label="Danh sách câu">
+              <AreaBar
+                id={p.id}
+                view={v}
+                selection={selection}
+                area={area}
+                choose={chooseArea}
+                blocked={blocked}
+                block={block}
+                update={accept}
+                go={jump}
+              />
               {collapsed && p.unity_scan && <ScanDetails scan={p.unity_scan} />}
               {activeTabs.length > 1 && !focus && (
                 <div className="open-tabs">
@@ -489,6 +531,18 @@ export function Workspace({
                     <CheckCheck />
                     {marked.size || "Chọn"}
                   </button>
+                  <LocaleMenu
+                    id={p.id}
+                    view={v}
+                    disabled={blocked}
+                    update={(view) =>
+                      selection &&
+                      update(
+                        view,
+                        view.entries.find((x) => x.id === selection.id) ?? selection,
+                      )
+                    }
+                  />
                   <div className="font-size">
                     <button
                       title="Giảm cỡ chữ"
@@ -552,7 +606,12 @@ export function Workspace({
                   </label>
                 </div>
               </div>
-              <div className="langs" style={grid}>
+              <div className={
+                  "langs" +
+                  (columns.length ? " compared" : "") +
+                  (columns.length > 3 ? " many" : "")
+                }
+                style={grid}>
                 {picking ? (
                   <button
                     className="mark-rows"
@@ -571,7 +630,7 @@ export function Workspace({
                   <span>#</span>
                 )}
                 <span>
-                  Nguyên văn{" "}
+                  <span className="lang-name">{columns.length ? "Gốc" : "Nguyên văn"}</span>
                   <button
                     className="locale edit-code"
                     title="Sửa ngôn ngữ nguồn"
@@ -587,7 +646,8 @@ export function Workspace({
                   </span>
                 ))}
                 <span>
-                  Bản dịch <b className="locale">{p.target}</b>
+                  <span className="lang-name">{columns.length ? "Dịch" : "Bản dịch"}</span>
+                  <b className="locale">{p.target}</b>
                 </span>
                 <CheckCheck aria-label="Trạng thái câu" />
               </div>
@@ -659,7 +719,7 @@ export function Workspace({
                     <SearchX />
                     <h3>{entries ? "Không có câu phù hợp" : "Chưa có câu"}</h3>
                     {entries ? (
-                      <button onClick={resetFilters}>Xóa bộ lọc</button>
+                      <button onClick={showAll}>Xóa bộ lọc</button>
                     ) : (
                       <p role="status">
                         Kiểm tra ngôn ngữ nguồn ({p.source}).
@@ -771,7 +831,7 @@ export function Workspace({
               )}
               {outsideFilter && (
                 <div className="outside-filter">
-                  Câu này nằm ngoài bộ lọc. <button onClick={resetFilters}>Hiện lại</button>
+                  Câu này nằm ngoài bộ lọc. <button onClick={showAll}>Hiện lại</button>
                 </div>
               )}
               <Editor

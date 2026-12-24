@@ -72,6 +72,7 @@ export type Entry = {
     width?: number;
   };
   category?: string;
+  area?: "story" | "interface" | "outside";
   revision: number;
   reviewed: boolean;
   skip: boolean;

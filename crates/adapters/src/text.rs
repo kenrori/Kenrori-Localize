@@ -1,4 +1,5 @@
 //! Data-only readers. Never run game scripts or execute plugins.
+pub(crate) mod compiled;
 pub mod unity;
 use super::*;
 pub const TYRANO_ROOTS: [&str; 3] = ["", "www/", "resources/app/"];
@@ -19,7 +20,7 @@ pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
     let mut hits = extended::detect(root);
     let game = root.join("game");
     if game.is_dir() && !game.is_symlink() && game.canonicalize()? == game {
-        let mut archive = false;
+        let mut source = false;
         for file in fs::read_dir(&game)? {
             let item = file?;
             if !item.file_type()?.is_file() {
@@ -32,14 +33,32 @@ pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
                     .to_string_lossy()
                     .starts_with("zz_kenrorigt_")
             {
-                hits.push(("renpy", "game/*.rpy".into(), true));
-                archive = false;
+                source = true;
                 break;
             }
-            archive |= path.extension().is_some_and(|v| v == "rpa" || v == "rpyc");
         }
-        if archive {
-            hits.push(("renpy", "game/*.rpa hoặc *.rpyc".into(), false));
+        let found = compiled::list(root).unwrap_or_default();
+        let mut origins: Vec<_> = found.scripts.iter().map(|s| s.origin.as_str()).collect();
+        origins.sort_unstable();
+        origins.dedup();
+        let packed = match origins[..] {
+            [] => None,
+            [one] => Some(one.to_string()),
+            _ if origins.iter().all(|o| o.ends_with(".rpyc")) => Some("game/*.rpyc".into()),
+            _ => Some(
+                origins
+                    .into_iter()
+                    .filter(|o| !o.ends_with(".rpyc"))
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
+        };
+        if source {
+            hits.push(("renpy", "game/*.rpy".into(), true));
+        } else if let Some(evidence) = packed {
+            hits.push(("renpy", evidence, true));
+        } else if let Some(locked) = found.locked.first() {
+            hits.push(("renpy", format!("{locked} · định dạng riêng"), false));
         }
     }
     for dir in scenario_dirs(root)? {
@@ -54,6 +73,12 @@ pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
         hits.push(("unity", "*_Data · Unity".into(), unity.len() == 1));
     }
     Ok(hits)
+}
+/// Archives that Ren'Py scripts were read from, relative to the game.
+pub fn renpy_archives(root: &Path) -> std::collections::BTreeSet<String> {
+    let found = compiled::list(root).unwrap_or_default();
+    let archives = found.scripts.into_iter().map(|s| s.origin);
+    archives.filter(|o| !o.ends_with(".rpyc")).collect()
 }
 fn gather(root: &Path, dir: &Path, ext: &str, files: &mut Vec<PathBuf>) -> Result<()> {
     if dir.canonicalize()? != dir || dir.is_symlink() {
@@ -106,6 +131,15 @@ pub(super) fn row(
         extra: BTreeMap::from([("context".into(), json!(context))]),
     }
 }
+/// False for blank text, file names and paths.
+fn readable(text: &str) -> bool {
+    use regex::Regex;
+    use std::sync::LazyLock;
+    static ASSET: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r"(?i)\.(png|jpe?g|webp|ogg|mp3|wav|opus|ttf|otf|webm|avi|rpy|rpyc)$|^[\w/.-]+/[\w/.-]+$").unwrap()
+    });
+    !text.trim().is_empty() && !ASSET.is_match(text)
+}
 pub(crate) fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
     use regex::Regex;
     use std::sync::LazyLock;
@@ -114,9 +148,6 @@ pub(crate) fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
     });
     static UI: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"\b_\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\)"#).unwrap()
-    });
-    static ASSET: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r"(?i)\.(png|jpe?g|webp|ogg|mp3|wav|opus|ttf|otf|webm|avi|rpy|rpyc)$|^[\w/.-]+/[\w/.-]+$").unwrap()
     });
     const SKIP:&str="define default image show scene hide play queue stop jump call label screen style init transform return if elif else while translate old new voice add imagebutton idle hover insensitive selected_idle selected_hover background font use key action at python nvl window pause renpy sound music audio frame foreground ground xalign yalign style_prefix variant";
     fn decode(lit: &str) -> String {
@@ -178,8 +209,7 @@ pub(crate) fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
             if let Some(m) = SAY.captures(s) {
                 let who = m.get(1).map_or("", |v| v.as_str());
                 let text = decode(&m[2]);
-                if !text.trim().is_empty()
-                    && !ASSET.is_match(&text)
+                if readable(&text)
                     && !SKIP
                         .split_whitespace()
                         .any(|v| v == who.split('.').next().unwrap_or(""))
@@ -205,7 +235,7 @@ pub(crate) fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
         }
         for m in UI.captures_iter(s) {
             let text = decode(&m[1]);
-            if text.trim().is_empty() || ASSET.is_match(&text) {
+            if !readable(&text) {
                 continue;
             }
             let mut e = row(file, n + 1, &text, "ui", "", label);
@@ -258,6 +288,19 @@ pub fn extract_originals(
         gather(&root, &root.join(folder), ext, &mut files)?;
     }
     files.sort();
+    let packed = |hashes: &mut Value| -> Result<Vec<(String, Vec<u8>)>> {
+        let mut out = vec![];
+        if engine == "renpy" {
+            for script in compiled::list(&root)?.scripts {
+                if script.language().is_none() {
+                    let raw = script.read()?;
+                    hashes[&script.name] = json!(format!("{:x}", Sha256::digest(&raw)));
+                    out.push((script.name, raw));
+                }
+            }
+        }
+        Ok(out)
+    };
     let mut entries = vec![];
     if engine == "tyrano" {
         let base = scenario_dirs(&root)?.remove(0);
@@ -276,7 +319,8 @@ pub fn extract_originals(
             }
         }
     }
-    let current = fingerprint(&root, &files)?;
+    let mut current = fingerprint(&root, &files)?;
+    let scripts = packed(&mut current)?;
     let mut hashes = current.clone();
     for rel in &files {
         let file = rel.to_string_lossy().replace('\\', "/");
@@ -306,10 +350,22 @@ pub fn extract_originals(
         }
         crate::scenes::attach(engine, data, &mut entries[start..]);
     }
-    if current != fingerprint(&root, &files)? {
+    let mut unread = vec![];
+    for (file, raw) in scripts {
+        match compiled::parse(&file, &raw) {
+            Ok(text) => entries.extend(text.entries),
+            Err(_) => unread.push(file),
+        }
+    }
+    if entries.is_empty() && !unread.is_empty() {
+        return Err("Kịch bản .rpyc của game này dùng định dạng riêng, chưa đọc được.".into());
+    }
+    let mut after = fingerprint(&root, &files)?;
+    packed(&mut after)?;
+    if current != after {
         return Err("Dữ liệu thay đổi khi đọc".into());
     }
-    Ok(Project {
+    let mut project = Project {
         project_id: Some(Uuid::new_v4()),
         root: root.to_string_lossy().into(),
         engine: engine.into(),
@@ -327,7 +383,11 @@ pub fn extract_originals(
             ("source_hashes".into(), hashes),
             ("adapter".into(), json!("text-v1")),
         ]),
-    })
+    };
+    if !unread.is_empty() {
+        project.extra.insert("unread".into(), json!(unread));
+    }
+    Ok(project)
 }
 
 pub(super) fn decode_ks(raw: &[u8]) -> Result<String> {
