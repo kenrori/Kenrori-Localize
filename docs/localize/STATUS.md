@@ -278,6 +278,13 @@ Lưu 7 ngày theo cấu hình Actions. ZIP Patcher có thêm gói dữ liệu gi
 - `python apps/desktop/test_browser.py` dùng Chromium và SQLite kiểm tra xóa, hoàn tác, trả về Lưu trữ, khôi phục nhiều dự án, chọn theo bộ lọc, hủy và xác nhận xóa vĩnh viễn, kiểm tra sau tải lại. Đã sửa lỗi tràn nút Hủy chọn. Kiểm tra thùng rác tại 360, 720, 1024 và 1440 px. `python apps/web/tests/browser.py` đạt vòng trao đổi ngoại tuyến. [Kiểm tra Windows, Android và gói Beta](https://github.com/kenrori/Kenrori-Localize/pull/5/checks) chạy riêng trên GitHub.
 - [Hướng dẫn và giới hạn](../../apps/desktop/README.md#thùng-rác-và-dung-lượng). Dung lượng hiển thị là ước tính dữ liệu của dự án. Không chạy VACUUM và không tự dọn thùng rác hay bản sao lưu. Xóa vĩnh viễn không thể hoàn tác trong ứng dụng. Để hạ phiên bản, đóng ứng dụng và dùng đúng bản sao trước nâng cấp với Beta 4. Giữ riêng thư viện Beta 5 để tránh mất dữ liệu mới.
 
+## Beta 11 · Rust và Tauri
+
+- [Điểm mới, cách đo và giới hạn](BETA11.md). Gồm PR #17, #18 và #19. SQLite giữ schema 9.
+- Đạt cục bộ trên Linux với cargo fmt, clippy toàn workspace trên Rust 1.101, 146 kiểm thử Rust, 23 Vitest, 98 Python, 3 Node và Chromium với SQLite. CI Windows của PR #19 đạt 143 kiểm thử Rust và bài thử giao diện, đã đọc nhật ký.
+- Bước desktop của CI trước PR #20 có thể báo đạt khi lệnh ở giữa hỏng. PR #20 cho bước dừng ở lệnh hỏng đầu tiên. Kết quả Windows của gói phát hành theo [workflow Beta](https://github.com/kenrori/Kenrori-Localize/actions/workflows/beta.yml).
+- Chưa thử với game thương mại.
+
 ## Beta 10 · Rust và Tauri
 
 - [Hồ sơ thử nghiệm](BETA10.md) ghi nguồn mẫu, cách đo, giới hạn và đường quay lại Beta 9. Không đưa game hay khóa dịch vụ vào kho.
