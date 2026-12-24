@@ -1,27 +1,28 @@
 import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { Languages } from "lucide-react";
-import type { View } from "./App";
+import { FolderSearch, Languages } from "lucide-react";
+import type { Project, View } from "./App";
+import { GameSearch } from "./GameSearch";
 import { languages } from "./Language";
 import { CoverageNote } from "./Studio";
 
 /** Show or hide the languages shipped with the game beside the source text. */
 export function LocaleMenu({
-  id,
-  engine,
+  p,
   view,
   disabled,
   update,
 }: {
-  id: string;
-  engine: string;
+  p: Project;
   view: View;
   disabled: boolean;
   update: (view: View) => void;
 }) {
   const [open, toggle] = useState(false),
     [busy, lock] = useState(false),
-    [error, report] = useState("");
+    [error, report] = useState(""),
+    [searching, search] = useState(false);
+  const { id, engine } = p;
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -101,7 +102,8 @@ export function LocaleMenu({
             </label>
           ))}
           <small>
-            Tối đa 5 cột. Dấu ≈ là câu ghép gần đúng, ⚠ là câu khác biến hoặc con số.
+            Tối đa 5 cột. Chữ mờ là chỗ game để nguyên chữ gốc, ≈ là câu ghép gần đúng, ⚠ là
+            câu khác biến hoặc con số.
           </small>
           {stale && (
             <small>
@@ -110,8 +112,18 @@ export function LocaleMenu({
             </small>
           )}
           {error && <small role="alert">{error}</small>}
+          <button
+            className="game-link"
+            onClick={() => {
+              toggle(false);
+              search(true);
+            }}
+          >
+            <FolderSearch /> Thiếu chữ? Tìm trong thư mục game
+          </button>
         </div>
       )}
+      {searching && <GameSearch p={p} close={() => search(false)} />}
     </div>
   );
 }

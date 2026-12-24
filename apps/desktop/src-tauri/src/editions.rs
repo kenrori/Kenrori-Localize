@@ -152,7 +152,7 @@ pub(super) fn report(engine: &str, rows: &[Entry], sources: &BTreeSet<String>) -
                 Some(Local::Line(_)) => matched += 1,
                 Some(Local::Loose(_) | Local::Above) => loose += 1,
                 Some(Local::Differs(_)) => differs += 1,
-                Some(Local::Untranslated) => {
+                Some(Local::Untranslated(_)) => {
                     untranslated += 1;
                     file[0] += 1;
                 }

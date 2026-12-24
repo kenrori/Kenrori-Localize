@@ -77,8 +77,8 @@ export const cellNotes = {
   ],
   above: ["〃", "Bản này gộp câu, chữ đã nằm ở dòng trên."],
   source: [
-    "Vẫn là nguyên văn",
-    "Tệp của ngôn ngữ này vẫn để nguyên văn. Game có thể cất bản dịch ở chỗ khác mà app chưa đọc.",
+    "",
+    "Chữ mờ: tệp của ngôn ngữ này vẫn để chữ gốc. Game có thể cất bản dịch ở chỗ khác mà app chưa đọc.",
   ],
 } as const;
 export type StudioData = {
@@ -95,6 +95,8 @@ export type StudioData = {
     rows: Record<string, string>;
     conflicts?: Record<string, string>;
     notes?: Record<string, keyof typeof cellNotes>;
+    /** Text left in the source language, where it is not the same as the line. */
+    kept?: Record<string, string>;
     match?: string;
   }[];
   pending: number;
@@ -977,7 +979,7 @@ export function coverage(c: Coverage) {
     [c.matched, "khớp"],
     [c.loose, "ghép gần đúng"],
     [c.differs, "khác biến"],
-    [c.untranslated, "vẫn là nguyên văn"],
+    [c.untranslated, "để nguyên chữ gốc"],
     [Math.max(0, c.total - shown - c.untranslated), "không tìm thấy"],
   ];
   return [

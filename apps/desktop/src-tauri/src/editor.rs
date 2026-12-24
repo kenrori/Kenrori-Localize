@@ -102,7 +102,7 @@ impl Library {
                                 Local::Line(s) => Some(json!([lang, s, ""])),
                                 Local::Loose(s) => Some(json!([lang, s, "≈ "])),
                                 Local::Differs(s) => Some(json!([lang, s, "⚠ "])),
-                                Local::Untranslated | Local::Above => None,
+                                Local::Untranslated(_) | Local::Above => None,
                             }
                         });
                         (e.id.clone(), row.collect())

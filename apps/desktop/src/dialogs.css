@@ -766,3 +766,59 @@ body:has(dialog[open]) {
   margin: 0;
   accent-color: var(--active);
 }
+.game-link {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: auto;
+  height: auto;
+  min-height: 34px;
+  padding: 7px 12px;
+  text-align: left;
+  white-space: normal;
+}
+.game-link svg {
+  flex: none;
+  width: 17px;
+  height: 17px;
+}
+.game-search section {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.game-search .quote {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+}
+.game-search .line {
+  justify-content: flex-start;
+}
+.game-search .quote p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.game-search .quote b {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.game-search mark {
+  background: var(--tint);
+  color: var(--accent);
+  border-radius: 4px;
+  padding: 1px 3px;
+}
+.game-search .seen {
+  flex: none;
+  font-size: 13px;
+  color: var(--muted);
+}
+.game-search .unread {
+  color: var(--accent);
+  font-weight: 600;
+}

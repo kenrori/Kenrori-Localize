@@ -3,6 +3,7 @@ pub mod batch;
 pub mod cloud;
 pub mod distribution;
 mod exchange;
+pub mod lookup;
 pub mod media;
 pub mod profile;
 pub mod report;

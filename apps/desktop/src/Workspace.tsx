@@ -532,8 +532,7 @@ export function Workspace({
                     {marked.size || "Chọn"}
                   </button>
                   <LocaleMenu
-                    id={p.id}
-                    engine={p.engine}
+                    p={p}
                     view={v}
                     disabled={blocked}
                     update={(view) =>
@@ -701,6 +700,10 @@ export function Workspace({
                               {c.notes?.[e.id] === "loose" && cellNotes.loose[0]}
                               {c.rows[e.id]}
                             </>
+                          ) : c.notes?.[e.id] === "source" ? (
+                            <em className="kept" lang={p.source}>
+                              {c.kept?.[e.id] ?? e.text}
+                            </em>
                           ) : c.notes?.[e.id] ? (
                             <em>{cellNotes[c.notes[e.id]][0]}</em>
                           ) : c.conflicts?.[e.id] ? (

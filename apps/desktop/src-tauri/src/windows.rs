@@ -22,6 +22,8 @@ struct Session {
     scanned: Mutex<Vec<Detection>>,
     pending: Mutex<Option<Pending>>,
     update: Mutex<Option<(Uuid, std::path::PathBuf)>>,
+    /// The folder last chosen to look for words in, to search again there.
+    lookup: Mutex<Option<(Uuid, std::path::PathBuf)>>,
     smoke: bool,
 }
 type Reply<T> = Result<T, String>;
@@ -422,6 +424,7 @@ pub fn start() {
                 scanned: Mutex::new(Vec::new()),
                 pending: Mutex::new(None),
                 update: Mutex::new(None),
+                lookup: Mutex::new(None),
                 smoke,
             });
             Ok(())
@@ -430,6 +433,7 @@ pub fn start() {
             editor,
             suggest,
             native_patch,
+            find_in_game,
             patch_status,
             unity_tools,
             export_rows,
@@ -487,6 +491,43 @@ pub fn start() {
         });
 }
 
+/// `choose` asks for the folder again. The first search always does.
+#[tauri::command]
+async fn find_in_game(
+    state: State<'_, Session>,
+    id: Uuid,
+    words: String,
+    choose: bool,
+) -> Reply<Option<kenrori_localize::lookup::Found>> {
+    let last = state.lookup.lock().map_err(message)?.clone();
+    let folder = match last.filter(|(k, _)| *k == id && !choose) {
+        Some((_, folder)) => folder,
+        None => {
+            let Some(folder) = rfd::FileDialog::new()
+                .set_title("Chọn thư mục game để tìm chữ, chỉ đọc")
+                .pick_folder()
+            else {
+                return Ok(None);
+            };
+            folder
+        }
+    };
+    let lib = state.lib.clone();
+    let root = folder.clone();
+    let found = tauri::async_runtime::spawn_blocking(move || {
+        // The library is free again while the files are read.
+        let scope = lib
+            .lock()
+            .map_err(message)?
+            .lookup(id, &folder)
+            .map_err(message)?;
+        scope.find(&words).map_err(message)
+    })
+    .await
+    .map_err(message)??;
+    *state.lookup.lock().map_err(message)? = Some((id, root));
+    Ok(Some(found))
+}
 #[tauri::command]
 fn preview_update(state: State<'_, Session>, id: Uuid) -> Reply<Option<localize_store::Plan>> {
     let Some(root) = rfd::FileDialog::new()
