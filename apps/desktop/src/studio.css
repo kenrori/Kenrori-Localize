@@ -206,6 +206,9 @@
 .ref-cell {
   color: var(--accent);
 }
+.row .ref-cell .kept {
+  font-size: inherit;
+}
 @media (max-width: 720px) {
   .studio-pair {
     grid-template-columns: minmax(0, 1fr);

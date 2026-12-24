@@ -839,3 +839,40 @@ fn mz_translation_takes_the_place_of_a_game_language() -> Result<()> {
     assert_eq!(lib.open_project(id)?.studio["folders"], folders);
     Ok(())
 }
+#[test]
+fn a_column_shows_what_the_file_of_that_language_holds() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let game = tmp.path().join("game");
+    for (file, text) in [
+        ("js/rmmz_core.js", "core"),
+        ("data/System.json", r#"{"gameTitle":"冒険"}"#),
+        (
+            "data/Actors.json",
+            r#"[null,{"id":1,"name":"主人公"},{"id":2,"name":"ヒカリ"},{"id":3,"name":"レオ"},{"id":4,"name":"サナエ"}]"#,
+        ),
+        (
+            "data_en/Actors.json",
+            r#"[null,{"id":1,"name":"主人公"},{"id":2,"name":"ヒカリ"},{"id":3,"name":"レオくん"},{"id":4,"name":"Sanae"}]"#,
+        ),
+    ] {
+        let path = game.join(file);
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(path, text)?;
+    }
+    let hit = scan(&game)?.remove(0);
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    let id = lib.extract_game(&hit, "ja", "vi")?;
+    lib.configure(id, serde_json::from_value(json!({"locales":["en"]}))?)?;
+    let studio = lib.open_project(id)?.studio;
+    let name = |i: usize| format!("data/Actors.json:/{i}/name");
+    let column = &studio["columns"][0];
+    for i in [1, 2, 3] {
+        assert_eq!(column["notes"][name(i)], "source");
+        assert_eq!(column["rows"].get(name(i)), None);
+    }
+    assert_eq!(column["rows"][name(4)], "Sanae");
+    // Sent apart only where the line itself would not show it.
+    assert_eq!(column["kept"], json!({ name(3): "レオくん" }));
+    assert_eq!(studio["coverage"]["en"]["untranslated"], 3);
+    Ok(())
+}

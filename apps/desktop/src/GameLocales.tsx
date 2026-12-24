@@ -101,7 +101,8 @@ export function LocaleMenu({
             </label>
           ))}
           <small>
-            Tối đa 5 cột. Dấu ≈ là câu ghép gần đúng, ⚠ là câu khác biến hoặc con số.
+            Tối đa 5 cột. Chữ mờ là chỗ game để nguyên chữ gốc, ≈ là câu ghép gần đúng, ⚠ là
+            câu khác biến hoặc con số.
           </small>
           {stale && (
             <small>

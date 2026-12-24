@@ -115,7 +115,7 @@ Kenrori đọc các thư mục dữ liệu theo ngôn ngữ nằm cạnh `data`,
 | ≈ | Bản này chia dòng hoặc chia hộp thoại khác, chữ có thể lệch một dòng | Không |
 | 〃 | Bản này gộp câu, chữ nằm ở dòng trên | Không |
 | ⚠ | Khác biến hoặc con số, có thể là câu khác | Không |
-| Vẫn là nguyên văn | Tệp của ngôn ngữ này còn chữ gốc. Game có thể cất bản dịch ở chỗ khác | Không |
+| Chữ mờ, giống cột Gốc | Tệp của ngôn ngữ này còn chữ gốc. Game có thể cất bản dịch ở chỗ khác | Không |
 | — | Không tìm thấy câu tương ứng | Không |
 
 Màu chữ, khoảng dừng, ngắt dòng và số toàn khổ không tính là khác biến. Bấm nút hình chữ dịch cạnh tên tệp để xem số câu của từng ngôn ngữ và những tệp thiếu nhiều nhất.

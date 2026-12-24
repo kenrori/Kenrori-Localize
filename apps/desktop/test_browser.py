@@ -183,10 +183,16 @@ def main(studio=False, languages=False):
             dialog.wait_for(state="hidden")
             page.locator(".project strong").filter(has_text="豆の村").click()
             cell = page.locator(".ref-cell")
-            cell.filter(has_text="Vẫn là nguyên văn").first.wait_for()
+            page.locator(".ref-cell .kept").first.wait_for()
+            for i in range(page.locator(".row").count()):
+                source, english = page.locator(".row").nth(i).locator(":scope > span").all_inner_texts()[1:3]
+                assert source==english, (source, english)
+            assert page.locator(".row .kept").first.evaluate("(el)=>getComputedStyle(el).color!==getComputedStyle(el.closest('.row').children[1]).color")
+            if shots:=os.environ.get("KL_SHOTS"):
+                page.screenshot(path=shots+"/kept.png")
             page.get_by_title("Ngôn ngữ có trong game",exact=True).click()
             note = page.locator(".locale-list label").inner_text()
-            assert "2 ghép gần đúng" in note and "2 vẫn là nguyên văn" in note and "Items.json 2/2" in note, note
+            assert "2 ghép gần đúng" in note and "2 để nguyên chữ gốc" in note and "Items.json 2/2" in note, note
             assert page.get_by_text("Beta 10 trở về trước").count()==0
             page.keyboard.press("Escape")
             page.locator(".file-item").filter(has_text="Map001.json").click()

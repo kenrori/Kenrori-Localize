@@ -23,7 +23,8 @@ pub(crate) enum Local<'a> {
     /// This version has fewer lines. The ones above hold the text.
     Above,
     Differs(&'a str),
-    Untranslated,
+    /// The file of this language still has text in the source language.
+    Untranslated(&'a str),
 }
 /// Judged on reading, so projects from older versions gain from better rules.
 pub(crate) fn local<'a>(engine: &str, e: &'a Entry, lang: &str) -> Option<Local<'a>> {
@@ -37,7 +38,7 @@ pub(crate) fn local<'a>(engine: &str, e: &'a Entry, lang: &str) -> Option<Local<
         return loose.map(|_| Local::Above);
     }
     Some(match shipped(engine, lang, &e.text, text) {
-        Shipped::Untranslated => Local::Untranslated,
+        Shipped::Untranslated => Local::Untranslated(text),
         _ if loose.is_some() => Local::Loose(text),
         Shipped::Differs => Local::Differs(text),
         Shipped::Usable => Local::Line(text),
@@ -135,6 +136,8 @@ impl Library {
             let mut conflicts = BTreeMap::new();
             // What to know about a cell, above all why it has no text.
             let mut notes = BTreeMap::new();
+            // Text left in the source language, where it is not the same as the line.
+            let mut kept = BTreeMap::new();
             for e in entries {
                 match local(&engine, e, lang) {
                     Some(Local::Line(s)) => _ = rows.insert(&e.id, s),
@@ -143,12 +146,17 @@ impl Library {
                         rows.insert(&e.id, s);
                         notes.insert(&e.id, "loose");
                     }
-                    Some(Local::Untranslated) => _ = notes.insert(&e.id, "source"),
+                    Some(Local::Untranslated(s)) => {
+                        notes.insert(&e.id, "source");
+                        if s.trim() != e.text.trim() {
+                            kept.insert(&e.id, s);
+                        }
+                    }
                     Some(Local::Above) => _ = notes.insert(&e.id, "above"),
                     None => {}
                 }
             }
-            refs.push(json!({"language":lang,"id":format!("local-{lang}"),"rows":rows,"conflicts":conflicts,"notes":notes,"match":"Cùng trường dữ liệu"}));
+            refs.push(json!({"language":lang,"id":format!("local-{lang}"),"rows":rows,"conflicts":conflicts,"notes":notes,"kept":kept,"match":"Cùng trường dữ liệu"}));
         }
         let family = self.0.editions(id)?;
         for other in &config.references {
