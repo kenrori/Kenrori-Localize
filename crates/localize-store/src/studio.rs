@@ -42,6 +42,9 @@ pub struct Studio {
     pub priority: Vec<String>,
     pub locked: Vec<String>,
     pub shared: BTreeMap<String, String>,
+    /// The language of the game that gives way to the translation.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub slot: String,
 }
 #[derive(Default, Serialize, Deserialize, Debug, Clone)]
 #[serde(default, deny_unknown_fields)]

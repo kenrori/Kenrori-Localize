@@ -1,5 +1,6 @@
 """Run from the repository root after npm run build and cargo build --example fixture."""
 import json
+import os
 import subprocess
 import sys
 from time import perf_counter
@@ -193,6 +194,41 @@ def main(studio=False, languages=False):
                 cell.filter(has_text=seen).first.wait_for()
             assert cell.filter(has_text="—").count()==0
             print("MZ languages: renamed speakers, joined lines and untranslated files OK")
+            for source, target in [("よく来たな、若者よ。","Chào cậu trai trẻ."),("豆は５０Ｇだ。","Đậu giá ５０Ｇ."),("ありがとう、","Cảm ơn"),("村長さん。","trưởng làng.")]:
+                page.locator(".row").filter(has_text=source).click()
+                box = page.get_by_label("Sửa bản dịch")
+                box.fill(target)
+                box.press("Control+Enter")
+                page.locator(".row").filter(has_text=target).wait_for()
+            files = lambda: {f.relative_to(root).as_posix(): f.read_bytes() for f in root.glob("data*/*.json")}
+            root = Path(next(p["root"] for p in send("list_projects",{}) if p["name"].startswith("豆の村") or p["root"].endswith("Làng đa ngữ")))
+            clean = files()
+            text("Quản lý bản dịch").click()
+            dialog = page.get_by_role("dialog")
+            pick = dialog.get_by_label("Hiện bản dịch khi game chạy bằng")
+            assert pick.locator("option").all_inner_texts()==["Tiếng Nhật · data (nguyên văn)","Tiếng Anh · data_en"]
+            dialog.get_by_text("nếu không sẽ không thấy bản dịch").wait_for()
+            pick.select_option("en")
+            dialog.get_by_text("Để game ở Tiếng Anh thì thấy bản dịch").wait_for()
+            dialog.get_by_role("button",name="Cài hoặc cập nhật").click()
+            dialog.get_by_role("status").filter(has_text="Đã xác minh · Cài hoặc cập nhật").wait_for()
+            now = files()
+            assert [k for k in clean if clean[k]!=now[k]]==["data_en/Map001.json"]
+            shown = [c["parameters"][0] for c in json.loads(now["data_en/Map001.json"])["events"][1]["pages"][0]["list"] if c["code"]==401]
+            assert shown==["Chào cậu trai trẻ.","Đậu giá ５０Ｇ.","Cảm ơn","trưởng làng.","Take care out there."], shown
+            text("Kiểm tra bản đã cài").click()
+            dialog.locator(".quote").filter(has_text="1 tệp · thay cho data_en").wait_for()
+            assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth && el.querySelector('.modal-body').scrollWidth<=el.querySelector('.modal-body').clientWidth")
+            if shots:=os.environ.get("KL_SHOTS"):
+                page.screenshot(path=shots+"/slot.png")
+            dialog.get_by_role("button",name="Gỡ bản dịch").click()
+            dialog.get_by_role("status").filter(has_text="Đã xác minh · Gỡ bản dịch").wait_for()
+            assert files()==clean
+            page.keyboard.press("Escape")
+            text("Đóng gói").click()
+            assert page.get_by_role("dialog").get_by_label("Hiện bản dịch khi game chạy bằng").input_value()=="en"
+            page.keyboard.press("Escape")
+            print("MZ languages: translation in place of a shipped language, status and removal OK")
             page.get_by_role("button",name="Thư viện").click()
             text("Quét game").click()
             dialog = choose("Truyện đa ngữ")

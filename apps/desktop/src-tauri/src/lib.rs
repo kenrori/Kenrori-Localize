@@ -84,7 +84,9 @@ impl Library {
         if !trial_available(&project) {
             return Err("Hãy trích xuất từ game gốc trước khi dựng thử.".into());
         }
-        localize_adapters::trial(&project, root, parent)
+        let slot = self.0.studio(id)?.slot;
+        let slot = Some(slot.as_str()).filter(|s| !s.is_empty());
+        localize_adapters::trial(&project, root, parent, slot)
     }
     pub fn set_flags(&self, id: Uuid, pinned: bool, archived: bool) -> Result<()> {
         self.0.set_flags(id, pinned, archived)
@@ -96,8 +98,16 @@ impl Library {
         let project = self.0.project(id)?;
         let trial_available = trial_available(&project);
         let native_patch = can_patch(&project);
+        let folders = project.extra.get("language_folders").cloned();
         let mut entries = project.entries;
-        let studio = self.studio(id, &entries)?;
+        let mut studio = self.studio(id, &entries)?;
+        // Folders that the game reads for its languages, by language.
+        studio["folders"] = folders
+            .and_then(|v| v.as_object().cloned())
+            .into_iter()
+            .flatten()
+            .map(|(lang, slot)| (lang, slot["folder"].clone()))
+            .collect();
         let tree = progress(&entries);
         let mut issues: BTreeMap<String, usize> = BTreeMap::new();
         let notices = editor::redact(&self.0.engine(id)?, &mut entries);
@@ -340,13 +350,13 @@ impl Library {
         if root.canonicalize()? != root || root.to_string_lossy() != p.root {
             return Err("Hãy chọn lại đúng bản cài ban đầu.".into());
         }
-        if can_patch(&p) {
-            if [".kenrori-localize", ".kenrori-session"]
-                .iter()
-                .any(|d| root.join(d).symlink_metadata().is_ok())
-            {
-                return Err("Gỡ bản vá và tắt thu câu trước khi cập nhật.".into());
-            }
+        if [".kenrori-localize", ".kenrori-session"]
+            .iter()
+            .any(|d| root.join(d).symlink_metadata().is_ok())
+        {
+            return Err("Gỡ bản vá và tắt thu câu trước khi cập nhật.".into());
+        }
+        if supports_patch(&p.engine) && can_patch(&p) {
             let hit = scan_install(root)?
                 .into_iter()
                 .find(|h| h.root == root && h.engine == p.engine)
@@ -377,7 +387,7 @@ fn supports_patch(engine: &str) -> bool {
     localize_adapters::extended::supports(engine) || matches!(engine, "renpy" | "tyrano" | "unity")
 }
 fn can_patch(p: &localize_core::Project) -> bool {
-    supports_patch(&p.engine)
+    (supports_patch(&p.engine) || trial_available(p))
         && p.extra.get("build_id").is_some_and(|v| v.is_string())
         && (p.engine != "unity"
             || p.extra.get("adapter").and_then(|v| v.as_str()) == Some("unity-v2"))
@@ -390,13 +400,14 @@ impl Library {
         }
         localize_patcher::status(root)
     }
+    /// How many lines have no place in the language that shows the translation.
     pub fn native_patch(
         &self,
         id: Uuid,
         root: &Path,
         action: &str,
         font: Option<&[u8]>,
-    ) -> Result<()> {
+    ) -> Result<usize> {
         let p = self.0.project(id)?;
         if !can_patch(&p) || root.canonicalize()?.to_string_lossy() != p.root {
             return Err("Chọn đúng bản cài và trích xuất lại bằng bộ đọc mới.".into());
@@ -409,8 +420,8 @@ impl Library {
                 }
                 localize_patcher::install(root, &patch)
             }
-            "repair" => localize_patcher::repair(root),
-            "remove" => localize_patcher::remove(root),
+            "repair" => localize_patcher::repair(root).map(|()| 0),
+            "remove" => localize_patcher::remove(root).map(|()| 0),
             _ => Err("Thao tác không được hỗ trợ.".into()),
         }
     }

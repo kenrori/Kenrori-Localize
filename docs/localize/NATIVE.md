@@ -124,6 +124,21 @@ Dự án tạo từ Beta 10 trở về trước còn thiếu nhiều câu ở c�
 
 Đã đo bằng hai game MZ tự tạo, mỗi game khoảng 39.000 câu. Khi bản tiếng Anh đổi tên người nói, chia và gộp dòng, số câu có chữ tăng từ 8% lên hơn 99% và không câu nào ghép nhầm. Khi bản tiếng Anh còn bỏ, thêm và gộp cả hộp thoại, 96% câu tìm được chỗ, 0,7% ghép nhầm, phần lớn nằm ở câu có dấu ≈. Chưa đo trên game thương mại. Chỉ bản dịch nằm trong thư mục riêng của từng ngôn ngữ được đọc thành cột. Tệp có hậu tố như `Items_en.json`, thẻ trong ghi chú, bảng đối chiếu JSON, CSV, plugin riêng và tệp mã hóa chưa được đọc.
 
+### Cài bản dịch thay cho một ngôn ngữ của game
+
+Game có `data_en`, `data_ko`… thường đọc thư mục của ngôn ngữ đang chọn. Bản dịch cài vào `data` khi đó không hiện ra. Trong **Quản lý bản dịch** hoặc **Đóng gói**, chọn ngôn ngữ ở ô **Hiện bản dịch khi game chạy bằng**. Lựa chọn được lưu theo dự án và áp dụng cho cả cài tại chỗ, gói ZIP và **Dựng bản thử**.
+
+- Chỉ tệp trong thư mục đã chọn bị đổi. `data` và các ngôn ngữ khác giữ nguyên từng byte. Gỡ bản dịch trả lại tệp cũ.
+- Tệp của ngôn ngữ đó giữ logic, tranh và cách trình bày JSON của nó. Câu chưa dịch giữ chữ sẵn có của game. Hộp thoại chia dòng khác nguyên văn thì lấy cách chia dòng của nguyên văn.
+- Câu không có chỗ tương ứng, ví dụ bản tiếng Anh bỏ hẳn một hộp thoại hoặc thiếu tệp, được đếm và báo sau khi cài. Game giữ chữ cũ ở đó.
+- Gói ZIP so SHA-256 của cả thư mục ngôn ngữ trên máy người chơi. Khác bản đã quét thì dừng, chưa ghi gì.
+- Không dùng cùng nút chuyển ngôn ngữ của Kenrori, vì game đã có chỗ chọn ngôn ngữ.
+- Dự án tạo từ Beta 10 trở về trước cần **Cập nhật game** một lần để có danh sách thư mục.
+
+Từ thay đổi này, MV/MZ có **Quản lý bản dịch** để cài, sửa và gỡ ngay trong ứng dụng như các engine khác. **Dựng bản thử** chép thêm các thư mục ngôn ngữ.
+
+Đã đo bằng hai game MZ tự tạo ở trên. Khi dịch hết, cả 27.253 dòng thoại của game thứ nhất hiện đủ và đúng thứ tự. Ở game thứ hai, 26.852 trên 26.924 dòng hiện đúng thứ tự, 72 dòng còn lại được báo thiếu chỗ. Không tệp nào đổi lệnh ngoài lời thoại. Có kiểm thử mất điện giữa lúc đổi ngôn ngữ, tệp bị sửa từ ngoài, thư mục giả và khác bản game. Việc game đọc thư mục nào do plugin của từng game quyết định, chưa xác minh trên game thương mại.
+
 ## TyranoScript
 
 Chọn thư mục trò chơi có data/scenario, www/data/scenario hoặc resources/app/data/scenario. Nếu có nhiều bộ kịch bản, chọn thư mục con của đúng bản cài. Cần .ks dạng nguồn. Không giải nén app.asar. Trình đọc bỏ qua chú thích và khối script. Đọc lời thoại, người nói và thuộc tính text tĩnh trong glink, button, ptext, mtext. Không đổi tên đích lựa chọn. Xuống dòng trong lời thoại tạo [r]. Giữ nguyên các mã gốc. Đặt font trong dự án TyranoScript của bạn nếu cần, công cụ không thay font của engine này.

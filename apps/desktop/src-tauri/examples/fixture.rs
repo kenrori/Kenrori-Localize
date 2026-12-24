@@ -400,8 +400,7 @@ translate japanese strings:
                 let project = app.list()?.into_iter().find(|p| p.id == id()).unwrap();
                 let root = std::path::PathBuf::from(project.root);
                 assert!(root.starts_with(samples.canonicalize()?));
-                app.native_patch(id(), &root, args["action"].as_str().unwrap(), None)?;
-                json!(true)
+                json!(app.native_patch(id(), &root, args["action"].as_str().unwrap(), None)?)
             }
             "history" => json!(app.history(id())?),
             "restore" => {

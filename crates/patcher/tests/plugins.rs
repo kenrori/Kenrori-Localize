@@ -26,7 +26,7 @@ fn mv_mz_keep_nonliteral_scripts_assets_and_saves() -> Result<()> {
             assert_eq!(e.text, "Travel");
             e.translation = "Di chuyển".into();
         }
-        let out = localize_adapters::trial(&p, &root, temp.path())?;
+        let out = localize_adapters::trial(&p, &root, temp.path(), None)?;
         assert_eq!(
             fs::read_to_string(out.join("js/plugins.js"))?,
             js.replace("Travel", "Di chuyển")

@@ -769,3 +769,72 @@ fn credential_names_are_separate_and_backwards_compatible() -> Result<()> {
     assert!(s.credential().is_err());
     Ok(())
 }
+#[test]
+fn mz_translation_takes_the_place_of_a_game_language() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?.join("game");
+    for (file, text) in [
+        ("js/rmmz_core.js", "core"),
+        ("js/plugins.js", "var $plugins = [];\n"),
+        ("data/System.json", r#"{"gameTitle":"冒険"}"#),
+        ("data/Items.json", r#"[null,{"id":1,"name":"豆"}]"#),
+        ("data_en/System.json", r#"{"gameTitle":"Adventure"}"#),
+        ("data_en/Items.json", r#"[null,{"id":1,"name":"Bean"}]"#),
+        ("data_tc/System.json", r#"{"gameTitle":"冒險"}"#),
+    ] {
+        let path = root.join(file);
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(path, text)?;
+    }
+    let read = |root: &Path, file: &str| fs::read_to_string(root.join(file)).unwrap();
+    let hit = scan(&root)?.remove(0);
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    let id = lib.extract_game(&hit, "ja", "vi")?;
+    let view = lib.open_project(id)?;
+    assert!(view.native_patch && view.trial_available);
+    let folders = json!({"en":"data_en","zh-TW":"data_tc"});
+    assert_eq!(view.studio["folders"], folders);
+    assert_eq!(view.studio["settings"].get("slot"), None);
+    lib.editor(id,serde_json::from_value(json!({"action":"save","edits":[{"id":"data/System.json:/gameTitle","revision":0,"translation":"Phiêu lưu","reviewed":true}]}))?)?;
+
+    // Without a choice the source language is replaced, as before.
+    assert_eq!(lib.native_patch(id, &root, "install", None)?, 0);
+    assert!(read(&root, "data/System.json").contains("Phiêu lưu"));
+    assert!(read(&root, "data_en/System.json").contains("Adventure"));
+    let choose = |slot: &str| serde_json::from_value::<Studio>(json!({"slot":slot}));
+    assert!(lib.configure(id, choose("../x")?).is_err());
+    lib.configure(id, choose("en")?)?;
+    assert_eq!(lib.native_patch(id, &root, "install", None)?, 0);
+    assert!(read(&root, "data/System.json").contains("冒険"));
+    assert!(read(&root, "data_en/System.json").contains("Phiêu lưu"));
+    assert_eq!(lib.patch_status(id, &root)?["folder"], "data_en");
+    // What is in the game now is not a source to read again.
+    assert!(lib.preview_update(id, &root).is_err());
+    lib.native_patch(id, &root, "remove", None)?;
+    assert!(read(&root, "data_en/System.json").contains("Adventure"));
+
+    // The package and the copy for trials follow the same choice.
+    let patch = lib.package(id, "P1", "Bản đầu", true, true)?;
+    assert_eq!(patch.slot().map(|s| s.folder.as_str()), Some("data_en"));
+    let trial = lib.build_trial(id, &root, tmp.path())?;
+    assert!(read(&trial, "data/System.json").contains("冒険"));
+    assert!(read(&trial, "data_en/System.json").contains("Phiêu lưu"));
+    for same in ["data_en/Items.json", "data_tc/System.json"] {
+        assert_eq!(read(&trial, same), read(&root, same));
+    }
+    lib.configure(id, choose("ko")?)?;
+    assert!(lib.package(id, "P1", "Bản đầu", true, true).is_err());
+    assert!(lib.build_trial(id, &root, tmp.path()).is_err());
+
+    // A project from before this choice existed learns the folders on update.
+    let mut old = localize_adapters::clean_extract(&root, "rpgmaker_mz", "ja", "vi")?;
+    old.extra.remove("language_folders");
+    let id = lib.import(&serde_json::to_vec(&old)?, "Cũ", true)?;
+    assert_eq!(lib.open_project(id)?.studio["folders"], json!({}));
+    lib.configure(id, choose("en")?)?;
+    assert!(lib.package(id, "P1", "Bản đầu", true, false).is_err());
+    let plan = lib.preview_update(id, &root)?;
+    lib.apply_update(id, &root, &plan.token)?;
+    assert_eq!(lib.open_project(id)?.studio["folders"], folders);
+    Ok(())
+}

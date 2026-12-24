@@ -106,7 +106,7 @@ fn unsafe_base_and_stale_preview() {
     let id = db
         .import_bytes(&serde_json::to_vec(&a).unwrap(), "Game", false)
         .unwrap();
-    let out = trial(&a, &root, temp.path()).unwrap();
+    let out = trial(&a, &root, temp.path(), None).unwrap();
     assert!(localize_adapters::clean_extract(&out, "rpgmaker_mz", "en", "vi").is_err());
     assert!(db.preview_update(id, game(&root, "B", true)).is_err());
     let mut new = game(&root, "A", true);

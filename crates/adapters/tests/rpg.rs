@@ -67,7 +67,7 @@ fn build_and_reopen() {
         );
         assert_eq!(p.entries.iter().filter(|e| e.kind == "choice").count(), 4);
         assert!(p.entries.iter().all(|e| e.text != "Hello %1"));
-        let clean = trial(&p, &root, dir.path()).unwrap();
+        let clean = trial(&p, &root, dir.path(), None).unwrap();
         assert_eq!(
             fs::read_to_string(clean.join("data/Map001.json")).unwrap(),
             orig
@@ -87,7 +87,7 @@ fn build_and_reopen() {
         )
         .unwrap();
         let saved = db.project(id).unwrap();
-        let out = trial(&saved, &root, dir.path()).unwrap();
+        let out = trial(&saved, &root, dir.path(), None).unwrap();
         assert_eq!(
             fs::read_to_string(out.join("data/Map001.json")).unwrap(),
             orig.replacen("Hello %1", "Xin chào %1", 1)
@@ -113,7 +113,7 @@ fn build_and_reopen() {
             .nth(1)
             .unwrap();
         inner.translation = "Có".into();
-        let copy = trial(&changed, &root, dir.path()).unwrap();
+        let copy = trial(&changed, &root, dir.path(), None).unwrap();
         let json = fs::read_to_string(copy.join("data/Map001.json")).unwrap();
         let map: Value = serde_json::from_str(json.trim_start_matches('\u{feff}')).unwrap();
         let list = &map["events"][1]["pages"][0]["list"];
@@ -130,19 +130,19 @@ fn reject_changed_game_bad_control_codes_and_forged_locations() {
     let root = dir.path().join("game");
     game(&root, "rpgmaker_mv");
     let p = extract(&root, "rpgmaker_mv", "en", "vi").unwrap();
-    assert!(trial(&p, &root, &root).is_err());
+    assert!(trial(&p, &root, &root, None).is_err());
     let mut bad = p.clone();
     bad.entries
         .iter_mut()
         .find(|e| e.kind == "dialogue")
         .unwrap()
         .translation = "Xin chào".into();
-    assert!(trial(&bad, &root, dir.path()).is_err());
+    assert!(trial(&bad, &root, dir.path(), None).is_err());
     bad = p.clone();
     bad.entries[0].loc = json!(["/events/1/pages/0/list/10/parameters/0"]);
-    assert!(trial(&bad, &root, dir.path()).is_err());
+    assert!(trial(&bad, &root, dir.path(), None).is_err());
     fs::write(root.join("data/System.json"), "{\"gameTitle\":\"New\"}").unwrap();
-    assert!(trial(&p, &root, dir.path()).is_err());
+    assert!(trial(&p, &root, dir.path(), None).is_err());
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
 }
 
@@ -169,7 +169,7 @@ fn private_files_and_ambiguous_sources() {
         fs::write(root.join(name), "private").unwrap();
     }
     let p = extract(&root, "rpgmaker_mz", "en", "vi").unwrap();
-    let out = trial(&p, &root, tmp.path()).unwrap();
+    let out = trial(&p, &root, tmp.path(), None).unwrap();
     for name in [
         "data/Actors.json.bak",
         "data/file1.RPGSAVE",
@@ -180,7 +180,7 @@ fn private_files_and_ambiguous_sources() {
     }
     assert!(extract(&root, "rpgmaker_mz", " EN ", "en").is_err());
     fs::write(root.join("js/plugins/Mod.js"), "/* update */").unwrap();
-    assert!(trial(&p, &root, tmp.path()).is_err());
+    assert!(trial(&p, &root, tmp.path(), None).is_err());
     fs::write(root.join("data/System.json"), "[]").unwrap();
     assert!(extract(&root, "rpgmaker_mz", "en", "vi").is_err());
 }
@@ -213,7 +213,7 @@ fn mz_speaker_and_common_events_are_translated_without_touching_plugin_commands(
         }
         .to_string();
     }
-    let out = trial(&p, &root, tmp.path()).unwrap();
+    let out = trial(&p, &root, tmp.path(), None).unwrap();
     let copy: Value =
         serde_json::from_slice(&fs::read(out.join("data/CommonEvents.json")).unwrap()).unwrap();
     let list = &copy[1]["list"];

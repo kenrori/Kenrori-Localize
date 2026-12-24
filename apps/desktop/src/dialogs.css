@@ -455,6 +455,21 @@ body:has(dialog[open]) {
 .danger {
   color: var(--error);
 }
+.slot-choice {
+  display: grid;
+  gap: 8px;
+}
+.patch-panel .slot-choice,
+.patch-panel .quote {
+  margin: 16px 0;
+}
+.patch-panel .quote > small {
+  display: block;
+}
+.slot-choice label {
+  display: grid;
+  gap: 6px;
+}
 .with-font {
   justify-content: flex-start;
 }

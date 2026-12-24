@@ -1,6 +1,7 @@
 //! Offline delta packages. The archive is created here and never extracted by this program.
 mod journal;
 pub use journal::{install, remove, repair, status, unity};
+pub use localize_adapters::parallel::Slot;
 use localize_core::{qa, Project};
 pub use localize_store::Result;
 use serde::{Deserialize, Serialize};
@@ -64,6 +65,10 @@ pub struct Patch {
     switchable: bool,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub images: BTreeMap<String, Picture>,
+    /// The folder of a shipped language that shows the translation instead of
+    /// `data`. Only for MV/MZ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    slot: Option<Slot>,
     checksum: String,
 }
 impl Patch {
@@ -108,6 +113,20 @@ impl Patch {
             || self.checksum != self.digest()?
         {
             return Err("Sai bản vá, phiên bản, nền tảng hoặc SHA-256.".into());
+        }
+        if self.slot.as_ref().is_some_and(|slot| {
+            !matches!(self.engine.as_str(), "rpgmaker_mv" | "rpgmaker_mz")
+                || self.switchable
+                || slot.folder == "data"
+                || slot.folder.len() > 200
+                || slot
+                    .folder
+                    .split('/')
+                    .any(|part| !portable(part) || part.starts_with('.'))
+                || slot.build.len() != 64
+                || !slot.build.bytes().all(|b| b.is_ascii_hexdigit())
+        }) {
+            return Err("Sai thư mục ngôn ngữ trong gói.".into());
         }
         if let Some(data) = &self.font {
             use base64::{prelude::BASE64_STANDARD, Engine};
@@ -199,6 +218,7 @@ pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<P
         font: None,
         switchable: false,
         images: BTreeMap::new(),
+        slot: None,
         checksum: String::new(),
     };
     patch.checksum = patch.digest()?;
@@ -229,6 +249,10 @@ pub fn archive(out: &Path, p: &Patch, exe: &[u8]) -> Result<()> {
         "thư mục chứa data và js của RPG Maker MZ"
     };
     let guide=format!("Kenrori Localize Patcher · Windows x64 · {}\r\nBuild SHA-256 {}\r\nChỉ dùng gói từ nguồn tin cậy. Giải nén ngoài game, đóng game và sao lưu riêng. Mở kenrori-localize-patcher.exe rồi nhập đường dẫn tới {}.\r\n1. Cài hoặc cập nhật cùng build với patch.json đi kèm.\r\n2. Sửa sau khi mất điện hoặc khôi phục file đã dịch từ gốc sạch đã biết.\r\n3. Gỡ trước khi cập nhật game. Không xóa thư mục mod, save, BepInEx hoặc dùng .bak lạ. Nếu có xung đột, giữ nhật ký và phục hồi đúng build bằng nguồn chính thức ở thư mục riêng.\r\n",p.version,p.build,dir);
+    let guide = match &p.slot {
+        Some(slot) => format!("{guide}Bản dịch thay cho ngôn ngữ trong thư mục {}. Chọn ngôn ngữ đó trong game hoặc trong Steam để thấy bản dịch. Các ngôn ngữ khác của game giữ nguyên.\r\n", slot.folder),
+        None => guide,
+    };
     let notes = format!("{} · {}\r\n{}\r\n", p.engine, p.version, p.notes);
     let data = serde_json::to_vec_pretty(p)?;
     for (name, bytes) in [
@@ -252,6 +276,16 @@ impl Patch {
         self.checksum = self.digest()?;
         self.validate()?;
         Ok(self)
+    }
+    /// Show the translation where the game reads the language of `slot`.
+    pub fn with_slot(mut self, slot: Slot) -> Result<Self> {
+        self.slot = Some(slot);
+        self.checksum = self.digest()?;
+        self.validate()?;
+        Ok(self)
+    }
+    pub fn slot(&self) -> Option<&Slot> {
+        self.slot.as_ref()
     }
     pub fn with_font(mut self, bytes: &[u8]) -> Result<Self> {
         use base64::{prelude::BASE64_STANDARD, Engine};

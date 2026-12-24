@@ -3,6 +3,8 @@ use super::*;
 use localize_core::{shipped, Shipped};
 use std::collections::{BTreeSet, HashMap};
 mod events;
+mod place;
+pub use place::{place, Placed};
 pub(crate) fn locale(s: &str) -> Option<String> {
     let normalized = s.replace('_', "-");
     let mut parts = normalized.split('-');
@@ -93,6 +95,53 @@ pub fn folders(root: &Path) -> BTreeMap<String, PathBuf> {
     }
     out.retain(|lang, _| !ambiguous.contains(lang));
     out.into_iter().take(16).collect()
+}
+/// A folder that the game loads instead of `data` when it runs in one language.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Slot {
+    pub folder: String,
+    /// SHA-256 over the names, sizes and contents of the files in it.
+    pub build: String,
+}
+/// Size and SHA-256 by file name.
+pub type Listing = BTreeMap<String, (u64, String)>;
+impl Slot {
+    pub fn digest(files: &Listing) -> Result<String> {
+        Ok(format!("{:x}", Sha256::digest(serde_json::to_vec(files)?)))
+    }
+}
+/// The language folders of an MV/MZ game, with the data files in each.
+pub fn slots(root: &Path) -> Result<BTreeMap<String, (Slot, Listing)>> {
+    let mut out = BTreeMap::new();
+    for (lang, path) in folders(root) {
+        let folder = path
+            .strip_prefix(root)?
+            .to_str()
+            .map(|s| s.replace('\\', "/"));
+        let mut files = Listing::new();
+        for item in fs::read_dir(&path)? {
+            let item = item?;
+            let Some(name) = item.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            let file = item.path();
+            if !name.ends_with(".json")
+                || !item.file_type()?.is_file()
+                || file.canonicalize()? != file
+            {
+                continue;
+            }
+            let mut h = Sha256::new();
+            let size = io::copy(&mut fs::File::open(file)?, &mut h)?;
+            files.insert(name, (size, format!("{:x}", h.finalize())));
+        }
+        if let Some(folder) = folder {
+            let build = Slot::digest(&files)?;
+            out.insert(lang, (Slot { folder, build }, files));
+        }
+    }
+    Ok(out)
 }
 /// What all languages of a game may take together.
 const TOTAL: u64 = 1 << 30;

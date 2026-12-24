@@ -119,7 +119,15 @@ impl Library {
     ) -> Result<localize_patcher::Patch> {
         let project = self.resolve(id, only_reviewed)?;
         let patch = localize_patcher::create(&project, version, notes, rights)?;
-        if self.0.studio(id)?.switchable {
+        let config = self.0.studio(id)?;
+        if !config.slot.is_empty() {
+            // The game already lets the player choose between its languages.
+            let folders = project.extra.get("language_folders");
+            let slot = folders.and_then(|v| v.get(&config.slot)).ok_or(
+                "Dự án chưa có thư mục của ngôn ngữ đã chọn. Bấm Cập nhật game rồi thử lại.",
+            )?;
+            patch.with_slot(serde_json::from_value(slot.clone())?)
+        } else if config.switchable {
             patch.with_switch()
         } else {
             Ok(patch)

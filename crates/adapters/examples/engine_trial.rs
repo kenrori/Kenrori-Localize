@@ -43,7 +43,7 @@ fn main() -> Result<()> {
     store.edit(id, &edits)?;
     drop(store);
     let saved = Store::open(&path)?.project(id)?;
-    let out = trial(&saved, &game, &parent)?;
+    let out = trial(&saved, &game, &parent, None)?;
     println!("{}", out.display());
     Ok(())
 }
