@@ -3,7 +3,57 @@ use base64::{prelude::BASE64_STANDARD, Engine};
 const SCRIPT: &str = "game/zz_kenrori_localize.rpy";
 const FONT: &str = "game/kenrori-localize.ttf";
 pub(super) fn allowed(name: &str) -> bool {
-    matches!(name, SCRIPT | FONT)
+    matches!(name, SCRIPT | FONT) || picture(name)
+}
+/// A place where a game keeps its pictures.
+pub(crate) fn picture(name: &str) -> bool {
+    let Some(inside) = name.strip_prefix("game/") else {
+        return false;
+    };
+    let end = inside.rsplit_once('.').map(|v| v.1.to_lowercase());
+    matches!(end.as_deref(), Some("png" | "jpg" | "jpeg" | "webp"))
+        && inside.split('/').all(|part| {
+            portable(part)
+                && !part.starts_with('.')
+                && !matches!(
+                    part.to_lowercase().as_str(),
+                    "save" | "saves" | "cache" | "renpy"
+                )
+        })
+}
+/// New pictures as loose files, which the engine takes before its archives.
+/// Each one must replace exactly the picture that the package names.
+pub(super) fn pictures(root: &Path, p: &Patch, r: &Receipt, originals: &Files) -> Result<Files> {
+    let mut out = Files::new();
+    if p.images.is_empty() {
+        return Ok(out);
+    }
+    let names: BTreeSet<_> = p.images.keys().map(|n| n.to_lowercase()).collect();
+    let wanted = |n: &str| names.contains(&format!("game/{}", n.replace('\\', "/")).to_lowercase());
+    let packed = localize_adapters::text::renpy_packed(root, &wanted)?.0;
+    for (name, item) in &p.images {
+        let loose = if r.files.contains_key(name) {
+            originals.get(name).cloned()
+        } else {
+            content(&path(root, name)?)?
+        };
+        let original = match loose {
+            Some(raw) => Some(raw),
+            None => packed
+                .iter()
+                .find(|f| f.name.to_lowercase() == name.to_lowercase())
+                .map(|f| f.read())
+                .transpose()?,
+        };
+        if original.map(|raw| hash(&raw)).as_ref() != Some(&item.source) {
+            return Err(format!(
+                "Ảnh {name} khác bản game mà gói này dùng. Khôi phục ảnh gốc hoặc dùng game sạch rồi thử lại."
+            )
+            .into());
+        }
+        out.insert(name.clone(), BASE64_STANDARD.decode(&item.image)?);
+    }
+    Ok(out)
 }
 pub(super) fn font(bytes: &[u8]) -> Result<()> {
     if bytes.len() > 16 * 1024 * 1024 || ttf_parser::Face::parse(bytes, 0).is_err() {

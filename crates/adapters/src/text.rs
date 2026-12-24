@@ -75,7 +75,7 @@ pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
     Ok(hits)
 }
 pub use compiled::{
-    stage::{stage as renpy_stage, Packed, Stage},
+    stage::{packed as renpy_packed, stage as renpy_stage, Packed, Stage},
     Layer, Place, Sprite,
 };
 /// Archives that Ren'Py scripts were read from, relative to the game.

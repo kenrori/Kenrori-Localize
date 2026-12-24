@@ -52,18 +52,26 @@ pub(super) fn key(name: &str) -> String {
     let words: Vec<_> = name.split_whitespace().collect();
     words.join(" ").to_lowercase()
 }
-/// `wanted` picks files by name. Loose files are left to the caller: they win
-/// over a file of the same name in an archive.
-pub fn stage(root: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Stage> {
+/// Files in the archives of a game, and the archives in a private format.
+/// `wanted` picks by name. Loose files are left to the caller: they win over a
+/// file of the same name in an archive.
+pub fn packed(root: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<(Vec<Packed>, Vec<String>)> {
+    match files(root)? {
+        Some(files) => inside(root, &files, wanted),
+        None => Ok(Default::default()),
+    }
+}
+fn inside(
+    root: &Path,
+    files: &Files,
+    wanted: &dyn Fn(&str) -> bool,
+) -> Result<(Vec<Packed>, Vec<String>)> {
     const FILE_LIMIT: u64 = 16 << 20;
-    let mut out = Stage::default();
-    let Some(files) = files(root)? else {
-        return Ok(out);
-    };
+    let (mut out, mut locked) = (vec![], vec![]);
     let mut seen = BTreeSet::new();
     for file in &files.archives {
         let Ok(Some(entries)) = index(file, FILE_LIMIT, wanted) else {
-            out.locked.push(relative(file, root));
+            locked.push(relative(file, root));
             continue;
         };
         let path = file.with_extension("rpa");
@@ -71,7 +79,7 @@ pub fn stage(root: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Stage> {
             if name.split('/').any(ignored) || !seen.insert(name.to_lowercase()) {
                 continue;
             }
-            out.files.push(Packed {
+            out.push(Packed {
                 name: format!("game/{name}"),
                 archive: relative(&path, root),
                 path: path.clone(),
@@ -79,6 +87,15 @@ pub fn stage(root: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Stage> {
             });
         }
     }
+    Ok((out, locked))
+}
+/// `wanted` picks files as in `packed`.
+pub fn stage(root: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Stage> {
+    let mut out = Stage::default();
+    let Some(files) = files(root)? else {
+        return Ok(out);
+    };
+    (out.files, out.locked) = inside(root, &files, wanted)?;
     let mut book = Book::new();
     // The engine defines this one itself.
     out.images.insert("black".into(), "#000".into());

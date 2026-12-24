@@ -599,6 +599,9 @@ body:has(dialog[open]) {
   .modal-heading .symbol {
     display: none;
   }
+  .modal-footer [role="status"] {
+    width: 100%;
+  }
   .modal-footer button,
   .patch-action button {
     flex: 1;
@@ -660,7 +663,7 @@ body:has(dialog[open]) {
 }
 @media (max-height: 520px) {
   .modal-heading small,
-  .modal-footer small {
+  .modal-footer small:not([role="status"]) {
     display: none;
   }
   .modal-footer,

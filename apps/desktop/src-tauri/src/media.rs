@@ -1,8 +1,10 @@
 //! Game assets, loose or inside Ren'Py archives. A native selection grants access
-//! to indexed files for one project. Archives are only ever read.
+//! to indexed files for one project. Archives are only ever read: a new image for
+//! a packed one becomes a loose file, which the engine takes first.
 use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
 use localize_adapters::text::{renpy_stage, Packed, Place, Sprite, Stage};
+use localize_patcher::{is_picture, portable, Picture};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -13,8 +15,10 @@ use std::{
 
 const LIMIT: usize = 16 * 1024 * 1024;
 const PACKED_LIMIT: usize = 60_000;
-const PACKED: &str = "Ảnh nằm trong gói .rpa nên chỉ xem và đọc chữ được. Gói gốc không bị sửa.";
 const CONFLICT: &str = "Ảnh đã thay đổi hoặc không khớp với bản sao lưu. Dừng ghi.";
+const UNTOUCHED: &str = "Ảnh này đang là bản gốc trong gói .rpa, không có gì để khôi phục.";
+const NO_BACKUP: &str = "Không có bản sao lưu. Chỉ khôi phục được ảnh do ứng dụng này cài.";
+const LOST: &str = "Không còn thấy ảnh gốc trong gói .rpa. Đọc lại tài nguyên rồi thử lại.";
 #[derive(Serialize)]
 pub struct Asset {
     pub name: String,
@@ -24,6 +28,9 @@ pub struct Asset {
     /// The .rpa that holds the file.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub archive: Option<String>,
+    /// The .rpa that holds the original of this loose file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub over: Option<String>,
 }
 #[derive(Serialize)]
 pub struct Media {
@@ -31,6 +38,9 @@ pub struct Media {
     root: PathBuf,
     #[serde(skip)]
     packed: BTreeMap<usize, Packed>,
+    /// Archived files that a loose one hides, by the index of the loose one.
+    #[serde(skip)]
+    hidden: BTreeMap<usize, Packed>,
     pub id: Uuid,
     pub token: Uuid,
     pub files: Vec<Asset>,
@@ -88,6 +98,7 @@ fn asset(name: String, mime: &str, archive: Option<String>) -> Asset {
         name,
         mime: mime.into(),
         archive,
+        over: None,
     }
 }
 #[derive(Serialize, Deserialize)]
@@ -98,6 +109,133 @@ struct ImagePatch {
     source: String,
     target: String,
     image: String,
+}
+/// How to undo an installed image. It is kept on this computer only.
+#[derive(Serialize, Deserialize)]
+struct Receipt {
+    schema: u8,
+    name: String,
+    /// The installed image.
+    source: String,
+    /// The installed image that this one replaced, in case writing stopped halfway.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    earlier: String,
+    /// The original. `image` is empty when an archive still holds it.
+    target: String,
+    image: String,
+    /// The image had no loose file before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    added: bool,
+}
+impl Receipt {
+    fn load(record: &Path) -> Result<Option<Self>> {
+        if !record.try_exists()? {
+            return Ok(None);
+        }
+        Ok(Some(serde_json::from_slice(&read(record, LIMIT * 2)?)?))
+    }
+    fn installed(&self, digest: &str) -> bool {
+        self.source == digest || self.earlier == digest
+    }
+}
+fn same(a: &str, b: &str) -> bool {
+    a == b || a.to_lowercase() == b.to_lowercase()
+}
+/// Where an archived file goes to stand on its own, and how many folders that
+/// needs. A folder that exists in another case is used, since the engine does
+/// not tell them apart.
+fn beside(root: &Path, name: &str) -> Result<(PathBuf, usize)> {
+    let parts: Vec<_> = name.split('/').collect();
+    if !parts.iter().all(|part| portable(part)) {
+        return Err("Tên ảnh trong gói .rpa không dùng được làm tên tệp trên Windows.".into());
+    }
+    let mut path = root.to_path_buf();
+    for (i, part) in parts.iter().enumerate() {
+        let mut found = None;
+        for entry in fs::read_dir(&path)? {
+            let other = entry?.file_name();
+            if other.to_str().is_some_and(|s| same(s, part)) {
+                found = Some(other);
+                break;
+            }
+        }
+        let last = i + 1 == parts.len();
+        match found {
+            Some(folder) if !last => {
+                path.push(folder);
+                if path.is_symlink() || !path.is_dir() {
+                    return Err(CONFLICT.into());
+                }
+            }
+            // A loose file came after the list was made.
+            Some(_) => return Err("Thư mục game đã thay đổi. Đọc lại tài nguyên.".into()),
+            None => {
+                path.extend(&parts[i..]);
+                return Ok((path, parts.len() - 1 - i));
+            }
+        }
+    }
+    Err(CONFLICT.into())
+}
+/// Write a file that must not exist yet, in a folder that may be `missing` levels.
+fn add(store: &Path, path: &Path, missing: usize, bytes: &[u8]) -> Result<()> {
+    let parent = path.parent().ok_or(CONFLICT)?;
+    let new: Vec<_> = parent.ancestors().take(missing).collect();
+    if missing > 0 {
+        let mut folders = Folders::load(store);
+        folders.made.extend(new.iter().map(|f| f.to_path_buf()));
+        folders.save()?;
+    }
+    for folder in new.into_iter().rev() {
+        fs::create_dir(folder)?;
+    }
+    if parent.canonicalize()? != parent {
+        return Err(CONFLICT.into());
+    }
+    let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist_noclobber(path)?.sync_all()?;
+    if read(path, LIMIT)? != bytes {
+        return Err(CONFLICT.into());
+    }
+    Ok(())
+}
+/// Folders made for added files, so that the last one to leave takes them along.
+struct Folders {
+    file: PathBuf,
+    made: BTreeSet<PathBuf>,
+}
+impl Folders {
+    fn load(store: &Path) -> Self {
+        let file = store.join("folders.json");
+        let made = read(&file, LIMIT).ok();
+        let made = made.and_then(|raw| serde_json::from_slice(&raw).ok());
+        Self {
+            file,
+            made: made.unwrap_or_default(),
+        }
+    }
+    fn save(&self) -> Result<()> {
+        if self.made.is_empty() {
+            return Ok(fs::remove_file(&self.file)?);
+        }
+        replace(&self.file, &serde_json::to_vec(&self.made)?, None)
+    }
+    /// After `path` is gone. A folder with anything else in it stays.
+    fn tidy(&mut self, path: &Path) -> Result<()> {
+        let before = self.made.len();
+        for folder in path.ancestors().skip(1) {
+            if !self.made.contains(folder) || fs::remove_dir(folder).is_err() {
+                break;
+            }
+            self.made.remove(folder);
+        }
+        if self.made.len() == before {
+            return Ok(());
+        }
+        self.save()
+    }
 }
 fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
@@ -114,14 +252,6 @@ fn read(file: &Path, max: usize) -> Result<Vec<u8>> {
         return Err("Tệp quá lớn.".into());
     }
     Ok(data)
-}
-fn image(mime: &str, b: &[u8]) -> bool {
-    match mime {
-        "image/png" => b.starts_with(b"\x89PNG\r\n\x1a\n") && b.ends_with(b"IEND\xaeB\x60\x82"),
-        "image/jpeg" => b.starts_with(b"\xff\xd8\xff") && b.ends_with(b"\xff\xd9"),
-        "image/webp" => b.starts_with(b"RIFF") && b.get(8..12) == Some(b"WEBP"),
-        _ => false,
-    }
 }
 fn cues(root: &Path, gui: String) -> BTreeMap<String, u32> {
     let mut layout = BTreeMap::new();
@@ -234,8 +364,13 @@ impl Library {
         }
         // The engine takes a loose file before one of the same name in an archive.
         let loose: BTreeSet<_> = files.iter().map(|f| f.name.to_lowercase()).collect();
-        let mut inside = std::mem::take(&mut stage.files);
-        inside.retain(|f| !loose.contains(&f.name.to_lowercase()));
+        let (covered, mut inside): (Vec<_>, Vec<_>) = std::mem::take(&mut stage.files)
+            .into_iter()
+            .partition(|f| loose.contains(&f.name.to_lowercase()));
+        let mut covered: BTreeMap<_, _> = covered
+            .into_iter()
+            .map(|f| (f.name.to_lowercase(), f))
+            .collect();
         // Long games hold most of their files as voices. Keep the pictures first.
         inside.sort_by_cached_key(|f| {
             (
@@ -254,7 +389,14 @@ impl Library {
         all.sort_by(|a, b| a.0.name.cmp(&b.0.name));
         let mut files = vec![];
         let mut packed = BTreeMap::new();
-        for (i, (file, source)) in all.into_iter().enumerate() {
+        let mut hidden = BTreeMap::new();
+        for (i, (mut file, source)) in all.into_iter().enumerate() {
+            if source.is_none() {
+                if let Some(original) = covered.remove(&file.name.to_lowercase()) {
+                    file.over = Some(original.archive.clone());
+                    hidden.insert(i, original);
+                }
+            }
             files.push(file);
             packed.extend(source.map(|s| (i, s)));
         }
@@ -264,6 +406,7 @@ impl Library {
             layout: cues(&root, stage.gui),
             root,
             packed,
+            hidden,
             files,
             images: stage.images,
             sprites: stage.sprites,
@@ -276,14 +419,56 @@ impl Library {
         })
     }
 }
+impl Library {
+    /// Pictures that this app has put into the game of a project, to go along
+    /// with its text. One that somebody changed since is left out.
+    pub fn pictures(&self, id: Uuid, store: &Path) -> Result<BTreeMap<String, Picture>> {
+        let mut out = BTreeMap::new();
+        let project = self.0.list()?.into_iter().find(|p| p.id == id);
+        let project = project.ok_or("Không tìm thấy dự án.")?;
+        if project.engine != "renpy" || !store.is_dir() {
+            return Ok(out);
+        }
+        let store = store.canonicalize()?;
+        for entry in fs::read_dir(&store)? {
+            let entry = entry?.file_name();
+            let key = entry.to_string_lossy();
+            if key.len() != 64 {
+                continue;
+            }
+            let Some(old) = Receipt::load(&store.join(&*key))? else {
+                continue;
+            };
+            let path = Path::new(&project.root).join(&old.name);
+            if hash(path.to_string_lossy().as_bytes()) != key {
+                continue;
+            }
+            let Ok(bytes) = read(&path, LIMIT) else {
+                continue;
+            };
+            if old.installed(&hash(&bytes)) {
+                let image = STANDARD.encode(&bytes);
+                let source = old.target;
+                out.insert(old.name, Picture { source, image });
+            }
+        }
+        Ok(out)
+    }
+}
 impl Media {
-    /// A loose file that may be replaced.
     fn item(&self, index: usize) -> Result<(&Asset, PathBuf)> {
         let a = self.files.get(index).ok_or("Chọn lại tài nguyên.")?;
-        if self.packed.contains_key(&index) {
-            return Err(PACKED.into());
-        }
         Ok((a, self.root.join(&a.name)))
+    }
+    fn relative(&self, path: &Path) -> Result<String> {
+        let name = path.strip_prefix(&self.root)?.to_string_lossy();
+        Ok(name.replace('\\', "/"))
+    }
+    fn bytes(&self, index: usize) -> Result<Vec<u8>> {
+        match self.packed.get(&index) {
+            Some(file) => file.read(),
+            None => read(&self.item(index)?.1, LIMIT),
+        }
     }
     pub fn font(&self, index: usize) -> Result<Font> {
         if let (Some(file), Some(a)) = (self.packed.get(&index), self.files.get(index)) {
@@ -307,78 +492,170 @@ impl Media {
         if a.mime.starts_with("font/") {
             return Err("Hãy mở bằng bộ xem font.".into());
         }
-        let b = match self.packed.get(&index) {
-            Some(file) => file.read()?,
-            None => read(&self.root.join(&a.name), LIMIT)?,
-        };
-        if a.mime.starts_with("image/") && !image(&a.mime, &b) {
+        let b = self.bytes(index)?;
+        if a.mime.starts_with("image/") && !is_picture(&a.name, &b) {
             return Err("Định dạng ảnh không hợp lệ hoặc đã đóng gói.".into());
         }
         Ok(
             serde_json::json!({"uri":format!("data:{};base64,{}",a.mime,STANDARD.encode(&b)),"digest":hash(&b)}),
         )
     }
-    pub fn package(&self, index: usize, expected: &str, encoded: String) -> Result<Vec<u8>> {
+    pub fn package(
+        &self,
+        index: usize,
+        store: &Path,
+        expected: &str,
+        encoded: String,
+    ) -> Result<Vec<u8>> {
         let (a, path) = self.item(index)?;
-        let original = read(&path, LIMIT)?;
-        if encoded.len() > LIMIT * 2 || hash(&original) != expected || !image(&a.mime, &original) {
+        let original = self.bytes(index)?;
+        if encoded.len() > LIMIT * 2
+            || hash(&original) != expected
+            || !is_picture(&a.name, &original)
+        {
             return Err(CONFLICT.into());
         }
+        // Made on top of an installed image, a package still has to fit a clean game.
+        // Without the folder, nothing was ever installed.
+        let record = match store.canonicalize() {
+            Ok(store) => Receipt::load(&store.join(hash(path.to_string_lossy().as_bytes())))?,
+            Err(_) => None,
+        };
+        let source = match record {
+            Some(old) if !self.packed.contains_key(&index) && old.installed(expected) => old.target,
+            _ => expected.into(),
+        };
         let data = STANDARD.decode(&encoded)?;
-        if !image(&a.mime, &data) || data.len() > LIMIT || original == data {
+        let target = hash(&data);
+        if !is_picture(&a.name, &data) || data.len() > LIMIT || original == data || target == source
+        {
             return Err("Kiểm tra định dạng, kích thước hoặc thay đổi ảnh.".into());
         }
         Ok(serde_json::to_vec(&ImagePatch {
             schema: 1,
             name: a.name.clone(),
-            source: expected.into(),
-            target: hash(&data),
+            source,
+            target,
             image: encoded,
         })?)
     }
-    // The patch never chooses the destination. The user must reselect the exact indexed image.
-    pub fn change(&self, index: usize, store: &Path, package: Option<&Path>) -> Result<()> {
-        let (a, path) = self.item(index)?;
-        let current = read(&path, LIMIT)?;
-        if !image(&a.mime, &current) {
-            return Err(CONFLICT.into());
-        }
+    /// The patch never chooses the destination. The user must reselect the exact
+    /// indexed image. Without a package, the original comes back.
+    pub fn change(&mut self, index: usize, store: &Path, package: Option<&Path>) -> Result<&Asset> {
         fs::create_dir_all(store)?;
         let store = store.canonicalize()?;
-        let record = store.join(hash(path.to_string_lossy().as_bytes()));
-        let digest = hash(&current);
-        let patch: ImagePatch =
-            serde_json::from_slice(&read(package.unwrap_or(&record), LIMIT * 2)?)?;
+        match package {
+            Some(file) => self.install(index, &store, file)?,
+            None => self.restore(index, &store)?,
+        }
+        Ok(&self.files[index])
+    }
+    fn install(&mut self, index: usize, store: &Path, package: &Path) -> Result<()> {
+        let patch: ImagePatch = serde_json::from_slice(&read(package, LIMIT * 2)?)?;
         let data = STANDARD.decode(&patch.image)?;
+        let (a, mut path) = self.item(index)?;
+        let current = self.bytes(index)?;
         if patch.schema != 1
-            || patch.name != a.name
-            || patch.source != digest
+            || !same(&patch.name, &a.name)
             || patch.target != hash(&data)
             || data.len() > LIMIT
-            || !image(&a.mime, &data)
+            || !is_picture(&a.name, &data)
+            || !is_picture(&a.name, &current)
         {
             return Err(CONFLICT.into());
         }
-        if package.is_some() {
-            let receipt = serde_json::to_vec(&ImagePatch {
-                schema: 1,
-                name: a.name.clone(),
-                source: patch.target,
-                target: digest,
-                image: STANDARD.encode(&current),
-            })?;
-            if record.try_exists()? {
-                let old: ImagePatch = serde_json::from_slice(&read(&record, LIMIT * 2)?)?;
-                if old.target != hash(&current)
-                    || old.name != a.name
-                    || STANDARD.decode(old.image)? != current
-                {
+        let mut missing = None;
+        if self.packed.contains_key(&index) {
+            let (file, folders) = beside(&self.root, &a.name)?;
+            path = file;
+            missing = Some(folders);
+        }
+        let digest = hash(&current);
+        let record = store.join(hash(path.to_string_lossy().as_bytes()));
+        let next = match Receipt::load(&record)? {
+            // An installed image gives way to the next one. The original stays known.
+            Some(old) if missing.is_none() && old.installed(&digest) => {
+                if patch.source != digest && patch.source != old.target {
                     return Err(CONFLICT.into());
                 }
+                Receipt {
+                    source: patch.target,
+                    earlier: digest,
+                    ..old
+                }
             }
-            replace(&record, &receipt, None)?;
+            // The only copy of another original.
+            Some(old) if !old.added && old.target != digest => {
+                return Err(CONFLICT.into());
+            }
+            _ => {
+                if patch.source != digest {
+                    return Err(CONFLICT.into());
+                }
+                let added = missing.is_some();
+                let image = if added {
+                    String::new()
+                } else {
+                    STANDARD.encode(&current)
+                };
+                Receipt {
+                    schema: 1,
+                    name: self.relative(&path)?,
+                    source: patch.target,
+                    earlier: String::new(),
+                    target: digest,
+                    image,
+                    added,
+                }
+            }
+        };
+        replace(&record, &serde_json::to_vec(&next)?, None)?;
+        let Some(missing) = missing else {
+            return replace(&path, &data, Some(&current));
+        };
+        add(store, &path, missing, &data)?;
+        let name = self.relative(&path)?;
+        let file = &mut self.files[index];
+        file.name = name;
+        file.over = file.archive.take();
+        self.hidden
+            .extend(self.packed.remove(&index).map(|p| (index, p)));
+        Ok(())
+    }
+    fn restore(&mut self, index: usize, store: &Path) -> Result<()> {
+        if self.packed.contains_key(&index) {
+            return Err(UNTOUCHED.into());
         }
-        replace(&path, &data, Some(&current))
+        let (a, path) = self.item(index)?;
+        let record = store.join(hash(path.to_string_lossy().as_bytes()));
+        let old = Receipt::load(&record)?.ok_or(NO_BACKUP)?;
+        let current = read(&path, LIMIT)?;
+        if old.schema != 1 || !same(&old.name, &a.name) || !old.installed(&hash(&current)) {
+            return Err(CONFLICT.into());
+        }
+        if old.added {
+            // The game must not be left without the image.
+            let original = self.hidden.get(&index).ok_or(LOST)?;
+            if !original.read().is_ok_and(|b| is_picture(&a.name, &b)) {
+                return Err(LOST.into());
+            }
+            fs::remove_file(&path)?;
+            // The image is gone either way. An empty folder does no harm.
+            let _ = Folders::load(store).tidy(&path);
+            let file = &mut self.files[index];
+            file.archive = file.over.take();
+            self.packed
+                .extend(self.hidden.remove(&index).map(|p| (index, p)));
+        } else {
+            let data = STANDARD.decode(&old.image)?;
+            if hash(&data) != old.target || !is_picture(&a.name, &data) {
+                return Err(CONFLICT.into());
+            }
+            replace(&path, &data, Some(&current))?;
+        }
+        // The original is back, so there is nothing left to undo.
+        fs::remove_file(&record)?;
+        Ok(())
     }
 }
 fn replace(path: &Path, bytes: &[u8], expected: Option<&[u8]>) -> Result<()> {

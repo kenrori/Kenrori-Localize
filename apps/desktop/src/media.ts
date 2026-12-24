@@ -8,7 +8,9 @@ export type Asset = {
   locale: string;
   group: string;
   mime: string;
+  /** The .rpa that holds this file, or the original that this loose file hides. */
   archive?: string;
+  over?: string;
 };
 export type Media = {
   token: string;

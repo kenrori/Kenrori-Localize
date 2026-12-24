@@ -488,17 +488,10 @@ fn packed_renpy_pictures_are_read_and_never_written() -> Result<()> {
     };
     let bytes = picture(pier)?;
     assert!(bytes.starts_with(b"\x89PNG") && bytes != picture(dusk)?);
-    // Image packages replace a loose file. There is none here.
-    let digest = media.load(pier)?["digest"].as_str().unwrap().to_string();
-    let other = b64.encode(picture(an)?);
-    assert!(media.package(pier, &digest, other).is_err());
-    assert!(media
-        .change(pier, &tmp.path().join("backups"), None)
-        .is_err());
     assert!(media.font(pier).is_err());
     assert_eq!(fs::read(game.join("stage.rpa"))?, fs::read(&packed)?);
     assert_eq!(fs::read_dir(&game)?.count(), 1);
-    // A loose file wins, as in the engine, and can be replaced as before.
+    // A loose file wins, as in the engine.
     fs::create_dir(game.join("scenes"))?;
     fs::write(game.join("scenes/Pier at dusk.png"), picture(an)?)?;
     let media = app.media(id, &root)?;
@@ -506,7 +499,231 @@ fn packed_renpy_pictures_are_read_and_never_written() -> Result<()> {
     assert_eq!(media.files.len(), 19);
     assert_eq!(loose.len(), 1);
     assert_eq!(loose[0].name, "game/scenes/Pier at dusk.png");
+    assert_eq!(loose[0].over.as_deref(), Some("game/stage.rpa"));
     Ok(())
+}
+/// A new image for a packed one stands beside the archive, and taking it away
+/// leaves the game folder as it was.
+#[test]
+fn packed_picture_is_replaced_by_a_loose_file_and_comes_back() -> Result<()> {
+    use base64::{prelude::BASE64_STANDARD as b64, Engine};
+    use kenrori_localize::media::Media;
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("Harbour");
+    let game = root.join("game");
+    let packed = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../crates/adapters/tests/renpy/stage.rpa");
+    fs::create_dir_all(&game)?;
+    fs::copy(&packed, game.join("stage.rpa"))?;
+    let mut app = Library::open(&tmp.path().join("db"))?;
+    let id = app.extract_game(&scan(&root)?.remove(0), "en", "vi")?;
+    let at = |m: &Media, name: &str| m.files.iter().position(|f| f.name == name).unwrap();
+    let look = |m: &Media, i: usize| -> Result<(Vec<u8>, String)> {
+        let value = m.load(i)?;
+        let raw = value["uri"].as_str().unwrap().split_once(',').unwrap().1;
+        Ok((b64.decode(raw)?, value["digest"].as_str().unwrap().into()))
+    };
+    let tree = || -> Vec<_> {
+        let mut found: Vec<_> = walk(&root).into_iter().collect();
+        found.sort();
+        found
+    };
+    let before = tree();
+    let store = tmp.path().join("backups");
+    let mut m = app.media(id, &root)?;
+    let pier = at(&m, "game/scenes/pier at dusk.png");
+    let (original, digest) = look(&m, pier)?;
+    let one = look(&m, at(&m, "game/sprites/an.png"))?.0;
+    let two = look(&m, at(&m, "game/tl/japanese/scenes/pier at dusk.png"))?.0;
+    let make = |m: &Media, from: &str, to: &[u8], name: &str| -> Result<std::path::PathBuf> {
+        let file = tmp.path().canonicalize()?.join(name);
+        fs::write(&file, m.package(pier, &store, from, b64.encode(to))?)?;
+        Ok(file)
+    };
+    // Nothing to go back to, a stale digest, no change.
+    assert!(m.change(pier, &store, None).is_err());
+    assert!(make(&m, &"0".repeat(64), &one, "stale").is_err());
+    assert!(make(&m, &digest, &original, "none").is_err());
+    let first = make(&m, &digest, &one, "one.klimage")?;
+    // The package names its image and is not taken for another one.
+    let other = at(&m, "game/sprites/an.png");
+    assert!(m.change(other, &store, Some(&first)).is_err());
+    assert_eq!(tree(), before);
+
+    let loose = game.join("scenes/pier at dusk.png");
+    let file = m.change(pier, &store, Some(&first))?;
+    assert_eq!(file.name, "game/scenes/pier at dusk.png");
+    assert_eq!(
+        (file.archive.as_deref(), file.over.as_deref()),
+        (None, Some("game/stage.rpa"))
+    );
+    assert_eq!(fs::read(&loose)?, one);
+    assert_eq!(look(&m, pier)?.0, one);
+    assert_eq!(fs::read(game.join("stage.rpa"))?, fs::read(&packed)?);
+
+    // The same after the app is opened again. The list keeps its order.
+    let mut m = app.media(id, &root)?;
+    assert_eq!(m.files.len(), 19);
+    assert_eq!(at(&m, "game/scenes/pier at dusk.png"), pier);
+    assert_eq!(m.files[pier].over.as_deref(), Some("game/stage.rpa"));
+    // A better version, made on top of the installed one, also fits a clean game.
+    let second = make(&m, &look(&m, pier)?.1, &two, "two.klimage")?;
+    let patch: serde_json::Value = serde_json::from_slice(&fs::read(&second)?)?;
+    assert_eq!(patch["source"], digest);
+    assert!(make(&m, &look(&m, pier)?.1, &original, "back").is_err());
+    m.change(pier, &store, Some(&second))?;
+    assert_eq!(fs::read(&loose)?, two);
+    // The first package again, then back to the archive.
+    m.change(pier, &store, Some(&first))?;
+    m.change(pier, &store, None)?;
+    assert_eq!(tree(), before);
+    assert_eq!(look(&m, pier)?.0, original);
+    assert_eq!(m.files[pier].archive.as_deref(), Some("game/stage.rpa"));
+    assert_eq!(fs::read_dir(&store)?.count(), 0);
+
+    // Two images share the new folder. The last one to go takes it along.
+    let bo = at(&m, "game/sprites/bo_body.png");
+    let an = at(&m, "game/sprites/an.png");
+    for i in [bo, an] {
+        let digest = look(&m, i)?.1;
+        let file = tmp.path().canonicalize()?.join(format!("{i}.klimage"));
+        fs::write(&file, m.package(i, &store, &digest, b64.encode(&original))?)?;
+        m.change(i, &store, Some(&file))?;
+    }
+    m.change(bo, &store, None)?;
+    assert_eq!(fs::read(game.join("sprites/an.png"))?, original);
+    let mut m = app.media(id, &root)?;
+    m.change(an, &store, None)?;
+    assert_eq!(tree(), before);
+    assert_eq!(fs::read_dir(&store)?.count(), 0);
+
+    // The image and the translated text do not get in each other's way.
+    let title = app.open_project(id)?.entries;
+    let line = title.iter().find(|e| e.text == "You came.").unwrap();
+    let edit = json!({"id":line.id,"revision":0,"translation":"Cậu đến rồi.","reviewed":true});
+    let save = json!({"action":"save","edits":[edit]});
+    app.editor(id, serde_json::from_value(save)?)?;
+    m.change(pier, &store, Some(&second))?;
+    app.native_patch(id, &root, "install", None)?;
+    let mut m = app.media(id, &root)?;
+    m.change(pier, &store, None)?;
+    assert!(!loose.exists());
+    app.native_patch(id, &root, "remove", None)?;
+
+    // Another tool changed the image. Leave it.
+    m.change(pier, &store, Some(&first))?;
+    fs::write(&loose, "mod")?;
+    assert!(m.change(pier, &store, None).is_err());
+    assert!(m.change(pier, &store, Some(&second)).is_err());
+    assert_eq!(fs::read(&loose)?, b"mod");
+    // Someone deleted it. The archive counts again.
+    fs::remove_file(&loose)?;
+    let mut m = app.media(id, &root)?;
+    assert!(m.change(pier, &store, None).is_err());
+    // A folder of the player stays, whatever the case of its name.
+    fs::remove_dir(game.join("scenes"))?;
+    fs::create_dir(game.join("Scenes"))?;
+    fs::write(game.join("Scenes/note.txt"), "mine")?;
+    let file = m.change(pier, &store, Some(&first))?;
+    assert_eq!(file.name, "game/Scenes/pier at dusk.png");
+    let mut m = app.media(id, &root)?;
+    let moved = at(&m, "game/Scenes/pier at dusk.png");
+    // The archive is gone, so the loose image is the only one left.
+    fs::rename(game.join("stage.rpa"), tmp.path().join("aside"))?;
+    assert!(m.change(moved, &store, None).is_err());
+    fs::rename(tmp.path().join("aside"), game.join("stage.rpa"))?;
+    m.change(moved, &store, None)?;
+    assert_eq!(fs::read(game.join("Scenes/note.txt"))?, b"mine");
+    assert_eq!(fs::read_dir(game.join("Scenes"))?.count(), 1);
+    // A file that appeared after the list was made is not written over.
+    fs::write(game.join("Scenes/Pier at dusk.png"), "new")?;
+    let index = m
+        .files
+        .iter()
+        .position(|f| f.archive.is_some() && f.name.ends_with("Scenes/pier at dusk.png"));
+    assert!(m.change(index.unwrap(), &store, Some(&first)).is_err());
+    assert_eq!(fs::read(game.join("Scenes/Pier at dusk.png"))?, b"new");
+    Ok(())
+}
+/// What the translator sees in the game is what a player gets from the package.
+#[test]
+fn translated_pictures_travel_with_the_text() -> Result<()> {
+    use base64::{prelude::BASE64_STANDARD as b64, Engine};
+    let tmp = tempfile::tempdir()?;
+    let packed = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../crates/adapters/tests/renpy/stage.rpa");
+    let copy = |name: &str| -> Result<std::path::PathBuf> {
+        let root = tmp.path().join(name);
+        fs::create_dir_all(root.join("game"))?;
+        fs::copy(&packed, root.join("game/stage.rpa"))?;
+        Ok(root)
+    };
+    let (mine, other, player) = (copy("Mine")?, copy("Other")?, copy("Player")?);
+    let store = tmp.path().join("backups");
+    let mut app = Library::open(&tmp.path().join("db"))?;
+    let id = app.extract_game(&scan(&mine)?.remove(0), "en", "vi")?;
+    let second = app.extract_game(&scan(&other)?.remove(0), "en", "vi")?;
+    assert!(app.pictures(id, &store)?.is_empty());
+    let entries = app.open_project(id)?.entries;
+    let line = entries.iter().find(|e| e.text == "You came.").unwrap();
+    let edit = json!({"id":line.id,"revision":0,"translation":"Cậu đến rồi.","reviewed":true});
+    let save = json!({"action":"save","edits":[edit]});
+    app.editor(id, serde_json::from_value(save)?)?;
+    let names = ["game/scenes/pier at dusk.png", "game/sprites/an.png"];
+    let mut m = app.media(id, &mine)?;
+    let at = names.map(|n| m.files.iter().position(|f| f.name == n).unwrap());
+    let raw = |i: usize| -> Result<(String, String)> {
+        let value = m.load(at[i])?;
+        let uri = value["uri"].as_str().unwrap().split_once(',').unwrap().1;
+        Ok((uri.into(), value["digest"].as_str().unwrap().into()))
+    };
+    let originals = [raw(0)?, raw(1)?];
+    for (i, index) in at.into_iter().enumerate() {
+        let file = tmp.path().canonicalize()?.join(format!("{i}.klimage"));
+        let image = originals[1 - i].0.clone();
+        fs::write(&file, m.package(index, &store, &originals[i].1, image)?)?;
+        m.change(index, &store, Some(&file))?;
+    }
+    let images = app.pictures(id, &store)?;
+    assert_eq!(images.keys().map(String::as_str).collect::<Vec<_>>(), names);
+    assert_eq!(images[names[0]].source, originals[0].1);
+    // Another copy of the game has none of them.
+    assert!(app.pictures(second, &store)?.is_empty());
+
+    let patch = app
+        .package(id, "P1", "Thử", true, true)?
+        .with_images(images)?;
+    localize_patcher::install(&player, &patch)?;
+    for (i, name) in names.iter().enumerate() {
+        let want = b64.decode(&originals[1 - i].0)?;
+        assert_eq!(fs::read(player.join(name))?, want);
+        assert_eq!(fs::read(mine.join(name))?, want);
+    }
+    localize_patcher::remove(&player)?;
+    assert_eq!(fs::read_dir(player.join("game"))?.count(), 1);
+    // The translator's own copy already has loose pictures. They are not touched.
+    let error = localize_patcher::install(&mine, &patch)
+        .unwrap_err()
+        .to_string();
+    assert!(error.contains(names[0]), "{error}");
+    // Changed or taken off by hand, a picture does not go into the package.
+    fs::write(mine.join(names[0]), "mod")?;
+    m.change(at[1], &store, None)?;
+    assert!(app.pictures(id, &store)?.is_empty());
+    Ok(())
+}
+fn walk(folder: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut out = vec![];
+    for entry in fs::read_dir(folder).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            out.push((path.clone(), vec![]));
+            out.extend(walk(&path));
+        } else {
+            out.push((path.clone(), fs::read(&path).unwrap()));
+        }
+    }
+    out
 }
 #[test]
 fn steam_multiple_libraries_and_portable_opt_in() -> Result<()> {

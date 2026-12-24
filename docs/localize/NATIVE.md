@@ -40,7 +40,7 @@ Mở **Visual Novel → Tài nguyên → Đọc tài nguyên** rồi chọn lạ
 - Cảnh không đặt nền riêng dùng nền và nhân vật tại câu nhảy tới cảnh đó. Nếu nhiều câu cùng nhảy tới, lấy câu đầu tiên.
 - Kích thước khung và hộp thoại lấy từ gui.rpyc khi game không có gui.rpy.
 - Giới hạn 16 MiB mỗi tệp và 60.000 tệp trong gói, ưu tiên ảnh và font trước âm thanh.
-- **Việt hóa ảnh** mở và đọc chữ được ảnh trong .rpa. Chưa xuất, cài hoặc khôi phục gói ảnh cho các ảnh này.
+- **Việt hóa ảnh** xuất, cài và khôi phục được ảnh trong .rpa, xem [phần dưới](#việt-hóa-ảnh-trong-rpa).
 - Chưa hiện ảnh tạo bằng mã, video và AVIF. Có thể chọn ảnh thủ công trong **Tài nguyên**.
 
 Kiểm chứng:
@@ -49,6 +49,24 @@ Kiểm chứng:
 - The Question, 75 câu thoại và lựa chọn đều có nền, 53 câu có nhân vật đều tìm thấy ảnh. Tutorial, 871 câu, 146 câu xác định được nền và 145 câu tìm thấy ảnh, 301 trong 319 câu có nhân vật hoặc hình minh họa tìm thấy ảnh. Phần còn lại là chữ, màu và ảnh ghép.
 - Gói thử 33.004 tệp nhỏ, gõ bản dịch trong Chromium không có tác vụ dài quá 50 ms.
 - `crates/adapters/tests/renpy/stage.rpa` chứa hình tự vẽ cho kiểm thử. Có ca tệp trùng tên, đường dẫn thoát thư mục, gói định dạng riêng và gói bị cắt sau khi lập danh sách.
+
+### Việt hóa ảnh trong .rpa
+
+Ren’Py dùng tệp rời trước tệp cùng tên trong gói. Ứng dụng đặt ảnh mới thành tệp rời đúng tên cạnh .rpa, không ghi vào .rpa.
+
+- **Xuất gói ảnh** tạo tệp .klimage rồi hỏi có cài luôn không. **Cài gói ảnh** kiểm tra SHA-256 của ảnh gốc trong gói trước khi ghi.
+- **Khôi phục ảnh gốc** gỡ tệp rời do ứng dụng thêm và thư mục trống do ứng dụng tạo. Tệp đã bị công cụ khác sửa thì giữ nguyên và báo lỗi.
+- Sửa tiếp một ảnh đã cài thì gói mới vẫn đối chiếu với ảnh gốc của game.
+- **Đóng gói → Kèm N ảnh đã Việt hóa đang cài trong game** đưa các ảnh này vào ZIP cho người chơi. Mặc định tắt. Ảnh đã bị sửa ngoài ứng dụng không được đưa vào. Tối đa 16 MiB mỗi ảnh, 80 MiB cho cả gói ở dạng base64.
+- Patcher so ảnh gốc của người chơi trước khi ghi. Sai bản game thì dừng, chưa ghi gì. Gỡ bản dịch thì ảnh cũng về như cũ. Chỉ nhận tên ảnh trong game/, không nhận thư mục lưu game hay đường dẫn thoát ra ngoài.
+- ZIP kèm ảnh chỉ có cho Ren’Py và cần bản game chưa cài ảnh rời. Đổi sang tiếng gốc trong game không đổi ảnh. Game bật `config.force_archives` sẽ bỏ qua tệp rời.
+
+Kiểm chứng:
+
+- The Question đóng thành .rpa, chạy bằng Ren’Py 8.1.3 trên Linux. Thay một nền và một nhân vật, engine nạp đúng hai ảnh mới. Khôi phục xong, khung hình trùng từng điểm ảnh với lúc đầu và thư mục game như cũ.
+- Cài gói cho người chơi lên một bản game sạch bằng Patcher bản Linux. Khung hình trùng với bản của người dịch. Gỡ xong trùng với bản gốc.
+- `crates/patcher/tests/renpy.rs` và `apps/desktop/src-tauri/tests/studio.rs` có ca sai bản game, tệp bị sửa, mất điện giữa chừng, đổi danh sách ảnh giữa hai phiên bản và tên tệp độc hại.
+- Chưa thử game thương mại, chưa chạy trên Windows.
 
 ### Nhân vật nhiều lớp trong khung Visual Novel
 

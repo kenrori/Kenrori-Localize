@@ -157,7 +157,9 @@ translate japanese strings:
             .join("../../../crates/adapters/tests/renpy/stage.rpa"),
         packed.join("game/stage.rpa"),
     )?;
-    let mut media = None;
+    let mut media: Option<kenrori_localize::media::Media> = None;
+    let images = temp.path().join("image-backups");
+    let picture = temp.path().canonicalize()?.join("translation.klimage");
     let unity = kenrori_localize::UnityTools::default();
     let mut next_font = 0;
     let mut exchange = Vec::new();
@@ -182,10 +184,27 @@ translate japanese strings:
                 args["height"].as_u64().unwrap() as usize,
                 args["pixels"].as_str().unwrap()
             )?),
+            // Without the dialogs: "export" keeps the package that "install" picks.
             "image_patch" => {
-                assert_eq!(args["action"], "export");
-                assert!(args["image"].as_str().unwrap().starts_with("iVBOR"));
-                json!(true)
+                let action = args["action"].as_str().unwrap();
+                let index = args["index"].as_u64().unwrap() as usize;
+                let image = args["image"].as_str().unwrap();
+                if action == "export" {
+                    assert!(image.starts_with("iVBOR"));
+                }
+                match (&mut media, action) {
+                    (Some(m), "export") => {
+                        let digest = args["digest"].as_str().unwrap();
+                        fs::write(&picture, m.package(index, &images, digest, image.into())?)?;
+                        json!({"done":action})
+                    }
+                    (Some(m), _) => {
+                        let package = (action == "install").then_some(&*picture);
+                        json!({"done":action,"file":m.change(index, &images, package)?})
+                    }
+                    (None, "export") => json!({"done":action}),
+                    _ => panic!("{action}"),
+                }
             }
             "edition" => json!(app.edition(id(), args["target"].as_str().unwrap())?),
             "export_catalog" => json!(!app
@@ -217,9 +236,13 @@ translate japanese strings:
                 assert!(args["width"].as_i64().is_some_and(|n| n > 0));
                 json!("こんにちは！")
             }
+            "game_pictures" => json!(app.pictures(id(), &images)?.len()),
             "build_package" => {
                 assert_eq!(args["rights"], true);
                 assert_eq!(args["reviewed"], false);
+                if args["extras"]["images"] == true {
+                    assert_eq!(app.pictures(id(), &images)?.len(), 1);
+                }
                 json!(1)
             }
             "models" => json!(["fixture"]),

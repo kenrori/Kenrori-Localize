@@ -1058,7 +1058,9 @@ export function Novel({
           p={p}
           media={media}
           close={() => open(false)}
-          refresh={() => load({ ...media })}
+          refresh={(index, file) =>
+            load({ ...media, files: media.files.map((a, i) => (i === index ? file : a)) })
+          }
         />
       )}
     </>

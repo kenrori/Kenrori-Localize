@@ -215,7 +215,7 @@ nav button {
   background: var(--tint);
   color: var(--accent);
 }
-nav small {
+nav > button > small {
   font-size: 12px;
   background: var(--bg);
   min-width: 22px;
