@@ -44,7 +44,7 @@ type Profile = {
   counts?: Record<string, number>;
 };
 type Finding = {
-  compare?: boolean;
+  compare?: string[];
   name?: string;
   profile?: Profile;
   error?: string;
@@ -58,6 +58,76 @@ function name(game: Scan) {
   return path.at(-1) || game.root;
 }
 const format = (n: number) => n.toLocaleString("vi-VN");
+function GameLocales({
+  locales,
+  counts,
+  source,
+  pick,
+  compare,
+  change,
+  busy,
+}: {
+  locales: string[];
+  counts?: Record<string, number>;
+  source: string;
+  pick?: (code: string) => void;
+  compare: string[];
+  change: (codes: string[]) => void;
+  busy: boolean;
+}) {
+  return (
+    <fieldset className="game-locales">
+      <legend>Ngôn ngữ có trong game · {locales.length}</legend>
+      <small>
+        {pick && "Chọn ngôn ngữ để dịch từ đó. "}Đánh dấu tối đa 5 ngôn ngữ khác để xem kèm.
+      </small>
+      <ul>
+        {locales.map((code) => {
+          const chosen = code.toLowerCase() === source.toLowerCase();
+          return (
+            <li key={code}>
+              <span>
+                <b>{languages[code] ?? code}</b>
+                <small>
+                  {code}
+                  {counts?.[code] ? " · " + format(counts[code]) + " câu" : ""}
+                </small>
+              </span>
+              {pick && (
+                <button
+                  aria-label={"Dịch từ " + code}
+                  aria-pressed={chosen}
+                  disabled={busy}
+                  onClick={() => pick(code)}
+                >
+                  {chosen ? "Nguồn" : "Dịch từ"}
+                </button>
+              )}
+              <label>
+                <input
+                  type="checkbox"
+                  aria-label={"Xem kèm " + code}
+                  checked={compare.includes(code)}
+                  disabled={
+                    busy || chosen || (compare.length >= 5 && !compare.includes(code))
+                  }
+                  onChange={(e) =>
+                    change(
+                      e.target.checked
+                        ? [...compare, code]
+                        : compare.filter((l) => l !== code),
+                    )
+                  }
+                />
+                Xem kèm
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+    </fieldset>
+  );
+}
 function Evidence({
   profile,
   problem,
@@ -104,21 +174,6 @@ function Evidence({
         </div>
         <span>{format(checked)} chuỗi đã kiểm tra</span>
       </div>
-      {!!profile.locales?.length && (
-        <p>
-          Phát hiện ngôn ngữ đối chiếu · {profile.locales.join(" · ")}. Chọn trong Tham khảo
-          sau khi trích xuất.
-        </p>
-      )}
-      {!!Object.keys(profile.localeCounts ?? {}).length && (
-        <div className="signals">
-          {Object.entries(profile.localeCounts ?? {}).map(([l, n]) => (
-            <small key={l}>
-              {l.toUpperCase()} · {format(n)} mục phát hiện
-            </small>
-          ))}
-        </div>
-      )}
       {Boolean(samples.length) && (
         <div className="samples">
           {samples.map((s, i) => (
@@ -252,6 +307,9 @@ export function ScanDialog({
   }, [index]);
   const source = result.source ?? result.profile?.code ?? "";
   const target = result.target ?? "vi";
+  const locales = result.profile?.locales ?? [];
+  const others = locales.filter((l) => l.toLowerCase() !== source.toLowerCase());
+  const compare = (result.compare ?? others.slice(0, 3)).filter((l) => others.includes(l));
   const same = !!source && source.toLowerCase() === target.toLowerCase();
   const waiting = game?.capabilities.extract && !result.profile && !result.error;
   const disabled = busy || waiting || !validCode(source) || !validCode(target) || same;
@@ -283,9 +341,7 @@ export function ScanDialog({
                   source,
                   target,
                   result.name?.trim(),
-                  result.compare
-                    ? result.profile?.locales?.filter((l) => l !== source)
-                    : undefined,
+                  compare,
                 )
               }
             >
@@ -351,15 +407,22 @@ export function ScanDialog({
                     onChange={(e) => remember(index, { name: e.target.value })}
                   />
                 </label>
-                {!!result.profile?.locales?.length && (
-                  <label className="tick">
-                    <input
-                      type="checkbox"
-                      checked={!!result.compare}
-                      onChange={(ev) => remember(index, { compare: ev.target.checked })}
-                    />
-                    Mở tối đa 5 cột đối chiếu khớp dữ liệu khi trích xuất
-                  </label>
+                {!!locales.length && (
+                  <GameLocales
+                    locales={locales}
+                    counts={result.profile?.localeCounts}
+                    source={source}
+                    // Other engines read the source from the main data folder.
+                    pick={
+                      ["unity", "html5", "cocos2dx"].includes(game.engine)
+                        ? (source) =>
+                            remember(index, { source, reset: (result.reset ?? 0) + 1 })
+                        : undefined
+                    }
+                    compare={compare}
+                    change={(compare) => remember(index, { compare })}
+                    busy={busy}
+                  />
                 )}
                 <Evidence
                   profile={result.profile}

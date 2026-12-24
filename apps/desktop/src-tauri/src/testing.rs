@@ -131,6 +131,9 @@ impl Library {
             .get("unity_scan")
             .and_then(|s| s["skipped"].as_u64())
             .unwrap_or_default();
+        // Compiled Ren'Py scripts in a private format.
+        let unread = p.extra.get("unread").and_then(Value::as_array);
+        let skipped = skipped + unread.map_or(0, |v| v.len() as u64);
         let build = p
             .extra
             .get("build_id")

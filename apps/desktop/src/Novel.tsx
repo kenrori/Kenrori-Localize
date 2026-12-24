@@ -1,3 +1,5 @@
+import { areas, within, type Area } from "./Areas";
+import { LocaleMenu } from "./GameLocales";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -140,10 +142,21 @@ type Props = {
   focus: boolean;
   update: (v: View, e: Entry) => void;
 };
-export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, update }: Props) {
+export function Novel({
+  p,
+  v,
+  e,
+  blocked,
+  draft,
+  go,
+  hidden,
+  files,
+  focus,
+  update,
+}: Props) {
   const [query, filter] = useState(""),
-    [menu, menus] = useState(false),
-    [original, show] = useState(false);
+    [part, limit] = useState<Area>("all"),
+    [shown, show] = useState("target");
   const [media, load] = useState<Media>(),
     [assets, open] = useState(false),
     [tab, switchTo] = useState(0);
@@ -190,7 +203,7 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
   }, [v.entries]);
   const scene = groups.get(key) ?? [e],
     at = scene.indexOf(e),
-    last = useReveal(key + menu + query);
+    last = useReveal(key + part + query);
   const scenes = useMemo(() => {
     const result = [];
     const q = query.toLowerCase().trim();
@@ -198,7 +211,7 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
       const allowed = safe && k === key ? rows.slice(0, at + 1) : rows;
       const matches = allowed.filter(
         (r) =>
-          (!menu || !!r.menuHint || r.category === "Giao diện") &&
+          (within(r, part) || (part === "interface" && !!r.menuHint)) &&
           (!q ||
             [title(r), r.file, r.text, r.translation, r.speaker].some((s) =>
               s?.toLowerCase().includes(q),
@@ -214,7 +227,7 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
       if (safe && k === key) break;
     }
     return result;
-  }, [groups, key, query, menu, safe, at, v.notices]);
+  }, [groups, key, query, part, safe, at, v.notices]);
   const visible = scenes.findIndex((g) => g.k === key);
   const start = Math.max(0, visible - 60);
   const nearby = scene.slice(Math.max(0, at - 3), at + (safe ? 1 : 5));
@@ -252,9 +265,17 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
   const f = Object.fromEntries(
     fields.map(([k, , lo, hi]) => [k, clamp(layout[k] ?? defaults[k], lo, hi)]),
   );
+  const column = v.studio?.columns.find((c) => c.id === shown);
+  const original = shown === "source" || !!column;
   const text = (r: Entry) =>
-    spoken(original ? r.text : (r === e ? draft : r.translation) || r.text);
-  const current = original ? p.source : p.target;
+    spoken(
+      column
+        ? column.rows[r.id] || column.conflicts?.[r.id] || r.text
+        : original
+          ? r.text
+          : (r === e ? draft : r.translation) || r.text,
+    );
+  const current = column ? column.language : original ? p.source : p.target;
   const background = art[key + "bg"] ?? locate(media, e.scene?.bg, current);
   const sprite = art[key + "sprite"] ?? locate(media, e.scene?.sprite, current);
   const track = art[e.id + "audio"] ?? locate(media, e.scene?.voice, current, true);
@@ -471,12 +492,16 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
             onChange={(ev) => filter(ev.target.value)}
           />
           <div className="vn-modes">
-            <button aria-pressed={!menu} onClick={() => menus(false)}>
-              Tất cả
-            </button>
-            <button aria-pressed={menu} onClick={() => menus(true)}>
-              Giao diện
-            </button>
+            {areas.slice(0, 3).map(([key, label, hint]) => (
+              <button
+                key={key}
+                title={hint}
+                aria-pressed={part === key}
+                onClick={() => limit(key)}
+              >
+                {label}
+              </button>
+            ))}
           </div>
           <div className="scene-list" ref={last}>
             {scenes.slice(start, start + 160).map(({ k, rows, done, qa }) => (
@@ -553,13 +578,25 @@ export function Novel({ p, v, e, blocked, draft, go, hidden, files, focus, updat
               </option>
             ))}
           </select>
-          <button
-            onClick={() => show(!original)}
-            title="Chuyển nguyên văn và bản dịch"
-            aria-pressed={original}
+          <select
+            value={column || shown === "source" ? shown : "target"}
+            aria-label="Ngôn ngữ trên khung"
+            onChange={(ev) => show(ev.target.value)}
           >
-            {current.toUpperCase()} · {original ? "Gốc" : "Dịch"}
-          </button>
+            <option value="target">{p.target.toUpperCase()} · Bản dịch</option>
+            <option value="source">{p.source.toUpperCase()} · Gốc</option>
+            {v.studio?.columns.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.language.toUpperCase()} · Tham khảo
+              </option>
+            ))}
+          </select>
+          <LocaleMenu
+            id={p.id}
+            view={v}
+            disabled={blocked || busy}
+            update={(view) => update(view, view.entries.find((r) => r.id === e.id) ?? e)}
+          />
           <button
             title="Câu trước"
             disabled={!pos || blocked}

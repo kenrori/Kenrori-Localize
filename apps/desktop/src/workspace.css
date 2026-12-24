@@ -1324,3 +1324,126 @@ kbd svg {
     grid-template-columns: 1fr 1fr;
   }
 }
+.langs > span {
+  white-space: nowrap;
+}
+.langs.many .lang-name {
+  display: none;
+}
+@media (max-width: 1150px) {
+  .langs.compared .lang-name {
+    display: none;
+  }
+}
+.references {
+  margin: 12px 0;
+  display: grid;
+  gap: 6px;
+  max-height: 24vh;
+  overflow: auto;
+  flex: none;
+}
+.references > div {
+  display: grid;
+  grid-template-columns: 62px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+}
+.references dd {
+  margin: 0;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.references .differs {
+  color: var(--muted);
+}
+.locale-menu {
+  position: relative;
+  flex: none;
+}
+.locale-list {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  display: grid;
+  gap: 11px;
+  width: max-content;
+  max-width: min(320px, 80vw);
+  max-height: 56vh;
+  overflow: auto;
+  padding: 15px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 14px 40px #0008;
+  font-size: 14px;
+}
+.locale-list label .locale {
+  margin-left: auto;
+}
+.locale-list small {
+  color: var(--muted);
+}
+.area-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px var(--gutter);
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+}
+.areas,
+.area-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.area-bar button {
+  gap: 5px;
+  padding: 5px 8px;
+  min-height: 32px;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid transparent;
+  color: var(--muted);
+}
+.area-actions button {
+  border-color: var(--border);
+}
+.area-bar button[aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: var(--border);
+}
+.area-bar button:disabled {
+  opacity: 0.55;
+}
+.area-bar button svg {
+  width: 15px;
+  height: 15px;
+}
+.area-bar small {
+  font-size: 12px;
+}
+@media (max-width: 1500px) {
+  .area-bar button {
+    padding-inline: 7px;
+  }
+  .area-actions svg {
+    display: none;
+  }
+}
+.area-bar > small {
+  flex-basis: 100%;
+}
+.twins {
+  width: 100%;
+  margin-top: 10px;
+}

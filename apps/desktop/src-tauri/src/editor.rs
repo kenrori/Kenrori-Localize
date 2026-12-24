@@ -90,8 +90,25 @@ impl Library {
         let rows = match command {
             Command::Page { from, query, todo } => {
                 let (mut entries, next) = self.0.page(id, from, &query, todo)?;
+                let locales = self.0.studio(id)?.locales;
+                // The languages switched on for this project, beside each line.
+                let others: BTreeMap<_, Vec<_>> = entries
+                    .iter()
+                    .map(|e| {
+                        let find = |key: &str, lang: &String| {
+                            let text = e.extra.get(key)?.get(lang)?.as_str()?.to_owned();
+                            Some(json!([lang, text, key == "parallel_warning"]))
+                        };
+                        let row = locales.iter().filter_map(|lang| {
+                            find("parallel", lang).or_else(|| find("parallel_warning", lang))
+                        });
+                        (e.id.clone(), row.collect())
+                    })
+                    .collect();
                 let notices = redact(&self.0.engine(id)?, &mut entries);
-                return Ok(json!({"entries":entries,"notices":notices,"next":next}));
+                return Ok(
+                    json!({"entries":entries,"notices":notices,"next":next,"others":others}),
+                );
             }
             Command::QuickDraft { write, discard } => {
                 return self.0.quick_draft(id, write, discard.unwrap_or(false))

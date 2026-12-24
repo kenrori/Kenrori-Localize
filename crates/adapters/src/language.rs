@@ -202,7 +202,9 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
     let mut probe = Probe::default();
     let mut locales = BTreeSet::new();
     let skipped = if engine == "unity" {
-        text::unity::inspect(root, &mut probe)?
+        let skipped = text::unity::inspect(root, &mut probe)?;
+        locales.extend(probe.languages.keys().cloned());
+        skipped
     } else {
         let mut project = match engine {
             "rpgmaker_mv" | "rpgmaker_mz" => clean_extract(root, engine, "und", "vi")?,
@@ -240,7 +242,19 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
             }
             probe.observe(&e.text);
         }
-        0
+        let unread = project.extra.get("unread").and_then(Value::as_array);
+        let unread: Vec<_> = unread
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        for file in unread.iter().take(localize_core::UnityScan::MAX_DETAILS) {
+            probe.details.push(localize_core::SkippedFile {
+                file: format!("{file}c"),
+                reason: "Kịch bản dùng định dạng riêng".into(),
+            });
+        }
+        unread.len()
     };
     let mut report = probe.finish(skipped);
     if !locales.is_empty() {

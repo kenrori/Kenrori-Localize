@@ -41,7 +41,10 @@ fn decode(raw: &[u8], n: usize, flags: usize) -> Result<Vec<u8>> {
     }
     Ok(data)
 }
-pub(super) fn unpack(raw: &[u8]) -> Result<Option<Vec<u8>>> {
+/// Unpacked bytes and the serialized files inside them. The list is empty when
+/// the container does not describe its contents.
+pub(super) type Unpacked = (Vec<u8>, Vec<std::ops::Range<usize>>);
+pub(super) fn unpack(raw: &[u8]) -> Result<Option<Unpacked>> {
     let mut c = Cursor::new(raw);
     if !raw.starts_with(b"UnityFS\0")
         && !raw.starts_with(b"UnityWeb\0")
@@ -81,9 +84,9 @@ pub(super) fn unpack(raw: &[u8]) -> Result<Option<Vec<u8>>> {
         return if raw.starts_with(b"UnityWeb") && body.len() >= 13 {
             let mut data = body[..5].to_vec();
             data.extend_from_slice(&body[13..]);
-            Ok(Some(decode(&data, plain, 1)?))
+            Ok(Some((decode(&data, plain, 1)?, vec![])))
         } else {
-            Ok(Some(decode(body, plain, 0)?))
+            Ok(Some((decode(body, plain, 0)?, vec![])))
         };
     }
     let size = u64::from_be_bytes(bytes(&mut c, 8)?.try_into()?);
@@ -126,7 +129,7 @@ fn aligned_2019(revision: &[u8]) -> bool {
         .is_some_and(|patch| patch >= 15)
 }
 
-fn blocks(mut c: Cursor<&[u8]>, packed: usize, plain: usize, flags: usize) -> Result<Vec<u8>> {
+fn blocks(mut c: Cursor<&[u8]>, packed: usize, plain: usize, flags: usize) -> Result<Unpacked> {
     let header = if flags & 128 != 0 {
         let raw = *c.get_ref();
         let (body, meta) = raw.split_at(raw.len().checked_sub(packed).ok_or(INVALID)?);
@@ -156,7 +159,35 @@ fn blocks(mut c: Cursor<&[u8]>, packed: usize, plain: usize, flags: usize) -> Re
         let method = u16::from_be_bytes(bytes(&mut h, 2)?.try_into()?);
         result.extend(decode(bytes(&mut c, packed)?, n, method.into())?);
     }
-    Ok(result)
+    let files = nodes(&mut h, result.len()).unwrap_or_default();
+    Ok((result, files))
+}
+
+fn nodes(h: &mut Cursor<&[u8]>, size: usize) -> Result<Vec<std::ops::Range<usize>>> {
+    let count = int(h)?;
+    if count > 65536 {
+        return Err(INVALID.into());
+    }
+    let mut files = vec![];
+    for _ in 0..count {
+        let start = u64::from_be_bytes(bytes(h, 8)?.try_into()?) as usize;
+        let len = u64::from_be_bytes(bytes(h, 8)?.try_into()?) as usize;
+        let end = start.checked_add(len).filter(|v| *v <= size);
+        let end = end.ok_or(INVALID)?;
+        bytes(h, 4)?;
+        let mut name = vec![];
+        loop {
+            match bytes(h, 1)?[0] {
+                0 => break,
+                b => name.push(b.to_ascii_lowercase()),
+            }
+        }
+        // Raw texture, mesh and audio streams never carry text.
+        if !name.ends_with(b".ress") && !name.ends_with(b".resource") {
+            files.push(start..end);
+        }
+    }
+    Ok(files)
 }
 #[test]
 fn lz4_end_metadata_and_limits() {
@@ -176,7 +207,7 @@ fn lz4_end_metadata_and_limits() {
     raw.resize(48, 0);
     raw.extend(compressed);
     raw.extend(h);
-    assert_eq!(unpack(&raw).unwrap().unwrap(), text);
+    assert_eq!(unpack(&raw).unwrap().unwrap().0, text);
     let mut truncated = raw.clone();
     truncated.remove(48);
     truncated[16..24].copy_from_slice(&((size - 1) as u64).to_be_bytes());
@@ -216,6 +247,6 @@ fn unityfs_v6_before_and_after_2019_header_alignment() {
         raw.resize(offset, 0);
         raw.extend(&packed);
         raw.extend(payload);
-        assert_eq!(unpack(&raw).unwrap().unwrap(), payload, "{revision}");
+        assert_eq!(unpack(&raw).unwrap().unwrap().0, payload, "{revision}");
     }
 }

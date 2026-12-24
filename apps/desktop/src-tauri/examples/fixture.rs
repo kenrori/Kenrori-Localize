@@ -81,6 +81,75 @@ Heal 100 HP[p]"##,
         port.join("StreamingAssets/menu.json"),
         r#"["开始游戏","欢迎来到夜港","读取存档","你准备好出发了吗？"]"#,
     )?;
+    let isles = samples.join("Đảo đa ngữ/Isles_Data");
+    fs::create_dir_all(isles.join("StreamingAssets/lang"))?;
+    fs::write(isles.join("globalgamemanagers"), "sample")?;
+    for (code, texts) in [
+        ("en", ["New Game", "Where am I?", "You found {0} coins."]),
+        (
+            "ja",
+            ["はじめから", "ここはどこ？", "コインを{0}枚見つけた。"],
+        ),
+        (
+            "fr",
+            [
+                "Nouvelle partie",
+                "Où suis-je ?",
+                "Vous avez trouvé {0} pièces.",
+            ],
+        ),
+        ("zh-CN", ["新游戏", "我在哪里？", "你找到了金币。"]),
+    ] {
+        fs::write(
+            isles.join(format!("StreamingAssets/lang/{code}.json")),
+            json!({"start":texts[0],"intro":texts[1],"coins":texts[2]}).to_string(),
+        )?;
+    }
+    let novel = samples.join("Truyện đa ngữ/game");
+    fs::create_dir_all(novel.join("tl/japanese"))?;
+    fs::write(
+        novel.join("script.rpy"),
+        r##"label start:
+    e "Good morning! Did you sleep well?"
+    menu:
+        "Yes":
+            pass
+        "Not really":
+            pass
+    e "Let's go to school together."
+label rooftop:
+    e "Good morning! Did you sleep well?"
+    menu:
+        "Yes":
+            pass
+"##,
+    )?;
+    fs::write(
+        novel.join("screens.rpy"),
+        r##"screen menu():
+    textbutton _("Start")
+    textbutton _("onQuickSave")
+"##,
+    )?;
+    fs::write(
+        novel.join("tl/japanese/script.rpy"),
+        r##"# game/script.rpy:2
+translate japanese start_1:
+    # e "Good morning! Did you sleep well?"
+    e "おはよう！よく眠れた？"
+# game/script.rpy:8
+translate japanese start_2:
+    # e "Let's go to school together."
+    e "一緒に学校へ行こう。"
+translate japanese strings:
+    old "Yes"
+    new "うん"
+    old "Not really"
+    new "あんまり"
+    old "Start"
+    new "はじめる"
+"##,
+    )?;
     let unity = kenrori_localize::UnityTools::default();
     let mut next_font = 0;
     let mut exchange = Vec::new();

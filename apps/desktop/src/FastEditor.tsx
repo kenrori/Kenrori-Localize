@@ -8,6 +8,8 @@ type Page = {
   entries: Entry[];
   next: number | null;
   notices: Record<string, { errors: string[]; warnings: string[] }>;
+  /** Code, text and whether the text is doubtful, by entry. */
+  others: Record<string, [string, string, boolean][]>;
 };
 export function FastEditor({ p, close }: { p: Project; close: (full: boolean) => void }) {
   const [page, set] = useState<Page>(),
@@ -243,6 +245,12 @@ export function FastEditor({ p, close }: { p: Project; close: (full: boolean) =>
               {row.file} · {row.speaker || row.kind}
             </small>
             <p>{row.text}</p>
+            {page?.others[row.id]?.map(([code, text, warned]) => (
+              <p key={code} lang={code} className="quick-other">
+                <b>{code.toUpperCase()}</b> {warned && "⚠ "}
+                {text}
+              </p>
+            ))}
             <textarea
               disabled={busy || !!recovery || row.skip}
               aria-label="Bản dịch nhanh"

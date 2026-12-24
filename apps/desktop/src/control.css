@@ -76,7 +76,13 @@
   width: 17px;
   height: 17px;
   min-height: 0;
+  flex: none;
+  margin: 0;
   accent-color: var(--active);
+}
+.quick-search label {
+  flex: none;
+  width: auto;
 }
 .journey {
   display: flex;
@@ -127,11 +133,17 @@
   scrollbar-gutter: stable;
 }
 .quick-split textarea {
+  margin-top: 8px;
   width: 100%;
   resize: vertical;
 }
 .quick-split p {
   white-space: pre-wrap;
+}
+.quick-split .quick-other {
+  margin: 0;
+  font-size: 0.85em;
+  color: var(--muted);
 }
 .quick-split button span,
 .quick-split button small {

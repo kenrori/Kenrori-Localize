@@ -8,9 +8,11 @@ publish = false
 lz4_flex={version="=0.14.2",default-features=false,features=["std","safe-decode","safe-encode","checked-decode"]}
 lzma-rust2={version="=0.26.1",default-features=false,features=["std"]}
 encoding_rs="=0.8.35"
+flate2={version="=1.1.11",default-features=false,features=["zlib-rs"]}
 regex="1"
 csv="=1.4.0"
 localize-core.workspace = true
+serde.workspace = true
 serde_json = {workspace=true,features=["raw_value"]}
 sha2.workspace = true
 tempfile.workspace = true

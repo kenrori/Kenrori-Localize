@@ -2,15 +2,17 @@
 
 Ứng dụng biên tập chính cho Windows x64 dùng Rust, SQLite và Tauri 2. Bạn có thể dịch thủ công ngoại tuyến, dùng font cục bộ, quản lý nhiều dự án và trao đổi gói dịch với điện thoại. AI tắt mặc định trên desktop. Bản Beta hỗ trợ Windows 10/11 x64 với Microsoft Edge WebView2.
 
-**[Tải Kenrori Localize v0.4.0-beta.8 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.8)**
+**[Tải Kenrori Localize v0.4.0-beta.10 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.10)**
 
-Chọn `Kenrori-Localize-v0.4.0-beta.8-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
+Chọn `Kenrori-Localize-v0.4.0-beta.10-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
 
 ```powershell
-Get-FileHash .\Kenrori-Localize-v0.4.0-beta.8-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Kenrori-Localize-v0.4.0-beta.10-windows-x64.zip -Algorithm SHA256
 ```
 
-**[Mới trong Beta 8](apps/desktop/README.md#beta-8-trên-windows)** · Đọc và dịch theo cảnh trong Visual Novel Editor. Xem ảnh, phát giọng thoại và thử bố cục. Tạo nhiều bản ngôn ngữ, dùng bản tham khảo đã duyệt và xuất riêng từng bản. [Xem kết quả trên 19 bộ đọc và giới hạn chuyển ngôn ngữ trong game](docs/localize/BETA8.md).
+**[Mới trong Beta 10](docs/localize/BETA10.md)** · Lộ trình dịch từng bước, mở nhanh dự án lớn, sao lưu thư viện và so sánh hai dịch vụ AI. Xem nhiều ngôn ngữ có trong game cạnh nhau, tách chữ trong và ngoài game, đọc thẳng game Ren’Py đóng gói. Game Unity [chỉ liệt kê tệp có chữ người chơi đọc được](docs/localize/NATIVE.md#lọc-chữ-trong-tệp-unity-từ-beta-10). Dự án cũ cần quét lại.
+
+**[Beta 8](apps/desktop/README.md#beta-8-trên-windows)** · Đọc và dịch theo cảnh trong Visual Novel Editor. Xem ảnh, phát giọng thoại và thử bố cục. Tạo nhiều bản ngôn ngữ, dùng bản tham khảo đã duyệt và xuất riêng từng bản. [Xem kết quả trên 19 bộ đọc và giới hạn chuyển ngôn ngữ trong game](docs/localize/BETA8.md).
 
 ![Visual Novel Editor với dữ liệu minh họa](apps/desktop/novel.png)
 
@@ -157,7 +159,7 @@ kenrori-localize remove mygame.json                 :: gỡ bản dịch, game v
 
 Với mọi engine, `kenrori-localize remove` (hoặc nút *Gỡ bản dịch* trong giao diện) đưa game về đúng bản gốc. Bản dịch vẫn được giữ trong dự án, nên có thể chèn lại bất cứ lúc nào. `kenrori-localize patch` đóng gói chỉ những file của bản dịch thành `.zip`, kèm hướng dẫn cài và gỡ, để chia sẻ cho người khác.
 
-Nếu game Ren'Py chỉ có `.rpa`/`.rpyc`, hãy giải nén bằng unrpa và dịch ngược bằng unrpyc trước. RPG Maker có một nhược điểm nhỏ: muốn chơi bản gốc thì phải tắt plugin, chưa chuyển ngôn ngữ ngay trong game được.
+Công cụ Python này chỉ đọc `.rpy`. Nếu game Ren'Py chỉ có `.rpa`/`.rpyc`, hãy dùng ứng dụng Rust ở trên, ứng dụng đọc thẳng hai định dạng này. RPG Maker có một nhược điểm nhỏ: muốn chơi bản gốc thì phải tắt plugin, chưa chuyển ngôn ngữ ngay trong game được.
 
 - Mã điều khiển như `\C[2] \N[1] [r] [p] {b} %s` được giữ nguyên.
 - `names.json` là bảng thuật ngữ, ví dụ `{"ハロルド": "Harold", "魔王": "Ma Vương"}`.

@@ -24,7 +24,7 @@ Mức này dành cho một dự án và phần dữ liệu đã đọc được.
 
 ## Dự án lớn, sao lưu và khôi phục
 
-**Mở nhanh** đọc tối đa 100 câu một trang từ SQLite. Thư viện mặc định dùng chế độ này từ 100.000 câu. **Mở đầy đủ** vẫn tải toàn bộ dự án. Có thể tìm theo mã câu, nguyên văn hoặc bản dịch, lọc và duyệt. Bản nháp tạm được ghi cục bộ sau 400 ms ngừng gõ. Nếu ứng dụng đóng đột ngột, mở lại ở chế độ nhanh để xem và quyết định khôi phục. Khi câu hoặc ngữ cảnh thay đổi, chỉ cho xem lại nội dung cũ. Phần vừa gõ chưa kịp ghi có thể mất.
+**Mở nhanh** đọc tối đa 100 câu một trang từ SQLite. Thư viện mặc định dùng chế độ này từ 100.000 câu. **Mở đầy đủ** vẫn tải toàn bộ dự án. Có thể tìm theo mã câu, nguyên văn hoặc bản dịch, lọc và duyệt. Các ngôn ngữ đang bật của dự án hiện dưới câu gốc. Thanh Lời thoại, Giao diện, Ngoài game và **Điền trùng** chỉ có khi **Mở đầy đủ**. Bản nháp tạm được ghi cục bộ sau 400 ms ngừng gõ. Nếu ứng dụng đóng đột ngột, mở lại ở chế độ nhanh để xem và quyết định khôi phục. Khi câu hoặc ngữ cảnh thay đổi, chỉ cho xem lại nội dung cũ. Phần vừa gõ chưa kịp ghi có thể mất.
 
 **Sao lưu thư viện** tạo tệp library-UUID.sqlite.bak cạnh library.sqlite và kiểm tra SQLite. Bản sao chứa dữ liệu riêng. Bản sao này không bao gồm game, phông, khóa API hay ảnh bên ngoài. Khi nâng cấp, đóng ứng dụng và sao chép cả thư mục %LOCALAPPDATA%\com.kenrori.localize hoặc KenroriData nếu dùng portable.flag. Beta 10 nâng SQLite lên schema 9 và tạo .bak trước khi chuyển thư viện cũ. Để quay lại Beta 9, gỡ gói và ảnh bằng Beta 10, đóng ứng dụng, giữ dữ liệu mới ở nơi riêng rồi phục hồi cả thư mục cũ. Không trộn tệp WAL từ hai bản.
 
@@ -36,6 +36,12 @@ Mức này dành cho một dự án và phần dữ liệu đã đọc được.
 |500.000|4,79 s|0,63 ms|683 ms|5,27 ms|690 MiB|213 MiB|
 |1.000.000|9,01 s|0,67 ms|1.405 ms|11,32 ms|1.347 MiB|428 MiB|
 
+## Nhiều ngôn ngữ, chữ ngoài game và Ren’Py đóng gói
+
+- [Ngôn ngữ khác trong game](NATIVE.md#ngôn-ngữ-khác-trong-visual-novel) hiện thành cột với Unity, Ren’Py và TyranoScript.
+- [Chữ trong và ngoài game](NATIVE.md#chữ-trong-và-ngoài-game) lọc theo ba nhóm. **Dịch AI toàn dự án** trong Lộ trình mặc định bỏ qua nhóm Ngoài game, đổi ở **Loại chữ**.
+- [Game Ren’Py chỉ có .rpyc hoặc .rpa](NATIVE.md#game-chỉ-có-rpyc-hoặc-rpa) đọc thẳng, không cần giải nén.
+
 ## Mẫu game và phạm vi kiểm thử
 
 30 bộ dữ liệu thuộc 23 bộ đọc, 15.417 mục. Mỗi bộ qua nhận diện, trích xuất, sửa, tạo đích độc lập, mở lại SQLite, kiểm tra JSON và xuất CSV, PO. Dùng lại [24 bộ từ Beta 9](BETA9.md#dữ-liệu-đã-thử), gồm cả game mẫu, dự án mã nguồn mở và tài nguyên rời. Các mã vùng và câu thiếu không tự ghép theo thứ tự. Chỉ dùng bản sao tạm. Kho không chứa game hay bản dịch riêng.
@@ -43,6 +49,8 @@ Mức này dành cho một dự án và phần dữ liệu đã đọc được.
 **RPG Maker MV và MZ** có 231 và 2.766 mục. SRPG Gear tăng 37 mục. Bộ đọc chỉ phân tích nhãn đơn giản từ danh sách plugin JSON, lệnh 357 được hỗ trợ và lời thoại hằng trong sự kiện 355 độc lập. Bỏ qua JavaScript động. Thử tham số tĩnh, chuyển ngôn ngữ và gỡ, kiểm tra sự kiện ở hai nhánh với ba trạng thái bật, tắt, bật. Dùng lõi MV và MZ trên Chromium, mô phỏng nút tiêu đề. Thử Noto Sans, tải phông và trả phông gốc khi đổi ngôn ngữ. Phông tùy chọn trong gói ZIP cần quyền phân phối. MV/MZ dùng js/plugins.js và phương thức phông chuẩn, nên plugin giao diện tùy biến có thể bỏ qua. Ren’Py vẫn hỗ trợ phông khi cài. Chưa tự thay atlas Unity.
 
 **Unity** hỗ trợ thêm bảng CSV, TSV, tiêu đề I2 và cột theo mã vùng trong phạm vi bộ đọc. Đã thử bảy bản Windows x64 dưới đây. Đối chiếu dữ liệu cài và gỡ, tệp từ điển, trạng thái BepInEx và XUnity. Dùng bộ phân tích của XUnity để kiểm tra tệp của Kailius. Chưa chạy các game Windows này để xác nhận hiển thị, tải cảnh hoặc phông trong bản phát hành. Tên game trong ảnh người dùng chưa có bản sao được xác minh.
+
+Số mục trong bảng đo trước khi có [bộ lọc chữ Unity](NATIVE.md#lọc-chữ-trong-tệp-unity-từ-beta-10), nên gồm nhiều tên đối tượng và shader. Với bộ lọc, Kailius còn 38 mục. Sáu game còn lại chưa đo lại.
 
 | Mẫu công khai | Nền tảng | Mục đọc được |
 |---|---|---:|

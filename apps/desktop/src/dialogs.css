@@ -679,3 +679,72 @@ body:has(dialog[open]) {
     gap: 16px;
   }
 }
+.game-locales {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 15px;
+  margin: 0;
+  min-width: 0;
+}
+.game-locales legend {
+  font-weight: 600;
+  padding: 0 6px;
+}
+.game-locales ul {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+  max-height: 262px;
+  padding-right: 8px;
+  overflow: auto;
+}
+.game-locales li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 7px 0;
+}
+.game-locales li + li {
+  border-top: 1px solid var(--border);
+}
+.game-locales li > span {
+  flex: 1;
+  min-width: 0;
+}
+.game-locales li small {
+  display: block;
+}
+.game-locales button {
+  padding: 6px 12px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.game-locales [aria-pressed="true"] {
+  background: var(--tint);
+  color: var(--accent);
+}
+.game-locales li label,
+.locale-menu .locale-list label {
+  min-width: 0;
+  height: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 9px;
+  flex: none;
+  width: auto;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.game-locales li input,
+.locale-list input {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--active);
+}

@@ -78,3 +78,33 @@ fn divergent_same_text_not_silently_merged() -> Result<()> {
     assert!(!root.join("game/zz_kenrori_localize.rpy").exists());
     Ok(())
 }
+
+#[test]
+fn compiled_game_keeps_every_original_byte() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().canonicalize()?;
+    let game = root.join("game");
+    fs::create_dir(&game)?;
+    let script = game.join("script.rpyc");
+    // Our own short story, compiled by Ren'Py 8.1.3. See the adapter tests.
+    let raw = include_bytes!("../../adapters/tests/renpy/8.1/game/script.rpyc");
+    fs::write(&script, raw)?;
+    let mut p = extract(&root, "renpy", "en", "vi")?;
+    let line = "Rain falls on [place].";
+    let e = p.entries.iter_mut().find(|e| e.text == line).unwrap();
+    e.translation = "Mưa rơi trên [place].".into();
+    let patch = create(&p, "P1", "Thử", true)?;
+    install(&root, &patch)?;
+    let filter = fs::read_to_string(game.join("zz_kenrori_localize.rpy"))?;
+    assert!(filter.contains("\"Rain falls on [place].\": \"Mưa rơi trên [place].\""));
+    // The installed filter is not part of the game that is scanned.
+    assert_eq!(extract(&root, "renpy", "en", "vi")?.extra, p.extra);
+    assert_eq!(fs::read(&script)?, raw);
+    remove(&root)?;
+    assert_eq!(fs::read(&script)?, raw);
+    assert!(!game.join("zz_kenrori_localize.rpy").exists());
+    install(&root, &patch)?;
+    fs::write(&script, "new build")?;
+    assert!(remove(&root).is_err());
+    Ok(())
+}
