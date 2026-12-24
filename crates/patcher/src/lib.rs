@@ -145,7 +145,7 @@ pub fn archive(out: &Path, p: &Patch, exe: &[u8]) -> Result<()> {
     } else if p.engine == "tyrano" {
         "thư mục TyranoScript đã quét chứa data/scenario trực tiếp hoặc trong www, resources/app"
     } else if p.engine == "renpy" {
-        "thư mục Ren’Py chứa game/ và mã nguồn .rpy"
+        "thư mục Ren’Py chứa game/"
     } else if p.engine == "rpgmaker_mv" {
         "thư mục www chứa data và js của RPG Maker MV"
     } else {

@@ -159,7 +159,7 @@ kenrori-localize remove mygame.json                 :: gỡ bản dịch, game v
 
 Với mọi engine, `kenrori-localize remove` (hoặc nút *Gỡ bản dịch* trong giao diện) đưa game về đúng bản gốc. Bản dịch vẫn được giữ trong dự án, nên có thể chèn lại bất cứ lúc nào. `kenrori-localize patch` đóng gói chỉ những file của bản dịch thành `.zip`, kèm hướng dẫn cài và gỡ, để chia sẻ cho người khác.
 
-Nếu game Ren'Py chỉ có `.rpa`/`.rpyc`, hãy giải nén bằng unrpa và dịch ngược bằng unrpyc trước. RPG Maker có một nhược điểm nhỏ: muốn chơi bản gốc thì phải tắt plugin, chưa chuyển ngôn ngữ ngay trong game được.
+Công cụ Python này chỉ đọc `.rpy`. Nếu game Ren'Py chỉ có `.rpa`/`.rpyc`, hãy dùng ứng dụng Rust ở trên, ứng dụng đọc thẳng hai định dạng này. RPG Maker có một nhược điểm nhỏ: muốn chơi bản gốc thì phải tắt plugin, chưa chuyển ngôn ngữ ngay trong game được.
 
 - Mã điều khiển như `\C[2] \N[1] [r] [p] {b} %s` được giữ nguyên.
 - `names.json` là bảng thuật ngữ, ví dụ `{"ハロルド": "Harold", "魔王": "Ma Vương"}`.

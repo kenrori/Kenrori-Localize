@@ -4,12 +4,32 @@ Các mốc dưới đây tiếp tục nhánh tích hợp sau 3d067e1. Mỗi mố
 
 ## Ren’Py
 
-Trong thư viện, chọn **Quét game** rồi chọn thư mục có game chứa tệp .rpy. Trích xuất mới với đúng cặp ngôn ngữ, sửa câu, chờ tự lưu. Những dự án trước đợt chuyển đổi thiếu mã build cần giữ riêng để đối chiếu. Không dùng trực tiếp JSON cũ để ghi vào game. Không trộn hai công cụ cài đặt. Dùng công cụ cũ để gỡ bản vá cũ trước khi quét.
+Trong thư viện, chọn **Quét game** rồi chọn thư mục có game chứa tệp .rpy, .rpyc hoặc .rpa. Trích xuất mới với đúng cặp ngôn ngữ, sửa câu, chờ tự lưu. Những dự án trước đợt chuyển đổi thiếu mã build cần giữ riêng để đối chiếu. Không dùng trực tiếp JSON cũ để ghi vào game. Không trộn hai công cụ cài đặt. Dùng công cụ cũ để gỡ bản vá cũ trước khi quét.
 
 1. Đóng game, tạo một bản sao sạch để thử, chọn **Quản lý bản dịch**. Nếu cần, đánh dấu chọn font, bấm **Cài hoặc cập nhật**, chọn lại đúng bản cài rồi chọn TTF hoặc OTF có quyền sử dụng. Lần cập nhật không chọn font sẽ bỏ font đã cài của gói này.
 2. Bản Rust tạo bộ lọc của Ren’Py trong game/zz_kenrori_localize.rpy và font tùy chọn. Không ghi đè script gốc. Tệp .rpy sử dụng ngôn ngữ của chính engine, gồm khối init được Ren’Py thực thi. Máy người chơi không cần cài trình thông dịch Python riêng hoặc công cụ Python của dự án.
-3. Bộ lọc tra theo nguyên văn. Nếu cùng câu có nhiều bản dịch hoặc chỉ dịch một lần xuất hiện, ứng dụng dừng để bạn đối chiếu. Chưa hỗ trợ dịch trực tiếp từ .rpa hoặc .rpyc không có nguồn .rpy. Không tháo gói hay chạy script game khi quét.
+3. Bộ lọc tra theo nguyên văn. Nếu cùng câu có nhiều bản dịch hoặc chỉ dịch một lần xuất hiện, ứng dụng dừng để bạn đối chiếu. Không tháo gói ra đĩa hay chạy script game khi quét.
 4. Chọn **Sửa chữa** nếu gián đoạn. Chọn **Gỡ bản dịch** trước khi đổi build. Các tệp do Kenrori Localize tạo chỉ bị gỡ khi khớp bản ghi. Cache RPC2 của bộ lọc được chuyển vào thư mục lưu trữ khi khớp dấu nguồn của Ren’Py. Nếu không rõ nguồn, dừng và kiểm tra bản cài. Không nạp đối tượng Python từ cache.
+
+### Game chỉ có .rpyc hoặc .rpa
+
+Nhiều game phát hành không kèm .rpy. Bộ đọc lấy câu thẳng từ kịch bản đã biên dịch, rời trong game/ hoặc nằm trong .rpa. Không cần giải nén hay dịch ngược trước.
+
+- Thứ tự như Ren’Py: .rpy thắng .rpyc cùng tên, tệp rời thắng tệp trong .rpa, tên .rpa sau thắng tên trước.
+- Câu mang tên tệp nguồn và số dòng gốc, ví dụ game/script.rpy:12. Lời thoại, lựa chọn, câu dẫn trong menu, người nói, text, textbutton, label và chuỗi trong _() đều được lấy. Chuỗi màn hình chỉ có số hoặc biến bị bỏ.
+- Lựa chọn không có số dòng trong .rpyc nên số dòng của chúng là ước lượng.
+- Bản dịch có sẵn trong tl/ được ghép theo mã khối của Ren’Py với lời thoại, theo nguyên văn với phần còn lại.
+- Dữ liệu trong .rpyc là pickle. Bộ đọc chỉ dựng cây giá trị, tên lớp là chữ, không nạp hay gọi lớp nào. Có giới hạn dung lượng, độ sâu và số lệnh.
+- Hỗ trợ .rpa bản 1, 2, 3 của Ren’Py. Gói và kịch bản có định dạng riêng của nhà phát hành không được đọc, kết quả quét sẽ nêu tên tệp.
+- Cài bản dịch vẫn chỉ thêm game/zz_kenrori_localize.rpy và font. Không sửa .rpa hay .rpyc.
+- Khung Visual Novel chưa lấy ảnh từ trong .rpa.
+
+Kiểm chứng:
+
+- Mẫu là hai game demo có mã nguồn mở của Ren’Py, The Question và Tutorial, biên dịch bằng 7.7, 8.1.3, 8.2 và bộ phân tích của 8.6.2. Với mọi câu có ở cả bản nguồn và bản biên dịch, mã câu, nội dung, loại và người nói giống nhau. Ba đời .rpa cho kết quả như .rpyc rời.
+- The Question đóng thành một tệp RPA-3.0, không còn .rpy. Trích 214 mục, cài bản dịch rồi chạy bằng Ren’Py 8.1.3 trên Linux. Menu chính và câu thoại đầu hiện tiếng Việt đủ dấu. Gỡ xong, hai tệp đã cài mất và .rpa giữ nguyên SHA-256.
+- `crates/adapters/tests/renpy.rs` dùng một truyện ngắn tự viết, biên dịch bằng 8.1.3 và 8.6.2. Có ca tệp trùng tên, gói định dạng riêng, dữ liệu cụt và dữ liệu bị sửa.
+- Chưa thử game thương mại, chưa chạy game trên Windows, chưa chạy game bằng Ren’Py 7 hoặc 8.6.
 
 Để đóng gói trên Windows x64, lấy project_id từ **Xuất dịch**, đóng ứng dụng rồi dùng PowerShell. Chỉ xác nhận --rights khi có quyền phân phối câu dịch và font. Có thể bỏ cả phần --font và đường dẫn font.
 

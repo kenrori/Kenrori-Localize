@@ -242,7 +242,19 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
             }
             probe.observe(&e.text);
         }
-        0
+        let unread = project.extra.get("unread").and_then(Value::as_array);
+        let unread: Vec<_> = unread
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .collect();
+        for file in unread.iter().take(localize_core::UnityScan::MAX_DETAILS) {
+            probe.details.push(localize_core::SkippedFile {
+                file: format!("{file}c"),
+                reason: "Kịch bản dùng định dạng riêng".into(),
+            });
+        }
+        unread.len()
     };
     let mut report = probe.finish(skipped);
     if !locales.is_empty() {

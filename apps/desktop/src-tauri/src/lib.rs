@@ -188,11 +188,13 @@ impl Detection {
         }
         if self.engine == "renpy" {
             out["locales"] =
-                serde_json::json!(localize_adapters::parallel::translations(&self.root)
-                    .keys()
-                    .collect::<Vec<_>>());
+                serde_json::json!(localize_adapters::parallel::renpy_languages(&self.root));
         }
-        let files = out["files"].take();
+        let mut files = out["files"].take();
+        if let Some(files) = files.as_array_mut().filter(|_| self.engine == "renpy") {
+            let archives = localize_adapters::text::renpy_archives(&self.root);
+            files.extend(archives.into_iter().map(Into::into));
+        }
         out["audit"] = report::inventory(&self.root, &files, &self.engine);
         out["title"] = self.display_name().into();
         Ok(out)

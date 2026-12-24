@@ -2130,6 +2130,7 @@ version = "0.1.0"
 dependencies = [
  "csv",
  "encoding_rs",
+ "flate2",
  "localize-core",
  "localize-store",
  "lz4_flex",
