@@ -43,6 +43,8 @@ export type Proposal = {
 export type Settings = {
   layout?: Record<string, number>;
   switchable?: boolean;
+  /** Language of the game that shows the translation. */
+  slot?: string;
   examples?: boolean;
   spoiler_safe?: boolean;
   emotion?: string;
@@ -84,6 +86,8 @@ export type StudioData = {
   editions?: [string, string][];
   flags?: Record<string, [boolean, boolean]>;
   settings: Settings;
+  /** Folders of an MV/MZ game that hold its languages, by language. */
+  folders?: Record<string, string>;
   locales?: string[];
   columns: {
     id: string;
@@ -447,15 +451,18 @@ export function Studio({
                     <label className="tick">
                       <input
                         type="checkbox"
-                        checked={!!config.switchable}
+                        checked={!!config.switchable && !config.slot}
+                        disabled={!!config.slot}
                         onChange={(ev) => edit({ ...config, switchable: ev.target.checked })}
                       />
                       Chuyển ngôn ngữ trong game · Gốc ↔ {p.target.toUpperCase()}
                     </label>
                     <small>
-                      {p.engine === "renpy"
-                        ? "Nút ở góc trên bên phải khi cài bản dịch Ren’Py."
-                        : "Bộ cài thêm nút vào màn hình tiêu đề MV/MZ qua js/plugins.js. Đổi ngôn ngữ sẽ tải lại game."}{" "}
+                      {config.slot
+                        ? "Không dùng khi bản dịch thay cho một ngôn ngữ của game, vì game đã có chỗ chọn ngôn ngữ."
+                        : p.engine === "renpy"
+                          ? "Nút ở góc trên bên phải khi cài bản dịch Ren’Py."
+                          : "Bộ cài thêm nút vào màn hình tiêu đề MV/MZ qua js/plugins.js. Đổi ngôn ngữ sẽ tải lại game."}{" "}
                       Lưu tùy chọn này trước khi đóng gói.
                     </small>
                   </section>

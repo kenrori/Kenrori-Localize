@@ -583,12 +583,12 @@ fn native_patch(
     id: Uuid,
     action: String,
     with_font: bool,
-) -> Reply<bool> {
+) -> Reply<Option<usize>> {
     let Some(folder) = rfd::FileDialog::new()
         .set_title("Chọn lại đúng thư mục game đã sao lưu")
         .pick_folder()
     else {
-        return Ok(false);
+        return Ok(None);
     };
     let root = local_path(&folder, true).map_err(message)?;
     let bytes = if with_font && action == "install" {
@@ -597,7 +597,7 @@ fn native_patch(
             .add_filter("Font", &["ttf", "otf"])
             .pick_file()
         else {
-            return Ok(false);
+            return Ok(None);
         };
         let font = kenrori_localize::read_font(&font).map_err(message)?;
         use base64::Engine;
@@ -614,8 +614,8 @@ fn native_patch(
         .lock()
         .map_err(message)?
         .native_patch(id, &root, &action, bytes.as_deref())
-        .map_err(message)?;
-    Ok(true)
+        .map(Some)
+        .map_err(message)
 }
 
 #[tauri::command]

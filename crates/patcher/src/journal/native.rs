@@ -132,7 +132,6 @@ fn source(root: &Path, r: &Receipt, originals: &Files) -> Result<Project> {
 }
 /// Read-only verification. An unknown or externally changed file is never overwritten.
 pub fn status(root: &Path) -> Result<Value> {
-    let root = root.canonicalize()?;
     let dir = root.join(DIR);
     if !dir.try_exists()? && dir.symlink_metadata().is_err() {
         return Ok(json!({"installed":false}));
@@ -147,7 +146,7 @@ pub fn status(root: &Path) -> Result<Value> {
         if !receipt.allowed(DIR, file) {
             return Err(CONFLICT.into());
         }
-        let bytes = content(&path(&root, file)?)?;
+        let bytes = content(&path(root, file)?)?;
         if bytes.as_deref().map(hash) != record.installed {
             conflicts.push(file)
         }

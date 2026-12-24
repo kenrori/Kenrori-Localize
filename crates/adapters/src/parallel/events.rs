@@ -14,11 +14,17 @@ pub(super) struct Line {
     pub text: String,
     pub loose: bool,
 }
-struct Message {
-    head: usize,
+#[derive(Clone)]
+pub(super) struct Message {
+    pub head: usize,
     face: (String, u64),
     /// Commands with text, and the length of that text.
-    lines: Vec<(usize, usize)>,
+    pub lines: Vec<(usize, usize)>,
+}
+/// Commands of both versions that do the same.
+pub(super) enum Match {
+    Talk(Vec<Message>, Vec<Message>),
+    Other(usize, usize),
 }
 enum Unit {
     /// Messages with nothing between them.
@@ -30,7 +36,7 @@ const CELLS: usize = 4_000_000;
 /// Characters by which the length of a message may be off without meaning much.
 const SHORT: f64 = 16.;
 
-fn list(v: &Value) -> &[Value] {
+pub(super) fn list(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
 fn units(commands: &[Value]) -> Vec<(String, Unit)> {
@@ -132,7 +138,10 @@ fn common(a: &[&str], b: &[&str]) -> Vec<(usize, usize)> {
 }
 /// Pair messages of a run that has more or fewer of them in the other version.
 /// A message may become two, or two become one. Length and face decide.
-fn regroup<'a>(a: &'a [Message], b: &'a [Message]) -> Vec<(&'a [Message], &'a [Message])> {
+pub(super) fn regroup<'a>(
+    a: &'a [Message],
+    b: &'a [Message],
+) -> Vec<(&'a [Message], &'a [Message])> {
     if a.len() == b.len() {
         return a.chunks(1).zip(b.chunks(1)).collect();
     }
@@ -187,6 +196,47 @@ fn regroup<'a>(a: &'a [Message], b: &'a [Message]) -> Vec<(&'a [Message], &'a [M
     out.reverse();
     out
 }
+/// None if the two lists are not the same event.
+pub(super) fn matches(a: &[Value], b: &[Value]) -> Option<Vec<Match>> {
+    let (x, y) = (units(a), units(b));
+    let left: Vec<_> = x.iter().map(|u| u.0.as_str()).collect();
+    let right: Vec<_> = y.iter().map(|u| u.0.as_str()).collect();
+    let pairs = common(&left, &right);
+    // Two unrelated events also share a few commands.
+    if pairs.len() * 2 < x.len().max(y.len()) {
+        return None;
+    }
+    let both = |(i, j): (usize, usize)| match (&x[i].1, &y[j].1) {
+        (Unit::Talk(p), Unit::Talk(q)) => Some(Match::Talk(p.clone(), q.clone())),
+        (Unit::Other(i), Unit::Other(j)) => Some(Match::Other(*i, *j)),
+        _ => None,
+    };
+    Some(pairs.into_iter().filter_map(both).collect())
+}
+/// Paths of the event lists of `a` that may have the same event in `b`.
+pub(super) fn lists(a: &Value, b: &Value) -> Vec<String> {
+    let alike = |path: &str| {
+        let at = format!("{path}/id");
+        a.pointer(&at) == b.pointer(&at)
+    };
+    let count = |path: String| list(a.pointer(&path).unwrap_or(&Value::Null)).len();
+    let mut out = vec![];
+    if a.is_object() {
+        for i in (0..count("/events".into())).filter(|i| alike(&format!("/events/{i}"))) {
+            for j in 0..count(format!("/events/{i}/pages")) {
+                out.push(format!("/events/{i}/pages/{j}/list"));
+            }
+        }
+    } else {
+        for i in (0..list(a).len()).filter(|i| alike(&format!("/{i}"))) {
+            out.push(format!("/{i}/list"));
+            for j in 0..count(format!("/{i}/pages")) {
+                out.push(format!("/{i}/pages/{j}/list"));
+            }
+        }
+    }
+    out
+}
 struct Pairs<'a> {
     file: String,
     other: HashMap<String, String>,
@@ -212,28 +262,18 @@ impl Pairs<'_> {
             return;
         };
         let (a, b) = (list(a), list(b));
-        let (x, y) = (units(a), units(b));
-        let keys = |u: &[(String, Unit)]| u.iter().map(|u| u.0.clone()).collect::<Vec<_>>();
-        let (left, right) = (keys(&x), keys(&y));
-        let left: Vec<_> = left.iter().map(String::as_str).collect();
-        let right: Vec<_> = right.iter().map(String::as_str).collect();
-        let pairs = common(&left, &right);
-        // Two unrelated events also share a few commands.
-        if pairs.len() * 2 < x.len().max(y.len()) {
-            return;
-        }
-        for (i, j) in pairs {
-            match (&x[i].1, &y[j].1) {
-                (Unit::Talk(p), Unit::Talk(q)) => {
+        for found in matches(a, b).unwrap_or_default() {
+            match found {
+                Match::Talk(p, q) => {
                     let loose = p.len() != q.len();
-                    for (p, q) in regroup(p, q) {
+                    for (p, q) in regroup(&p, &q) {
                         self.message(base, p, q, loose);
                     }
                 }
-                (Unit::Other(i), Unit::Other(j)) => {
-                    let at = |n: &usize, rest: &str| format!("{base}/{n}/parameters/{rest}");
-                    let p = &a[*i]["parameters"];
-                    match a[*i]["code"].as_u64() {
+                Match::Other(i, j) => {
+                    let at = |n: usize, rest: &str| format!("{base}/{n}/parameters/{rest}");
+                    let p = &a[i]["parameters"];
+                    match a[i]["code"].as_u64() {
                         Some(102) => {
                             for n in 0..list(&p[0]).len() {
                                 let rest = format!("0/{n}");
@@ -251,7 +291,6 @@ impl Pairs<'_> {
                         _ => {}
                     }
                 }
-                _ => {}
             }
         }
     }
@@ -316,26 +355,8 @@ pub(super) fn pair(name: &str, a: &Value, b: &Value) -> HashMap<String, Line> {
         }
     }
     all.other = other.into_iter().map(|(id, e)| (id, e.text)).collect();
-    let alike = |path: &str| {
-        let at = format!("{path}/id");
-        a.pointer(&at) == b.pointer(&at)
-    };
-    let events = |v: &Value, path: String| list(v.pointer(&path).unwrap_or(&Value::Null)).len();
-    if a.is_object() {
-        for i in 0..events(a, "/events".into()) {
-            if alike(&format!("/events/{i}")) {
-                for j in 0..events(a, format!("/events/{i}/pages")) {
-                    all.commands(&format!("/events/{i}/pages/{j}/list"));
-                }
-            }
-        }
-    } else {
-        for i in (0..list(a).len()).filter(|i| alike(&format!("/{i}"))) {
-            all.commands(&format!("/{i}/list"));
-            for j in 0..events(a, format!("/{i}/pages")) {
-                all.commands(&format!("/{i}/pages/{j}/list"));
-            }
-        }
+    for base in lists(a, b) {
+        all.commands(&base);
     }
     all.out
 }

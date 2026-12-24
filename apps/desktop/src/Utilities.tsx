@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { CloudDownload, ScanText, PackageOpen } from "lucide-react";
 import { Modal } from "./Modal";
-import type { Project, Entry } from "./App";
+import { SlotChoice } from "./SlotChoice";
+import type { Project, Entry, View } from "./App";
 import { version } from "../package.json";
 
 type Release = { version: string; file: string; size: number; digest: string };
@@ -99,7 +100,17 @@ export function Releases() {
     </>
   );
 }
-export function PackageBuilder({ p, disabled }: { p: Project; disabled: boolean }) {
+export function PackageBuilder({
+  p,
+  v,
+  disabled,
+  update,
+}: {
+  p: Project;
+  v: View;
+  disabled: boolean;
+  update: (view: View) => void;
+}) {
   const [opened, open] = useState(false),
     [code, set] = useState("P1"),
     [notes, edit] = useState(""),
@@ -176,6 +187,7 @@ export function PackageBuilder({ p, disabled }: { p: Project; disabled: boolean 
               />
               Chỉ xuất câu đã duyệt
             </label>
+            <SlotChoice p={p} v={v} disabled={busy} update={update} />
             {["renpy", "rpgmaker_mv", "rpgmaker_mz"].includes(p.engine) && (
               <label className="tick">
                 <input

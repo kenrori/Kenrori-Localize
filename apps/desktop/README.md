@@ -190,6 +190,10 @@ Dùng ô tìm và bộ lọc trong tệp, rồi chọn **Thay thế**. Đối ch
 
 Ở gốc repo, sau khi dựng giao diện, dùng `cargo build --release --examples --locked`. Chạy `target/release/examples/measure 10000` và `python apps/desktop/test_browser.py 10000`, lặp lại với 50000 và 100000. Có thể dùng getrusage(RUSAGE_CHILDREN) trong tiến trình Python riêng cho từng lượt để lấy đỉnh RSS của phép đo Rust. Chương trình Chromium đi qua cầu nối Playwright. Không dùng thời gian đó làm số liệu WebView2.
 
+## Cài bản dịch vào RPG Maker MV và MZ
+
+Đóng game, chọn **Quản lý bản dịch → Cài hoặc cập nhật** rồi chọn lại thư mục game. Nếu game có nhiều ngôn ngữ, chọn trước ngôn ngữ bạn dùng trong game ở ô **Hiện bản dịch khi game chạy bằng**. [Cách hoạt động và giới hạn](../../docs/localize/NATIVE.md#cài-bản-dịch-thay-cho-một-ngôn-ngữ-của-game). **Gỡ bản dịch** trả game về như cũ.
+
 ## Dựng bản thử RPG Maker MV và MZ
 
 Chỉ dùng trên bản sao mà bạn được phép chỉnh sửa. MV đã được kiểm tra bằng trình thông dịch sự kiện CoreScript với dữ liệu tự viết. MZ 1.8.1 đã được kiểm tra bằng trình thông dịch của mẫu SRPG Gear MZ với bản dịch thử riêng. Hãy kiểm tra plugin, hình ảnh và bố cục trong dự án của bạn. Luồng này tạo thư mục nội dung web riêng để kiểm tra cục bộ. Chưa có bộ cài hoặc EXE chạy game trong bản thử.

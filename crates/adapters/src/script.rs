@@ -275,7 +275,14 @@ pub(super) fn rewritten(e: &Entry, original: &str, text: &str) -> Result<String>
         }
         return Ok(text.to_owned());
     }
-    if message(original).as_ref() != Some(&e.text) || text.contains(['\u{2028}', '\u{2029}']) {
+    if message(original).as_ref() != Some(&e.text) {
+        return Err("Sai lệnh hiện lời thoại.".into());
+    }
+    literal(original, text)
+}
+/// The same script line with another message.
+pub(super) fn literal(original: &str, text: &str) -> Result<String> {
+    if message(original).is_none() || text.contains(['\u{2028}', '\u{2029}']) {
         return Err("Sai lệnh hiện lời thoại.".into());
     }
     let start = original.find('"').ok_or("Thiếu chuỗi")?;

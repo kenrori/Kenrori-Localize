@@ -32,7 +32,7 @@ fn main() -> Result<()> {
     store.edit(id, &edits)?;
     drop(store);
     let saved = Store::open(&path)?.project(id)?;
-    let out = trial(&saved, root, parent)?;
+    let out = trial(&saved, root, parent, None)?;
     eprintln!(
         "MZ: {} entries, {} edits",
         project.entries.len(),

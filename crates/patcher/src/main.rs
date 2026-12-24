@@ -56,7 +56,8 @@ fn run(mut args: Vec<String>) -> Result<()> {
  if !path.is_file()||path.is_symlink()||path.metadata()?.len()>128*1024*1024{return Err("Kiểm tra lại patch.json.".into());}
  let p:Patch=serde_json::from_slice(&fs::read(path)?)?;
  p.validate()?;
- println!("{} · {} · {}",p.engine,p.version,p.build);install(Path::new(root),&p)?;
+ println!("{} · {} · {}",p.engine,p.version,p.build);let missing=install(Path::new(root),&p)?;
+ if missing>0{println!("{missing} câu không có chỗ tương ứng trong ngôn ngữ đang thay. Game giữ chữ của nó ở đó.");}
  }
  _=>return Err("Dùng install <game> [patch.json], repair <game>, remove <game> hoặc pack <db> <UUID> <phiên-bản> <ghi-chú> <tệp.zip> --rights [--font font.ttf]".into())
  }

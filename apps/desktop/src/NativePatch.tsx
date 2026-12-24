@@ -2,6 +2,8 @@ import { Modal } from "./Modal";
 import { engines } from "./presentation";
 import { Package, Plug, ShieldCheck, Download, Wrench, Trash2 } from "lucide-react";
 import { UnityTools } from "./UnityTools";
+import { SlotChoice } from "./SlotChoice";
+import type { Project, View } from "./App";
 import { invoke } from "@tauri-apps/api/core";
 import { useState } from "react";
 const actions = {
@@ -10,14 +12,17 @@ const actions = {
   remove: "Gỡ bản dịch",
 };
 export function NativePatch({
-  id,
-  engine,
+  p,
+  v,
   disabled,
+  update,
 }: {
-  id: string;
-  engine: string;
+  p: Project;
+  v: View;
   disabled: boolean;
+  update: (view: View) => void;
 }) {
+  const { id, engine } = p;
   const [tools, showTools] = useState(false);
   const [open, setOpen] = useState(false);
   const [withFont, font] = useState(false);
@@ -31,6 +36,7 @@ export function NativePatch({
     version: string;
     build: string;
     files: number;
+    folder?: string;
     conflicts: string[];
   }>();
   async function inspect() {
@@ -52,9 +58,16 @@ export function NativePatch({
     setError("");
     setStatus("");
     try {
-      if (await invoke<boolean>("native_patch", { id, action, withFont })) {
+      const lost = await invoke<number | null>("native_patch", { id, action, withFont });
+      if (lost !== null) {
         read(undefined);
-        setStatus("Đã xác minh · " + actions[action]);
+        setStatus(
+          "Đã xác minh · " +
+            actions[action] +
+            (lost
+              ? ` · ${lost.toLocaleString("vi-VN")} câu không có chỗ trong ngôn ngữ này, game giữ chữ cũ`
+              : ""),
+        );
       }
     } catch (e) {
       setError(String(e));
@@ -143,6 +156,7 @@ export function NativePatch({
                   <>
                     <b>
                       {receipt.version} · {receipt.target.toUpperCase()} · {receipt.files} tệp
+                      {receipt.folder && ` · thay cho ${receipt.folder}`}
                     </b>
                     <small>
                       Build {receipt.build.slice(0, 12)} ·{" "}
@@ -162,7 +176,8 @@ export function NativePatch({
                 )}
               </div>
             )}
-            {engine === "renpy" && (
+            <SlotChoice p={p} v={v} disabled={busy} update={update} />
+            {(engine === "renpy" || engine.startsWith("rpgmaker")) && (
               <label className="with-font">
                 <input
                   type="checkbox"

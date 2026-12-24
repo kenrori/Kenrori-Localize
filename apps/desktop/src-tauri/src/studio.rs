@@ -109,6 +109,12 @@ impl Library {
         {
             return Err("Engine chưa hỗ trợ chuyển trong game.".into());
         }
+        if !config.slot.is_empty()
+            && (!matches!(engine.as_str(), "rpgmaker_mv" | "rpgmaker_mz")
+                || !crate::valid_language(&config.slot))
+        {
+            return Err("Engine này không có thư mục ngôn ngữ để thay.".into());
+        }
         self.0.set_studio(id, config)
     }
     pub fn studio(&self, id: Uuid, entries: &[Entry]) -> Result<Value> {

@@ -140,6 +140,10 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
         .ok()
         .and_then(|data| serde_json::from_slice(&data).ok())
         .unwrap_or_default();
+    let folders: BTreeMap<_, _> = parallel::slots(&root)?
+        .into_iter()
+        .map(|(lang, (slot, _))| (lang, slot))
+        .collect();
     let mut identity = Value::Null;
     let mut entries = Vec::new();
     for rel in &files {
@@ -182,6 +186,7 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
             ("source_hashes".into(), hashes),
             ("manifest".into(), json!(manifest)),
             ("build_id".into(), json!(build)),
+            ("language_folders".into(), json!(folders)),
             ("game_identity".into(), identity),
             ("installation_id".into(), json!(Uuid::new_v4())),
             ("platform".into(), json!(std::env::consts::OS)),
@@ -192,7 +197,8 @@ pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Projec
 }
 
 /// Source and output parent must be chosen locally. A JSON root never authorizes access.
-pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
+/// `slot` is the language of the game that shows the translation instead of the source.
+pub fn trial(project: &Project, root: &Path, parent: &Path, slot: Option<&str>) -> Result<PathBuf> {
     let root = root.canonicalize()?;
     let parent = parent.canonicalize()?;
     if parent.starts_with(&root) {
@@ -240,6 +246,20 @@ pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
             edits.entry(&e.file).or_default().push(e);
         }
     }
+    // A game that picks its language on start needs all of these folders.
+    let languages = parallel::slots(&root)?;
+    let mut moved = BTreeMap::new();
+    if let Some(lang) = slot {
+        let known = |p: &Project| p.extra.get("language_folders").map(|v| v[lang].clone());
+        if !languages.contains_key(lang) || known(&clean) != known(project) {
+            return Err(
+                "Thư mục ngôn ngữ đã chọn không còn như lúc quét. Bấm Cập nhật game.".into(),
+            );
+        }
+        let plugins = edits.remove(plugins::FILE);
+        moved = std::mem::take(&mut edits);
+        edits.extend(plugins.map(|rows| (plugins::FILE, rows)));
+    }
     let files = paths(&root)?;
     let mut expected_hashes = project.extra["source_hashes"].clone();
     let staging = tempfile::Builder::new()
@@ -266,7 +286,28 @@ pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
             fs::copy(from, out)?;
         }
     }
+    for (lang, (folder, listing)) in &languages {
+        let from = root.join(&folder.folder);
+        let to = staging.path().join(&folder.folder);
+        fs::create_dir_all(&to)?;
+        for name in listing.keys() {
+            let mut raw = fs::read(from.join(name))?;
+            let file = format!("data/{name}");
+            if let Some(rows) = moved.get(file.as_str()).filter(|_| slot == Some(lang)) {
+                let rows = rows.iter().map(|e| (e.id.clone(), e.translation.clone()));
+                let source = fs::read(root.join(&file))?;
+                raw =
+                    parallel::place(&project.engine, &file, &source, &raw, &rows.collect())?.bytes;
+            }
+            let key = format!("{}/{name}", folder.folder);
+            if expected_hashes.get(&key).is_some() {
+                expected_hashes[&key] = json!(format!("{:x}", Sha256::digest(&raw)));
+            }
+            fs::write(to.join(name), raw)?;
+        }
+    }
     if !edits.is_empty()
+        || parallel::slots(&root)? != languages
         || paths(&root)? != files
         || fingerprint(&root, &files)? != project.extra["source_hashes"]
     {
@@ -290,7 +331,8 @@ pub fn trial(project: &Project, root: &Path, parent: &Path) -> Result<PathBuf> {
             .iter()
             .zip(&project.entries)
             .any(|(row, e)| {
-                let expected = if e.skip || e.translation.is_empty() {
+                let kept = slot.is_some() && e.file != plugins::FILE;
+                let expected = if e.skip || e.translation.is_empty() || kept {
                     &e.text
                 } else {
                     &e.translation

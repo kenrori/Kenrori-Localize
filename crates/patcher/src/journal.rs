@@ -1,8 +1,8 @@
 mod native;
 use super::*;
-use localize_adapters::{inventory, render};
+use localize_adapters::{inventory, parallel, render};
 pub(crate) use native::picture;
-pub use native::{status, unity};
+pub use native::unity;
 use serde_json::json;
 use std::{
     collections::BTreeSet,
@@ -74,7 +74,52 @@ fn load(dir: &Path) -> Result<State> {
 fn hex(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
+/// Lines of the package for one file of the source.
+fn lines(p: &Patch, file: &str) -> BTreeMap<String, String> {
+    let prefix = format!("{file}:");
+    let rows = p.edits.range(prefix.clone()..);
+    rows.take_while(|(id, _)| id.starts_with(&prefix))
+        .map(|(id, s)| (id.clone(), s.clone()))
+        .collect()
+}
+/// The file in the language folder of the package that stands for `file`.
+fn placed(p: &Patch, file: &str) -> Option<String> {
+    let slot = p.slot()?;
+    Some(format!("{}/{}", slot.folder, file.strip_prefix("data/")?))
+}
 fn for_file(
+    p: Option<&Patch>,
+    name: &str,
+    original: &[u8],
+    source: &impl Fn(&str) -> Result<Vec<u8>>,
+) -> Result<Vec<u8>> {
+    Ok(translate(p, name, original, source)?.0)
+}
+/// The bytes of a file with the package in place, and the lines that have no
+/// counterpart in the language they are written to.
+fn translate(
+    p: Option<&Patch>,
+    name: &str,
+    original: &[u8],
+    source: &impl Fn(&str) -> Result<Vec<u8>>,
+) -> Result<(Vec<u8>, Vec<String>)> {
+    let slot = p.and_then(Patch::slot).filter(|_| name != "js/plugins.js");
+    let (Some(p), Some(slot)) = (p, slot) else {
+        return Ok((whole(p, name, original, source)?, vec![]));
+    };
+    let inside = name.strip_prefix(slot.folder.as_str());
+    let Some(rest) = inside.and_then(|s| s.strip_prefix('/')) else {
+        return Ok((original.to_vec(), vec![]));
+    };
+    let file = format!("data/{rest}");
+    let edits = lines(p, &file);
+    if edits.is_empty() {
+        return Ok((original.to_vec(), vec![]));
+    }
+    let done = parallel::place(&p.engine, &file, &source(&file)?, original, &edits)?;
+    Ok((done.bytes, done.missing))
+}
+fn whole(
     p: Option<&Patch>,
     name: &str,
     original: &[u8],
@@ -88,7 +133,7 @@ fn for_file(
             // Render the ordinary delta first, so removing the font restores the exact old script.
             let mut plain = p.clone();
             plain.font = None;
-            let mut out = for_file(Some(&plain), name, original, source)?;
+            let mut out = whole(Some(&plain), name, original, source)?;
             out.extend_from_slice(b"\n;");
             out.extend_from_slice(include_bytes!("rpg_font.js"));
             let data = serde_json::to_string(encoded)?;
@@ -107,14 +152,7 @@ fn for_file(
             .collect::<BTreeSet<_>>();
         for file in names {
             let raw = source(file)?;
-            let prefix = format!("{file}:");
-            let edits = p
-                .edits
-                .range(prefix.clone()..)
-                .take_while(|(k, _)| k.starts_with(&prefix))
-                .map(|(k, v)| (k.clone(), v.clone()))
-                .collect();
-            let entries = localize_adapters::runtime_edits(file, &raw, &edits)?;
+            let entries = localize_adapters::runtime_edits(file, &raw, &lines(p, file))?;
             table.insert(
                 if file == "js/plugins.js" {
                     "$plugins"
@@ -147,13 +185,7 @@ fn for_file(
         out.extend_from_slice(format!("(JSON.parse({literal}));\n").as_bytes());
         return Ok(out);
     }
-    let prefix = format!("{name}:");
-    let edits: BTreeMap<_, _> = p
-        .edits
-        .range(prefix.clone()..)
-        .take_while(|(id, _)| id.starts_with(&prefix))
-        .map(|(id, s)| (id.clone(), s.clone()))
-        .collect();
+    let edits = lines(p, name);
     if edits.is_empty() {
         return Ok(original.to_vec());
     }
@@ -175,14 +207,70 @@ enum Op<'a> {
     Repair,
     Remove,
 }
-pub fn install(root: &Path, p: &Patch) -> Result<()> {
+/// How many lines of the package have no place in the language it is written
+/// to. The game keeps its own text there.
+pub fn install(root: &Path, p: &Patch) -> Result<usize> {
     run(root, Op::Install(p), u64::MAX, None)
 }
 pub fn repair(root: &Path) -> Result<()> {
-    run(root, Op::Repair, u64::MAX, None)
+    run(root, Op::Repair, u64::MAX, None).map(drop)
 }
 pub fn remove(root: &Path) -> Result<()> {
-    run(root, Op::Remove, u64::MAX, None)
+    run(root, Op::Remove, u64::MAX, None).map(drop)
+}
+/// Read-only verification. An unknown or externally changed file is never overwritten.
+pub fn status(root: &Path) -> Result<serde_json::Value> {
+    let root = root.canonicalize()?;
+    let dir = root.join(DIR);
+    if dir.join("journal.json").symlink_metadata().is_err() {
+        return native::status(&root);
+    }
+    if dir.is_symlink() || dir.canonicalize()? != dir {
+        return Err(CONFLICT.into());
+    }
+    let _guard = guard(&dir)?;
+    let s = load(&dir)?;
+    let source = |file: &str| -> Result<Vec<u8>> {
+        let Some(digest) = s.files.get(file) else {
+            return read(&member(&root, file)?);
+        };
+        let raw = read(&dir.join(&s.build).join(digest))?;
+        if hash(&raw) != *digest {
+            return Err(CONFLICT.into());
+        }
+        Ok(raw)
+    };
+    let mut conflicts = vec![];
+    let mut changed = 0;
+    for file in s.files.keys() {
+        let original = source(file)?;
+        let expected = for_file(s.current.as_ref(), file, &original, &source)?;
+        changed += usize::from(expected != original);
+        if read(&member(&root, file)?).ok() != Some(expected) {
+            conflicts.push(file)
+        }
+    }
+    let next = s.pending.as_ref().and_then(|p| p.next.as_ref());
+    let p = s.current.as_ref().or(next).ok_or(CONFLICT)?;
+    let folder = p.slot().map(|s| s.folder.clone());
+    Ok(
+        json!({"installed":true,"project":p.project,"engine":s.engine,"build":s.build,"version":p.version,"pending":s.pending.is_some(),"target":p.target,"files":changed,"conflicts":conflicts,"folder":folder}),
+    )
+}
+/// A data file of the game, in `data` or in the folder of a language.
+fn data_file(name: &str) -> bool {
+    !name.contains(['\\', ':', '\0'])
+        && name.split('/').count() > 1
+        && name
+            .split('/')
+            .all(|s| !s.is_empty() && !s.starts_with('.') && !s.ends_with(['.', ' ']))
+        && name.ends_with(".json")
+}
+fn member(root: &Path, name: &str) -> Result<PathBuf> {
+    if name != "js/plugins.js" && !data_file(name) {
+        return Err(CONFLICT.into());
+    }
+    Ok(root.join(name))
 }
 
 struct Guard(File);
@@ -201,7 +289,7 @@ fn guard(dir: &Path) -> Result<Guard> {
     f.try_lock().map_err(|_| "Có lần cài khác đang chạy.")?;
     Ok(Guard(f))
 }
-fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
+fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<usize> {
     if root.is_symlink() || !root.is_dir() {
         return Err(CONFLICT.into());
     }
@@ -213,7 +301,7 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
     }
     let dir = root.join(DIR);
     if native::handles(&dir, &op) {
-        return native::run(&root, op, space, fail);
+        return native::run(&root, op, space, fail).map(|()| 0);
     }
     let exists = dir.try_exists()?;
     let mut lock = None;
@@ -233,7 +321,7 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
                     ..Default::default()
                 }
             }
-            Op::Remove => return Ok(()),
+            Op::Remove => return Ok(0),
             Op::Repair => return Err("Không có nhật ký cần sửa.".into()),
         }
     };
@@ -248,6 +336,25 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
         Op::Repair => s.current.as_ref(),
     };
     let mut files: BTreeSet<String> = s.files.keys().cloned().collect();
+    let plain = |name: &str| {
+        let rest = name.strip_prefix("data/");
+        rest.is_some_and(|n| n.ends_with(".json") && !n.contains(['/', '\\', ':']))
+    };
+    // Only folders that this game has for a language are ever written to.
+    let foreign = |f: &String| f != "js/plugins.js" && !plain(f);
+    let mut slots = BTreeMap::new();
+    let used = |p: Option<&Patch>| p.is_some_and(|p| p.slot().is_some());
+    if used(s.current.as_ref()) || used(pending) || used(target) || files.iter().any(foreign) {
+        for (slot, listing) in parallel::slots(&root)?.into_values() {
+            slots.insert(slot.folder, listing);
+        }
+    }
+    let foreign = |name: &str| {
+        let (folder, file) = name.rsplit_once('/')?;
+        let listing: &parallel::Listing = slots.get(folder)?;
+        listing.contains_key(file).then_some(())
+    };
+    let mut missing = 0;
     for p in [s.current.as_ref(), pending, target].into_iter().flatten() {
         p.validate()?;
         if p.build != s.build
@@ -263,15 +370,29 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
         }
         for id in p.edits.keys() {
             let (name, _) = id.split_once(':').ok_or(CONFLICT)?;
-            if name != "js/plugins.js"
-                && (!name.starts_with("data/")
-                    || !name.ends_with(".json")
-                    || name[5..].contains(['/', '\\', ':']))
-            {
+            if name != "js/plugins.js" && !plain(name) {
                 return Err(CONFLICT.into());
             }
-            files.insert(name.to_string());
+            match placed(p, name) {
+                None => _ = files.insert(name.to_string()),
+                Some(name) if foreign(&name).is_some() => _ = files.insert(name),
+                // The game has no such file for this language.
+                Some(_) => {}
+            }
         }
+        if let Some(slot) = p.slot() {
+            if !slots.contains_key(&slot.folder) {
+                return Err(format!(
+                    "Không thấy thư mục {} trong game. Chọn đúng bản game đã quét.",
+                    slot.folder
+                )
+                .into());
+            }
+        }
+    }
+    for id in target.iter().flat_map(|p| p.edits.keys()) {
+        let file = target.and_then(|p| placed(p, id.split_once(':')?.0));
+        missing += usize::from(file.is_some_and(|f| foreign(&f).is_none()));
     }
     let items = inventory(&root)?;
     let mut base = BTreeMap::new();
@@ -295,8 +416,13 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
     }
     let mut changes = Vec::new();
     let mut needed = 1024 * 1024u64;
+    let known = |file: &str| {
+        items.contains_key(file) && (file == "js/plugins.js" || plain(file))
+            || foreign(file).is_some()
+    };
+    let mut listings = slots.clone();
     let source = |file: &str| -> Result<Vec<u8>> {
-        if !items.contains_key(file) {
+        if !known(file) {
             return Err(CONFLICT.into());
         }
         if let Some(digest) = s.files.get(file) {
@@ -310,12 +436,7 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
         }
     };
     for file in files {
-        if !items.contains_key(&file)
-            || file != "js/plugins.js"
-                && (!file.starts_with("data/")
-                    || !file.ends_with(".json")
-                    || file[5..].contains('/'))
-        {
+        if !known(&file) {
             return Err(CONFLICT.into());
         }
         let path = root.join(&file);
@@ -336,10 +457,17 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
         } else {
             actual.clone()
         };
-        base.insert(
-            file.clone(),
-            json!({"bytes":original.len(),"sha256":hash(&original)}),
-        );
+        if items.contains_key(&file) {
+            base.insert(
+                file.clone(),
+                json!({"bytes":original.len(),"sha256":hash(&original)}),
+            );
+        }
+        if let Some((folder, name)) = file.rsplit_once('/') {
+            if let Some(cell) = listings.get_mut(folder).and_then(|l| l.get_mut(name)) {
+                *cell = (original.len() as u64, hash(&original));
+            }
+        }
         let old = for_file(s.current.as_ref(), &file, &original, &source)?;
         if actual != old
             && !(repair
@@ -349,7 +477,8 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
         {
             return Err(CONFLICT.into());
         }
-        let new = for_file(target, &file, &original, &source)?;
+        let (new, lost) = translate(target, &file, &original, &source)?;
+        missing += lost.len();
         if actual == new && !s.files.contains_key(&file) {
             continue;
         }
@@ -363,6 +492,19 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
     }
     if hash(&serde_json::to_vec(&base)?) != s.build {
         return Err(CONFLICT.into());
+    }
+    for slot in [s.current.as_ref(), pending, target]
+        .into_iter()
+        .flatten()
+        .filter_map(Patch::slot)
+    {
+        let listing = listings.get(&slot.folder).ok_or(CONFLICT)?;
+        if parallel::Slot::digest(listing)? != slot.build {
+            return Err(CONFLICT.into());
+        }
+    }
+    if !repair && target.is_some_and(|p| missing == p.edits.len()) {
+        return Err("Không câu nào có chỗ trong ngôn ngữ đã chọn. Chọn ngôn ngữ khác.".into());
     }
     let next = target.cloned();
     if let Some(p) = &next {
@@ -450,7 +592,7 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<()> {
         s.pending = None;
         save(&dir, &s)?;
     }
-    Ok(())
+    Ok(missing)
 }
 #[cfg(test)]
 mod tests {
@@ -469,6 +611,62 @@ mod tests {
         drop(inherited);
         assert!(guard(&dir).is_err());
         drop(next);
+        Ok(())
+    }
+    /// Power loss while the translation moves from one language to another.
+    #[test]
+    fn interrupted_change_of_language_leaves_a_working_game() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = &temp.path().canonicalize()?;
+        for (file, text) in [
+            ("js/rpg_core.js", "core"),
+            ("data/System.json", r#"{"gameTitle":"Game"}"#),
+            ("data/Items.json", r#"[{"name":"Gem"}]"#),
+            ("data_de/System.json", r#"{"gameTitle":"Spiel"}"#),
+            ("data_de/Items.json", r#"[{"name":"Stein"}]"#),
+        ] {
+            let path = root.join(file);
+            fs::create_dir_all(path.parent().unwrap())?;
+            fs::write(path, text)?;
+        }
+        let mut p = localize_adapters::extract(root, "rpgmaker_mv", "en", "vi")?;
+        for row in &mut p.entries {
+            row.translation = "Một".into();
+        }
+        let plain = create(&p, "P1", "Bản đầu", true)?;
+        let folder = p.extra["language_folders"]["de"].clone();
+        let german = plain.clone().with_slot(serde_json::from_value(folder)?)?;
+        let all =
+            ["data", "data_de"].map(|d| [format!("{d}/System.json"), format!("{d}/Items.json")]);
+        let read = || {
+            all.concat()
+                .iter()
+                .map(|f| fs::read_to_string(root.join(f)).unwrap())
+                .collect::<Vec<_>>()
+        };
+        let clean = read();
+        install(root, &plain)?;
+        let before = read();
+        for stop in 0..4 {
+            assert!(run(root, Op::Install(&german), u64::MAX, Some(stop)).is_err());
+            assert_eq!(status(root)?["pending"], true);
+            repair(root)?;
+            assert_eq!(read(), before, "{stop}");
+        }
+        install(root, &german)?;
+        let after = read();
+        assert_eq!(after[..2], clean[..2]);
+        assert!(after[2..].iter().all(|s| s.contains("Một")));
+        for stop in 0..4 {
+            assert!(run(root, Op::Install(&plain), u64::MAX, Some(stop)).is_err());
+            repair(root)?;
+            assert_eq!(read(), after, "{stop}");
+            assert!(run(root, Op::Remove, u64::MAX, Some(stop)).is_err());
+            repair(root)?;
+            assert_eq!(read(), after, "{stop}");
+        }
+        remove(root)?;
+        assert_eq!(read(), clean);
         Ok(())
     }
     #[test]

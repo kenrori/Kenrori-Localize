@@ -186,7 +186,12 @@ export function ProjectTools({
       </button>
       <Capture p={p} entries={v.entries} go={go} disabled={disabled} />
       {(v.native_patch || v.trial_available) && (
-        <PackageBuilder p={p} disabled={disabled || running} />
+        <PackageBuilder
+          p={p}
+          v={v}
+          disabled={disabled || running}
+          update={(view) => update(view, view.entries.find((r) => r.id === e.id) ?? e)}
+        />
       )}
       <button title="Chế độ tập trung" aria-pressed={focus} onClick={onFocus}>
         {focus ? <Minimize2 /> : <Maximize2 />}
