@@ -404,10 +404,11 @@ translate japanese strings:
             }
             "find_in_game" => {
                 let project = app.list()?.into_iter().find(|p| p.id == id()).unwrap();
-                let root = std::path::PathBuf::from(project.root);
-                assert!(root.starts_with(samples.canonicalize()?));
+                assert!(std::path::Path::new(&project.root).starts_with(samples.canonicalize()?));
+                // As the dialog gives it. Windows puts a prefix on resolved paths.
+                let root = project.root.trim_start_matches(r"\\?\");
                 json!(app
-                    .lookup(id(), &root)?
+                    .lookup(id(), root.as_ref())?
                     .find(args["words"].as_str().unwrap())?)
             }
             "history" => json!(app.history(id())?),

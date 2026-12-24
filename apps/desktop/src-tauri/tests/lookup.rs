@@ -108,6 +108,11 @@ fn finds_where_the_game_keeps_a_name() -> Result<()> {
     assert!(scope.find("(.*)")?.files.is_empty());
     assert!(scope.find("a").is_err() && scope.find("  ").is_err());
 
+    // The folder kept in the project, without the prefix that Windows adds.
+    let kept = lib.list()?.remove(0).root;
+    let scope = lib.lookup(id, kept.trim_start_matches(r"\\?\").as_ref())?;
+    assert_eq!(scope.find("Star Disk")?.files.len(), 1);
+
     // Only this game, not a folder beside it or a whole library.
     write(tmp.path(), "other/x.txt", "Hikari");
     assert!(lib.lookup(id, &tmp.path().join("other")).is_err());
