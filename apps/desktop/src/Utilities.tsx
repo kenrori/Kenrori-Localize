@@ -119,8 +119,7 @@ export function PackageBuilder({ p, disabled }: { p: Project; disabled: boolean 
         version: code,
         notes,
         reviewed,
-        withFont: font,
-        withImages: images,
+        extras: { font, images },
         rights,
       });
       if (lines)

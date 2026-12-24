@@ -240,7 +240,7 @@ translate japanese strings:
             "build_package" => {
                 assert_eq!(args["rights"], true);
                 assert_eq!(args["reviewed"], false);
-                if args["withImages"] == true {
+                if args["extras"]["images"] == true {
                     assert_eq!(app.pictures(id(), &images)?.len(), 1);
                 }
                 json!(1)

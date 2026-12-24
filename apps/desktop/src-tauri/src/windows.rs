@@ -895,6 +895,12 @@ async fn game_pictures(state: State<'_, Session>, id: Uuid) -> Reply<usize> {
     .await
     .map_err(message)?
 }
+/// What goes into a package besides the text.
+#[derive(serde::Deserialize)]
+struct Extras {
+    font: bool,
+    images: bool,
+}
 #[tauri::command]
 async fn build_package(
     state: State<'_, Session>,
@@ -903,8 +909,7 @@ async fn build_package(
     notes: String,
     rights: bool,
     reviewed: bool,
-    with_font: Option<bool>,
-    with_images: Option<bool>,
+    extras: Extras,
 ) -> Reply<Option<usize>> {
     let lib = state.lib.clone();
     let store = state.images.clone();
@@ -913,7 +918,7 @@ async fn build_package(
         let patch = lib
             .package(id, &version, &notes, rights, reviewed)
             .map_err(message)?;
-        if with_images != Some(true) {
+        if !extras.images {
             return Ok(patch);
         }
         let images = lib.pictures(id, &store).map_err(message)?;
@@ -921,7 +926,7 @@ async fn build_package(
     })
     .await
     .map_err(message)??;
-    let patch = if with_font == Some(true) {
+    let patch = if extras.font {
         let Some(path) = rfd::FileDialog::new()
             .set_title("Chọn font được phép phân phối")
             .add_filter("Font", &["ttf", "otf"])
