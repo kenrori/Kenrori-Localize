@@ -150,6 +150,14 @@ translate japanese strings:
     new "はじめる"
 "##,
     )?;
+    let packed = samples.join("Truyện đóng gói");
+    fs::create_dir_all(packed.join("game"))?;
+    fs::copy(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../../crates/adapters/tests/renpy/stage.rpa"),
+        packed.join("game/stage.rpa"),
+    )?;
+    let mut media = None;
     let unity = kenrori_localize::UnityTools::default();
     let mut next_font = 0;
     let mut exchange = Vec::new();
@@ -159,6 +167,13 @@ translate japanese strings:
         let mut app = Library::open(&db)?;
         let id = || args["id"].as_str().unwrap().parse().unwrap();
         let response = match cmd {
+            "choose_media" if app.media(id(), &packed).is_ok() => {
+                json!(media.insert(app.media(id(), &packed)?))
+            }
+            "read_media" => media
+                .as_ref()
+                .ok_or("Chọn lại thư mục.")?
+                .load(args["index"].as_u64().unwrap() as usize)?,
             "choose_media" => {
                 json!({"token":"test","layout":{"w":1280,"h":720},"files":[{"name":"gui/menu.png","mime":"image/png","locale":"","group":"menu"},{"name":"vi/gui/menu.png","mime":"image/png","locale":"vi","group":"menu"}]})
             }

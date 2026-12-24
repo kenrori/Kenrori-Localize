@@ -40,7 +40,7 @@ Mức này dành cho một dự án và phần dữ liệu đã đọc được.
 
 - [Ngôn ngữ khác trong game](NATIVE.md#ngôn-ngữ-khác-trong-visual-novel) hiện thành cột với Unity, Ren’Py và TyranoScript.
 - [Chữ trong và ngoài game](NATIVE.md#chữ-trong-và-ngoài-game) lọc theo ba nhóm. **Dịch AI toàn dự án** trong Lộ trình mặc định bỏ qua nhóm Ngoài game, đổi ở **Loại chữ**.
-- [Game Ren’Py chỉ có .rpyc hoặc .rpa](NATIVE.md#game-chỉ-có-rpyc-hoặc-rpa) đọc thẳng, không cần giải nén.
+- [Game Ren’Py chỉ có .rpyc hoặc .rpa](NATIVE.md#game-chỉ-có-rpyc-hoặc-rpa) đọc thẳng, không cần giải nén. Khung Visual Novel hiện [ảnh và âm thanh trong .rpa](NATIVE.md#ảnh-và-âm-thanh-trong-rpa).
 
 ## Mẫu game và phạm vi kiểm thử
 

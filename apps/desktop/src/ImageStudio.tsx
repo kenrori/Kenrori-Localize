@@ -404,16 +404,22 @@ export function ImageStudio({ entries, p, media, close, refresh }: Props) {
       className="img-studio"
       footer={
         <>
-          <button disabled={busy || !base} onClick={() => perform("restore")}>
+          <button
+            disabled={busy || !base || !!file?.archive}
+            onClick={() => perform("restore")}
+          >
             <Undo2 />
             Khôi phục ảnh gốc
           </button>
-          <button disabled={busy || !base} onClick={() => perform("install")}>
+          <button
+            disabled={busy || !base || !!file?.archive}
+            onClick={() => perform("install")}
+          >
             Cài gói ảnh
           </button>
           <button
             className="primary"
-            disabled={busy || !base || (!target && !dirty) || large}
+            disabled={busy || !base || !!file?.archive || (!target && !dirty) || large}
             onClick={() => perform("export")}
           >
             <Download />
@@ -445,6 +451,12 @@ export function ImageStudio({ entries, p, media, close, refresh }: Props) {
               </option>
             ))}
           </select>
+          {file?.archive && (
+            <small>
+              Ảnh nằm trong {file.archive}. Xem và đọc chữ được, chưa xuất hoặc cài gói ảnh
+              được.
+            </small>
+          )}
           <div className="line">
             {scanning ? (
               <button

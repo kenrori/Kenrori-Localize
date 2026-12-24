@@ -432,6 +432,67 @@ fn compiled_renpy_game_from_scan_to_columns() -> Result<()> {
     );
     Ok(())
 }
+/// stage.rpa holds the story of `renpy/source` with drawings made for this test,
+/// packed as RPA-3.0 by Python's own pickle and zlib.
+#[test]
+fn packed_renpy_pictures_are_read_and_never_written() -> Result<()> {
+    use base64::{prelude::BASE64_STANDARD as b64, Engine};
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("Harbour");
+    let game = root.join("game");
+    let packed = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../../crates/adapters/tests/renpy/stage.rpa");
+    fs::create_dir_all(&game)?;
+    fs::copy(&packed, game.join("stage.rpa"))?;
+    let mut app = Library::open(&tmp.path().join("db"))?;
+    let id = app.extract_game(&scan(&root)?.remove(0), "en", "vi")?;
+    let first = app.open_project(id)?.entries[2].extra["scene"].clone();
+    assert_eq!(first["bg"], "bg harbour");
+    let media = app.media(id, &root)?;
+    let names: Vec<_> = media.files.iter().map(|f| &*f.name).collect();
+    assert_eq!(
+        names,
+        [
+            "game/audio/an_01.ogg",
+            "game/scenes/pier at dusk.png",
+            "game/sprites/an.png",
+            "game/tl/japanese/scenes/pier at dusk.png",
+        ]
+    );
+    assert_eq!(media.images["bg harbour"], "scenes/pier at dusk.png");
+    assert_eq!(media.layout["w"], 1920);
+    assert_eq!(media.layout["height"], 278);
+    assert_eq!(media.files[3].locale, "japanese");
+    assert_eq!(media.files[3].group, media.files[1].group);
+    assert_eq!(
+        serde_json::to_value(&media)?["files"][1]["archive"],
+        "game/stage.rpa"
+    );
+    let picture = |i: usize| -> Result<Vec<u8>> {
+        let value = media.load(i)?;
+        let uri = value["uri"].as_str().unwrap();
+        Ok(b64.decode(uri.strip_prefix("data:image/png;base64,").unwrap())?)
+    };
+    let pier = picture(1)?;
+    assert!(pier.starts_with(b"\x89PNG") && pier != picture(3)?);
+    // Image packages replace a loose file. There is none here.
+    let digest = media.load(1)?["digest"].as_str().unwrap().to_string();
+    let other = b64.encode(picture(2)?);
+    assert!(media.package(1, &digest, other).is_err());
+    assert!(media.change(1, &tmp.path().join("backups"), None).is_err());
+    assert!(media.font(1).is_err());
+    assert_eq!(fs::read(game.join("stage.rpa"))?, fs::read(&packed)?);
+    assert_eq!(fs::read_dir(&game)?.count(), 1);
+    // A loose file wins, as in the engine, and can be replaced as before.
+    fs::create_dir(game.join("scenes"))?;
+    fs::write(game.join("scenes/Pier at dusk.png"), picture(2)?)?;
+    let media = app.media(id, &root)?;
+    let loose: Vec<_> = media.files.iter().filter(|f| f.archive.is_none()).collect();
+    assert_eq!(media.files.len(), 4);
+    assert_eq!(loose.len(), 1);
+    assert_eq!(loose[0].name, "game/scenes/Pier at dusk.png");
+    Ok(())
+}
 #[test]
 fn steam_multiple_libraries_and_portable_opt_in() -> Result<()> {
     let tmp = tempfile::tempdir()?;

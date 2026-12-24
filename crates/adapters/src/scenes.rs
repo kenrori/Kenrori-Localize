@@ -88,11 +88,16 @@ pub(crate) fn attach(engine: &str, data: &str, rows: &mut [Entry]) {
                 bg = literal(b);
                 sprite = ""
             } else if let Some(v) = s.strip_prefix("show ") {
-                if !v.starts_with("screen ") {
-                    sprite = literal(v)
+                // "show eve" alone keeps the look that eve already has.
+                let v = literal(v);
+                if !v.starts_with("screen ") && sprite.split(' ').next() != Some(v) {
+                    sprite = v
                 }
-            } else if s.starts_with("hide ") {
-                sprite = ""
+            } else if let Some(v) = s.strip_prefix("hide ") {
+                let tag = literal(v).split(' ').next();
+                if sprite.split(' ').next() == tag {
+                    sprite = ""
+                }
             } else if let Some(v) = s.strip_prefix("voice ") {
                 voice = literal(v)
             } else if let Some(v) = s.strip_prefix("jump ").or_else(|| s.strip_prefix("call ")) {

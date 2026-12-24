@@ -10,6 +10,7 @@ use std::{
     sync::LazyLock,
 };
 mod pickle;
+pub mod stage;
 use pickle::{Data, Ref};
 
 const SCRIPT_LIMIT: u64 = 32 << 20;
@@ -29,25 +30,28 @@ pub(crate) struct Script {
 }
 impl Script {
     pub fn read(&self) -> Result<Vec<u8>> {
-        let mut file = fs::File::open(&self.path)?;
-        let mut out = vec![];
-        for part in &self.parts {
-            match part {
-                Part::Bytes(b) => out.extend(b),
-                Part::Span(at, len) => {
-                    file.seek(SeekFrom::Start(*at))?;
-                    if (&mut file).take(*len).read_to_end(&mut out)? as u64 != *len {
-                        return Err("Gói .rpa bị cắt ngắn.".into());
-                    }
-                }
-            }
-        }
-        Ok(out)
+        read_parts(&self.path, &self.parts)
     }
     /// The folder under game/tl, or None for the main script.
     pub fn language(&self) -> Option<&str> {
         self.name.strip_prefix("game/tl/")?.split('/').next()
     }
+}
+fn read_parts(path: &Path, parts: &[Part]) -> Result<Vec<u8>> {
+    let mut file = fs::File::open(path)?;
+    let mut out = vec![];
+    for part in parts {
+        match part {
+            Part::Bytes(b) => out.extend(b),
+            Part::Span(at, len) => {
+                file.seek(SeekFrom::Start(*at))?;
+                if (&mut file).take(*len).read_to_end(&mut out)? as u64 != *len {
+                    return Err("Gói .rpa bị cắt ngắn.".into());
+                }
+            }
+        }
+    }
+    Ok(out)
 }
 #[derive(Default)]
 pub(crate) struct Found {
@@ -83,8 +87,9 @@ fn source_name(relative: &str) -> Option<String> {
 }
 
 type Index = Vec<(String, Vec<Part>)>;
-/// None when the header is not one that Ren'Py defines.
-fn index(path: &Path) -> Result<Option<Index>> {
+/// Files up to `limit` bytes whose name is wanted. None when the header is not
+/// one that Ren'Py defines.
+fn index(path: &Path, limit: u64, wanted: &dyn Fn(&str) -> bool) -> Result<Option<Index>> {
     let mut file = fs::File::open(path)?;
     let size = file.metadata()?.len();
     let mut key = 0;
@@ -120,7 +125,7 @@ fn index(path: &Path) -> Result<Option<Index>> {
     let tree = Data::read(&inflate(&raw, INDEX_LIMIT)?)?;
     let mut out = vec![];
     for (name, spans) in tree.pairs(tree.root) {
-        let Some(name) = tree.text(name).filter(|n| n.ends_with(".rpyc")) else {
+        let Some(name) = tree.text(name).filter(|n| wanted(n)) else {
             continue;
         };
         let mut parts = vec![];
@@ -138,32 +143,38 @@ fn index(path: &Path) -> Result<Option<Index>> {
             if at.checked_add(len).is_none_or(|end| end > size) {
                 return Err("Mục lục .rpa trỏ ra ngoài tệp.".into());
             }
-            total += len;
+            total = total.saturating_add(len);
             if let Some(start) = row.get(2).and_then(|r| tree.bytes(*r)) {
                 parts.push(Part::Bytes(start));
             }
             parts.push(Part::Span(at, len));
         }
-        if total <= SCRIPT_LIMIT {
+        if total <= limit {
             out.push((name.replace('\\', "/"), parts));
         }
     }
     Ok(Some(out))
 }
 
-/// Same order as the engine: a source file wins over its compiled copy, a loose
-/// file wins over an archive, and later archive names win over earlier ones.
-pub(crate) fn list(root: &Path) -> Result<Found> {
+fn relative(path: &Path, base: &Path) -> String {
+    path.strip_prefix(base)
+        .map(|p| p.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_default()
+}
+struct Files {
+    game: PathBuf,
+    /// Names of .rpy files, from the game root.
+    sources: BTreeSet<String>,
+    /// Loose .rpyc files.
+    loose: Vec<PathBuf>,
+    /// Archives or their old index files. The first one with a file wins.
+    archives: Vec<PathBuf>,
+}
+fn files(root: &Path) -> Result<Option<Files>> {
     let game = root.join("game");
-    let mut found = Found::default();
     if game.canonicalize().ok().as_ref() != Some(&game) {
-        return Ok(found);
+        return Ok(None);
     }
-    let relative = |p: &Path, base: &Path| {
-        p.strip_prefix(base)
-            .map(|p| p.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_default()
-    };
     let (mut sources, mut loose, mut archives) = (BTreeSet::new(), vec![], vec![]);
     let mut dirs = vec![(game.clone(), 0)];
     let mut seen = 0;
@@ -196,6 +207,35 @@ pub(crate) fn list(root: &Path) -> Result<Found> {
         }
     }
     loose.sort();
+    archives.sort();
+    let old: BTreeSet<_> = archives
+        .iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "rpi"))
+        .map(|p| p.with_extension("rpa"))
+        .collect();
+    archives.retain(|p| !old.contains(p));
+    archives.reverse();
+    Ok(Some(Files {
+        game,
+        sources,
+        loose,
+        archives,
+    }))
+}
+
+/// Same order as the engine: a source file wins over its compiled copy, a loose
+/// file wins over an archive, and later archive names win over earlier ones.
+pub(crate) fn list(root: &Path) -> Result<Found> {
+    let mut found = Found::default();
+    let Some(Files {
+        game,
+        mut sources,
+        loose,
+        archives,
+    }) = files(root)?
+    else {
+        return Ok(found);
+    };
     for path in loose {
         let len = path.metadata()?.len();
         let Some(name) = source_name(&relative(&path, &game)) else {
@@ -210,14 +250,9 @@ pub(crate) fn list(root: &Path) -> Result<Found> {
             });
         }
     }
-    archives.sort();
-    let old: BTreeSet<_> = archives
-        .iter()
-        .filter(|p| p.extension().is_some_and(|e| e == "rpi"))
-        .map(|p| p.with_extension("rpa"))
-        .collect();
-    for file in archives.iter().rev().filter(|p| !old.contains(*p)) {
-        let Ok(Some(entries)) = index(file) else {
+    for file in &archives {
+        let scripts = |n: &str| n.ends_with(".rpyc");
+        let Ok(Some(entries)) = index(file, SCRIPT_LIMIT, &scripts) else {
             found.locked.push(relative(file, root));
             continue;
         };
@@ -248,6 +283,10 @@ pub(crate) struct Text {
     pub strings: Vec<(String, String, String)>,
     /// (language, identifier, lines) from "translate <language> <identifier>".
     pub blocks: Vec<(String, String, Vec<String>)>,
+    /// (name, picture) from "image" statements.
+    pub images: Vec<(String, String)>,
+    /// Settings of gui.rpy as source lines.
+    pub gui: String,
 }
 
 pub(crate) fn parse(file: &str, raw: &[u8]) -> Result<Text> {
@@ -434,6 +473,36 @@ impl<'a> Walk<'a> {
             }
         }
     }
+    /// Text of a PyCode object.
+    fn python(&self, node: Ref, key: &str) -> Option<&'a str> {
+        let state = self.tree.state(self.get(node, key)?)?;
+        self.tree.text(*self.tree.items(state).get(1)?)
+    }
+    /// Words of an image name.
+    fn words(&self, name: Ref) -> String {
+        let words = self.tree.items(name).iter();
+        let words: Vec<_> = words.filter_map(|p| self.tree.text(*p)).collect();
+        words.join(" ")
+    }
+    fn image(&mut self, node: Ref) {
+        let tree = self.tree;
+        let found = if let Some(code) = self.python(node, "code") {
+            stage::picture(code)
+        } else {
+            // An animation starts with its first picture.
+            let steps = self
+                .get(node, "atl")
+                .and_then(|a| self.get(a, "statements"));
+            steps
+                .map_or(&[][..], |s| tree.items(s))
+                .iter()
+                .filter_map(|s| tree.items(self.get(*s, "expressions")?).first())
+                .find_map(|e| stage::picture(tree.text(*tree.items(*e).first()?)?))
+        };
+        if let (Some(name), Some(found)) = (self.get(node, "imgname"), found) {
+            self.out.images.push((self.words(name), found));
+        }
+    }
     fn code(&mut self, node: Ref) {
         // PyCode state: (1, source, (file, line, ...), mode, ...)
         let state = self
@@ -540,11 +609,7 @@ impl<'a> Walk<'a> {
                 let image = self
                     .get(node, "imspec")
                     .and_then(|i| tree.items(i).first())
-                    .map_or(&[][..], |i| tree.items(*i))
-                    .iter()
-                    .filter_map(|p| tree.text(*p))
-                    .collect::<Vec<_>>()
-                    .join(" ");
+                    .map_or(String::new(), |i| self.words(*i));
                 self.direct(line, format!("{} {image}", kind.to_lowercase()));
             }
             "UserStatement" => {
@@ -563,7 +628,22 @@ impl<'a> Walk<'a> {
                     self.child(*sub, "block", depth)?;
                 }
             }
-            "Python" | "EarlyPython" | "Define" | "Default" => {
+            "Image" => self.image(node),
+            kind @ ("Python" | "EarlyPython" | "Define" | "Default") => {
+                if self.file.ends_with("/gui.rpy") {
+                    if let Some(code) = self.python(node, "code") {
+                        let store = self.string(node, "store").unwrap_or("");
+                        let store = store.strip_prefix("store").unwrap_or(store);
+                        let name = self.string(node, "varname").unwrap_or("");
+                        let name = format!("{store}.{name}");
+                        if kind == "Define" {
+                            let name = name.trim_start_matches('.');
+                            self.out.gui.push_str(&format!("define {name} = "));
+                        }
+                        self.out.gui.push_str(code.trim());
+                        self.out.gui.push('\n');
+                    }
+                }
                 if let Some(code) = self.get(node, "code") {
                     self.code(code);
                 }

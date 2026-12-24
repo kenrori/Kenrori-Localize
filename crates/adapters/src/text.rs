@@ -74,6 +74,7 @@ pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
     }
     Ok(hits)
 }
+pub use compiled::stage::{stage as renpy_stage, Packed, Stage};
 /// Archives that Ren'Py scripts were read from, relative to the game.
 pub fn renpy_archives(root: &Path) -> std::collections::BTreeSet<String> {
     let found = compiled::list(root).unwrap_or_default();

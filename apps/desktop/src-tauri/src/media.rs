@@ -1,11 +1,19 @@
-//! Loose game assets. A native selection grants access to indexed files for one project.
+//! Game assets, loose or inside Ren'Py archives. A native selection grants access
+//! to indexed files for one project. Archives are only ever read.
 use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
+use localize_adapters::text::{renpy_stage, Packed};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-use std::io::{Read, Write};
+use std::{
+    collections::BTreeSet,
+    io::{Read, Write},
+    sync::LazyLock,
+};
 
 const LIMIT: usize = 16 * 1024 * 1024;
+const PACKED_LIMIT: usize = 60_000;
+const PACKED: &str = "Ảnh nằm trong gói .rpa nên chỉ xem và đọc chữ được. Gói gốc không bị sửa.";
 const CONFLICT: &str = "Ảnh đã thay đổi hoặc không khớp với bản sao lưu. Dừng ghi.";
 #[derive(Serialize)]
 pub struct Asset {
@@ -13,15 +21,68 @@ pub struct Asset {
     pub mime: String,
     pub group: String,
     pub locale: String,
+    /// The .rpa that holds the file.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub archive: Option<String>,
 }
 #[derive(Serialize)]
 pub struct Media {
     #[serde(skip)]
     root: PathBuf,
+    #[serde(skip)]
+    packed: BTreeMap<usize, Packed>,
     pub id: Uuid,
     pub token: Uuid,
     pub files: Vec<Asset>,
     pub layout: BTreeMap<String, u32>,
+    /// File or "#colour" by the image name that a script uses.
+    pub images: BTreeMap<String, String>,
+    /// Archives in a private format.
+    pub locked: Vec<String>,
+    /// Files in archives past the limit of the list.
+    pub omitted: usize,
+}
+fn mime(name: &str) -> Option<&'static str> {
+    let ext = name.rsplit('/').next()?.rsplit_once('.')?.1;
+    Some(match ext.to_ascii_lowercase().as_str() {
+        "ttf" => "font/ttf",
+        "otf" => "font/otf",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "ogg" | "opus" => "audio/ogg",
+        "wav" => "audio/wav",
+        "mp3" => "audio/mpeg",
+        _ => return None,
+    })
+}
+fn asset(name: String, mime: &str, archive: Option<String>) -> Asset {
+    static LOCALE: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(r"(?i)^(en|english|jp|ja|japanese|vi|vietnamese|zh|chinese|zh[-_](cn|tw|hans|hant)|fr|de|it|es|ko|kr|th|ru|pt|id|pt-br|en-us)$").unwrap()
+    });
+    let mut lang = "";
+    let mut parts = vec![];
+    for part in name.split('/') {
+        if let Some(code) = part
+            .strip_prefix("data_")
+            .or_else(|| part.strip_prefix("data-"))
+            .filter(|s| LOCALE.is_match(s))
+        {
+            parts.push("data");
+            lang = code
+        } else if LOCALE.is_match(part) {
+            lang = part
+        } else if !matches!(part, "tl" | "locales" | "languages") {
+            parts.push(part)
+        }
+    }
+    Asset {
+        group: parts.join("/").to_lowercase(),
+        locale: lang.to_string(),
+        name,
+        mime: mime.into(),
+        archive,
+    }
 }
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -56,7 +117,7 @@ fn image(mime: &str, b: &[u8]) -> bool {
         _ => false,
     }
 }
-fn cues(root: &Path) -> BTreeMap<String, u32> {
+fn cues(root: &Path, gui: String) -> BTreeMap<String, u32> {
     let mut layout = BTreeMap::new();
     let init = regex::Regex::new(r"^gui\.init\((\d+),\s*(\d+)\)").unwrap();
     for rel in [
@@ -64,8 +125,11 @@ fn cues(root: &Path) -> BTreeMap<String, u32> {
         "data/system/Config.tjs",
         "system/Config.tjs",
     ] {
-        let Ok(raw) = read(&root.join(rel), 512 * 1024) else {
-            continue;
+        let raw = match read(&root.join(rel), 512 * 1024) {
+            Ok(raw) => raw,
+            // A packed game has these settings in compiled form.
+            Err(_) if rel == "game/gui.rpy" => gui.clone().into_bytes(),
+            Err(_) => continue,
         };
         for s in String::from_utf8_lossy(&raw).lines() {
             let s = s.trim().trim_start_matches(';');
@@ -101,13 +165,13 @@ fn cues(root: &Path) -> BTreeMap<String, u32> {
 impl Library {
     pub fn media(&self, id: Uuid, selected: &Path) -> Result<Media> {
         let root = local_path(selected, true)?;
-        if self.0.project(id)?.root != root.to_string_lossy() {
+        let project = self.0.project(id)?;
+        if project.root != root.to_string_lossy() {
             return Err("Chọn đúng thư mục gốc đã trích xuất.".into());
         }
         let mut files = vec![];
         let mut stack = vec![(root.clone(), 0)];
         let mut count = 0;
-        let locale=regex::Regex::new(r"(?i)^(en|english|jp|ja|japanese|vi|vietnamese|zh|chinese|zh[-_](cn|tw|hans|hant)|fr|de|it|es|ko|kr|th|ru|pt|id|pt-br|en-us)$").unwrap();
         while let Some((folder, depth)) = stack.pop() {
             if folder.canonicalize()? != folder {
                 return Err(CONFLICT.into());
@@ -149,67 +213,75 @@ impl Library {
                 if !e.file_type()?.is_file() || e.metadata()?.len() > LIMIT as u64 {
                     continue;
                 }
-                let mime = match file
-                    .extension()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("")
-                    .to_ascii_lowercase()
-                    .as_str()
-                {
-                    "ttf" => "font/ttf",
-                    "otf" => "font/otf",
-                    "png" => "image/png",
-                    "jpg" | "jpeg" => "image/jpeg",
-                    "webp" => "image/webp",
-                    "ogg" | "opus" => "audio/ogg",
-                    "wav" => "audio/wav",
-                    "mp3" => "audio/mpeg",
-                    _ => continue,
-                };
                 let name = file
                     .strip_prefix(&root)?
                     .to_string_lossy()
                     .replace('\\', "/");
-                let mut lang = "";
-                let mut parts = vec![];
-                for part in name.split('/') {
-                    if let Some(code) = part
-                        .strip_prefix("data_")
-                        .or_else(|| part.strip_prefix("data-"))
-                        .filter(|s| locale.is_match(s))
-                    {
-                        parts.push("data");
-                        lang = code
-                    } else if locale.is_match(part) {
-                        lang = part
-                    } else if !matches!(part, "tl" | "locales" | "languages") {
-                        parts.push(part)
-                    }
+                if let Some(mime) = mime(&name) {
+                    files.push(asset(name, mime, None));
                 }
-                files.push(Asset {
-                    group: parts.join("/").to_lowercase(),
-                    locale: lang.to_string(),
-                    name,
-                    mime: mime.into(),
-                });
             }
         }
-        files.sort_by(|a, b| a.name.cmp(&b.name));
+        let mut stage = Default::default();
+        if project.engine == "renpy" {
+            stage = renpy_stage(&root, &|name| mime(name).is_some())?;
+        }
+        // The engine takes a loose file before one of the same name in an archive.
+        let loose: BTreeSet<_> = files.iter().map(|f| f.name.to_lowercase()).collect();
+        let mut inside = stage.files;
+        inside.retain(|f| !loose.contains(&f.name.to_lowercase()));
+        // Long games hold most of their files as voices. Keep the pictures first.
+        inside.sort_by_cached_key(|f| {
+            (
+                mime(&f.name).unwrap_or("").starts_with("audio/"),
+                f.name.clone(),
+            )
+        });
+        let omitted = inside.len().saturating_sub(PACKED_LIMIT);
+        inside.truncate(PACKED_LIMIT);
+        let mut all: Vec<_> = files.into_iter().map(|f| (f, None)).collect();
+        for file in inside {
+            let mime = mime(&file.name).unwrap_or_default();
+            let item = asset(file.name.clone(), mime, Some(file.archive.clone()));
+            all.push((item, Some(file)));
+        }
+        all.sort_by(|a, b| a.0.name.cmp(&b.0.name));
+        let mut files = vec![];
+        let mut packed = BTreeMap::new();
+        for (i, (file, source)) in all.into_iter().enumerate() {
+            files.push(file);
+            packed.extend(source.map(|s| (i, s)));
+        }
         Ok(Media {
-            layout: cues(&root),
+            layout: cues(&root, stage.gui),
             root,
+            packed,
             files,
+            images: stage.images,
+            locked: stage.locked,
+            omitted,
             id,
             token: Uuid::new_v4(),
         })
     }
 }
 impl Media {
+    /// A loose file that may be replaced.
     fn item(&self, index: usize) -> Result<(&Asset, PathBuf)> {
         let a = self.files.get(index).ok_or("Chọn lại tài nguyên.")?;
+        if self.packed.contains_key(&index) {
+            return Err(PACKED.into());
+        }
         Ok((a, self.root.join(&a.name)))
     }
     pub fn font(&self, index: usize) -> Result<Font> {
+        if let (Some(file), Some(a)) = (self.packed.get(&index), self.files.get(index)) {
+            if !a.mime.starts_with("font/") {
+                return Err(CONFLICT.into());
+            }
+            let name = a.name.rsplit('/').next().unwrap_or_default();
+            return crate::font::parse(name.into(), file.read()?);
+        }
         let (a, path) = self.item(index)?;
         if !a.mime.starts_with("font/")
             || path.canonicalize()? != path
@@ -220,11 +292,14 @@ impl Media {
         crate::font::verified(&path)
     }
     pub fn load(&self, index: usize) -> Result<serde_json::Value> {
-        let (a, path) = self.item(index)?;
+        let a = self.files.get(index).ok_or("Chọn lại tài nguyên.")?;
         if a.mime.starts_with("font/") {
             return Err("Hãy mở bằng bộ xem font.".into());
         }
-        let b = read(&path, LIMIT)?;
+        let b = match self.packed.get(&index) {
+            Some(file) => file.read()?,
+            None => read(&self.root.join(&a.name), LIMIT)?,
+        };
         if a.mime.starts_with("image/") && !image(&a.mime, &b) {
             return Err("Định dạng ảnh không hợp lệ hoặc đã đóng gói.".into());
         }
