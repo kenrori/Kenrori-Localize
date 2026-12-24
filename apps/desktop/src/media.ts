@@ -1,8 +1,22 @@
 import { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import type { Entry } from "./App";
 import type { Range } from "./font";
-export type Asset = { name: string; locale: string; group: string; mime: string };
-export type Media = { token: string; files: Asset[]; layout: Record<string, number> };
+export type Asset = {
+  name: string;
+  locale: string;
+  group: string;
+  mime: string;
+  archive?: string;
+};
+export type Media = {
+  token: string;
+  files: Asset[];
+  layout: Record<string, number>;
+  images?: Record<string, string>;
+  locked?: string[];
+  omitted?: number;
+};
 export type ImageDataRef = { uri: string; digest: string };
 export function useMedia(
   media: Media | undefined,
@@ -54,6 +68,64 @@ export function useFont(report: (s: string) => void) {
   }
   return { font, choose: () => open(), open, clear: () => select(undefined) };
 }
+const clean = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/\.(png|jpe?g|webp|mp3|ogg|opus|wav)$/, "")
+    .replace(/[_\s-]/g, "");
+type Row = { i: number; name: string; audio: boolean };
+const names = new WeakMap<Asset[], Map<string, Row[]>>();
+/** Pictures and sounds by the last part of their path. */
+function catalog(files: Asset[]) {
+  let found = names.get(files);
+  if (!found) {
+    names.set(files, (found = new Map()));
+    for (const [i, a] of files.entries()) {
+      const audio = a.mime.startsWith("audio/");
+      if (!audio && !a.mime.startsWith("image/")) continue;
+      const name = clean(a.name),
+        last = name.slice(name.lastIndexOf("/") + 1);
+      const rows = found.get(last);
+      if (rows) rows.push({ i, name, audio });
+      else found.set(last, [{ i, name, audio }]);
+    }
+  }
+  return found;
+}
+type Staged = Pick<Entry, "scene">;
+/** Backdrop and character at a line. A scene that sets none of its own keeps what
+    was on screen where the story jumped to it. */
+export function staged<T extends Staged>(
+  e: T,
+  scene: (e: T) => T[],
+  arrivals: Map<string, T[]>,
+) {
+  let { bg, sprite } = e.scene ?? {};
+  let left = false;
+  const seen = new Set<T[]>();
+  for (let at = e; !bg && seen.size < 32; ) {
+    const rows = scene(at);
+    seen.add(rows);
+    // A character seen earlier in this scene has been taken off.
+    left ||= !sprite && rows.slice(0, rows.indexOf(at)).some((r) => r.scene?.sprite);
+    const from = arrivals.get(at.scene?.label ?? "")?.find((r) => !seen.has(scene(r)));
+    if (!from) break;
+    at = from;
+    bg = from.scene?.bg;
+    if (!left) sprite ||= from.scene?.sprite;
+  }
+  return { bg, sprite };
+}
+/** What an image name in a script stands for: a file, or a colour. */
+function named(media: Media, key: string) {
+  const target = media.images?.[key.trim().toLowerCase().replace(/\s+/g, " ")];
+  return (target ?? key).replaceAll("\\", "/");
+}
+export function colour(media: Media | undefined, key: string | undefined) {
+  if (!media || !key || typeof key !== "string") return;
+  const target = named(media, key);
+  return target.startsWith("#") ? target : undefined;
+}
 export function locate(
   media: Media | undefined,
   key: string | undefined,
@@ -61,19 +133,19 @@ export function locate(
   audio = false,
 ) {
   if (!key || !media || typeof key !== "string") return -1;
-  const clean = (s: string) =>
-    s
-      .toLowerCase()
-      .replace(/\.(png|jpe?g|webp|mp3|ogg|opus|wav)$/, "")
-      .replace(/[_\s-]/g, "");
-  const clue = clean(key.replaceAll("\\", "/"));
-  const hits = media.files.flatMap((a, i) => {
-    const name = clean(a.name);
-    return a.mime.startsWith(audio ? "audio/" : "image/") &&
-      (name === clue || name.endsWith("/" + clue))
-      ? [i]
-      : [];
-  });
+  const target = audio ? key.replaceAll("\\", "/") : named(media, key),
+    clue = clean(target);
+  let hits = (catalog(media.files).get(clue.slice(clue.lastIndexOf("/") + 1)) ?? [])
+    .filter((r) => r.audio === audio && (r.name === clue || r.name.endsWith("/" + clue)))
+    .map((r) => r.i);
+  // Ren'Py looks for a full file name in these folders, in this order.
+  for (const folder of ["game/", audio ? "game/audio/" : "game/images/"]) {
+    const exact = hits.filter((i) => media.files[i].group === folder + target.toLowerCase());
+    if (exact.length) {
+      hits = exact;
+      break;
+    }
+  }
   for (const code of [lang.toLowerCase(), ""]) {
     const choices = hits.filter((i) => media.files[i].locale.toLowerCase() === code);
     if (choices.length === 1) return choices[0];

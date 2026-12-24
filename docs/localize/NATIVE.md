@@ -22,7 +22,7 @@ Nhiều game phát hành không kèm .rpy. Bộ đọc lấy câu thẳng từ k
 - Dữ liệu trong .rpyc là pickle. Bộ đọc chỉ dựng cây giá trị, tên lớp là chữ, không nạp hay gọi lớp nào. Có giới hạn dung lượng, độ sâu và số lệnh.
 - Hỗ trợ .rpa bản 1, 2, 3 của Ren’Py. Gói và kịch bản có định dạng riêng của nhà phát hành không được đọc, kết quả quét sẽ nêu tên tệp.
 - Cài bản dịch vẫn chỉ thêm game/zz_kenrori_localize.rpy và font. Không sửa .rpa hay .rpyc.
-- Khung Visual Novel chưa lấy ảnh từ trong .rpa.
+- Khung Visual Novel xem được ảnh, giọng thoại và font nằm trong .rpa, xem [phần dưới](#ảnh-và-âm-thanh-trong-rpa).
 
 Kiểm chứng:
 
@@ -30,6 +30,26 @@ Kiểm chứng:
 - The Question đóng thành một tệp RPA-3.0, không còn .rpy. Trích 214 mục, cài bản dịch rồi chạy bằng Ren’Py 8.1.3 trên Linux. Menu chính và câu thoại đầu hiện tiếng Việt đủ dấu. Gỡ xong, hai tệp đã cài mất và .rpa giữ nguyên SHA-256.
 - `crates/adapters/tests/renpy.rs` dùng một truyện ngắn tự viết, biên dịch bằng 8.1.3 và 8.6.2. Có ca tệp trùng tên, gói định dạng riêng, dữ liệu cụt và dữ liệu bị sửa.
 - Chưa thử game thương mại, chưa chạy game trên Windows, chưa chạy game bằng Ren’Py 7 hoặc 8.6.
+
+### Ảnh và âm thanh trong .rpa
+
+Mở **Visual Novel → Tài nguyên → Đọc tài nguyên** rồi chọn lại thư mục game. Ảnh nền, nhân vật, giọng thoại và font được đọc thẳng từ gói khi cần, không giải nén ra đĩa và không ghi vào gói.
+
+- Tệp rời thắng tệp cùng tên trong .rpa, tên .rpa sau thắng tên trước, như trong game.
+- Tên ảnh trong kịch bản được nối với tệp qua lệnh `image`, cả trong .rpy và .rpyc. Đọc được tên tệp, tên ảnh khác, `Image`, `Transform`, `Solid` với mã màu, và ảnh đầu tiên của hoạt ảnh ATL. Nền là màu thì khung tô màu đó.
+- Cảnh không đặt nền riêng dùng nền và nhân vật tại câu nhảy tới cảnh đó. Nếu nhiều câu cùng nhảy tới, lấy câu đầu tiên.
+- `show eve` không kèm thuộc tính giữ hình đang có của eve, `hide` chỉ bỏ đúng nhân vật được nêu. Dự án cũ cần trích xuất lại để có thay đổi này.
+- Kích thước khung và hộp thoại lấy từ gui.rpyc khi game không có gui.rpy.
+- Giới hạn 16 MiB mỗi tệp và 60.000 tệp trong gói, ưu tiên ảnh và font trước âm thanh.
+- **Việt hóa ảnh** mở và đọc chữ được ảnh trong .rpa. Chưa xuất, cài hoặc khôi phục gói ảnh cho các ảnh này.
+- Chưa hiện layeredimage, Composite, ảnh tạo bằng mã, video, AVIF, nhiều nhân vật cùng lúc và vị trí đứng. Có thể chọn ảnh thủ công trong **Tài nguyên**.
+
+Kiểm chứng:
+
+- The Question và Tutorial đóng gói. 168 tệp ảnh, âm thanh và font đọc từ .rpa trùng từng byte với tệp gốc.
+- The Question, 75 câu thoại và lựa chọn đều có nền, 53 câu có nhân vật đều tìm thấy ảnh. Tutorial, 871 câu, 146 câu xác định được nền và 145 câu tìm thấy ảnh, 301 trong 319 câu có nhân vật hoặc hình minh họa tìm thấy ảnh. Phần còn lại là chữ, màu và ảnh ghép.
+- Gói thử 33.004 tệp nhỏ, gõ bản dịch trong Chromium không có tác vụ dài quá 50 ms.
+- `crates/adapters/tests/renpy/stage.rpa` chứa hình tự vẽ cho kiểm thử. Có ca tệp trùng tên, đường dẫn thoát thư mục, gói định dạng riêng và gói bị cắt sau khi lập danh sách.
 
 Để đóng gói trên Windows x64, lấy project_id từ **Xuất dịch**, đóng ứng dụng rồi dùng PowerShell. Chỉ xác nhận --rights khi có quyền phân phối câu dịch và font. Có thể bỏ cả phần --font và đường dẫn font.
 

@@ -28,11 +28,17 @@ pub fn read_font(path: &Path) -> Result<Font> {
     verified(path)
 }
 pub(super) fn verified(path: &Path) -> Result<Font> {
-    const LIMIT: u64 = 16 * 1024 * 1024;
     let mut bytes = Vec::new();
     fs::File::open(path)?
         .take(LIMIT + 1)
         .read_to_end(&mut bytes)?;
+    parse(
+        path.file_name().unwrap().to_string_lossy().into_owned(),
+        bytes,
+    )
+}
+const LIMIT: u64 = 16 * 1024 * 1024;
+pub(super) fn parse(name: String, bytes: Vec<u8>) -> Result<Font> {
     if bytes.len() as u64 > LIMIT
         || !(bytes.starts_with(b"OTTO") || bytes.starts_with(b"\x00\x01\x00\x00"))
     {
@@ -78,7 +84,7 @@ pub(super) fn verified(path: &Path) -> Result<Font> {
         return Err("Không có glyph Unicode.".into());
     }
     Ok(Font {
-        name: path.file_name().unwrap().to_string_lossy().into_owned(),
+        name,
         ranges,
         bytes: STANDARD.encode(bytes),
     })

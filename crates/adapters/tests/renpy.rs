@@ -9,10 +9,12 @@ use std::{
     path::{Path, PathBuf},
 };
 
-const FILES: [&str; 3] = [
+const FILES: [&str; 5] = [
     "script.rpyc",
     "tl/french/script.rpyc",
     "tl/japanese/script.rpyc",
+    "art.rpyc",
+    "gui.rpyc",
 ];
 fn fixture(name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -279,5 +281,102 @@ fn damaged_files_fail_without_a_crash() -> Result<()> {
         fs::write(&file, zlib(&bent))?;
         let _ = text::extract(&root, "renpy", "en", "vi");
     }
+    Ok(())
+}
+
+#[test]
+fn pictures_and_sounds_inside_archives() -> Result<()> {
+    let wanted = |n: &str| n.ends_with(".png") || n.ends_with(".ogg");
+    let mut looks = vec![];
+    // The same names come from source files and from both compiled formats.
+    for from in ["source", "8.1", "8.6"] {
+        let found = text::renpy_stage(&fixture(from).canonicalize()?, &wanted)?;
+        assert!(found.files.is_empty());
+        looks.push(found.images);
+        if from != "source" {
+            let lines: Vec<_> = found.gui.lines().map(str::trim).collect();
+            assert!(lines.contains(&"gui.init(1920, 1080)"));
+            assert!(lines.contains(&"define gui.textbox_height = 278"));
+        }
+    }
+    assert_eq!(looks[0], looks[1]);
+    assert_eq!(looks[0], looks[2]);
+    let named: Vec<_> = looks[0].iter().map(|(a, b)| (&**a, &**b)).collect();
+    assert_eq!(
+        named,
+        [
+            ("an smile", "sprites/an.png"),
+            ("bg harbour", "scenes/pier at dusk.png"),
+            ("bg night", "#102030"),
+            ("bg old harbour", "scenes/pier at dusk.png"),
+            ("black", "#000"),
+            ("sea", "scenes/sea 1.png"),
+        ]
+    );
+    for version in 1..=3 {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path().canonicalize()?;
+        let game = root.join("game");
+        fs::create_dir(&game)?;
+        let first = [
+            ("images/a.png", b"early".to_vec()),
+            ("voice/b.ogg", b"voice".to_vec()),
+            ("notes.txt", b"other".to_vec()),
+        ];
+        pack(&game, "a", version, &first);
+        let later = [
+            ("images/A.png", b"later".to_vec()),
+            ("../evil.png", b"outside".to_vec()),
+            ("saves/slot.png", b"a save".to_vec()),
+        ];
+        pack(&game, "b", version, &later);
+        fs::write(game.join("c.rpa"), "RPA-9.9 000000000000002a 42424242\n")?;
+        let found = text::renpy_stage(&root, &wanted)?;
+        assert_eq!(found.locked, ["game/c.rpa"]);
+        let mut files = vec![];
+        for f in &found.files {
+            files.push((&*f.name, &*f.archive, String::from_utf8(f.read()?)?));
+        }
+        assert_eq!(
+            files,
+            [
+                ("game/images/A.png", "game/b.rpa", "later".into()),
+                ("game/voice/b.ogg", "game/a.rpa", "voice".into()),
+            ]
+        );
+        // An archive that shrinks after the listing gives an error, not a panic.
+        fs::write(game.join("b.rpa"), "RPA")?;
+        assert!(found.files[0].read().is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn a_character_keeps_its_look_until_it_changes_or_leaves() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().canonicalize()?;
+    fs::create_dir(root.join("game"))?;
+    fs::write(
+        root.join("game/script.rpy"),
+        r#"label start:
+    show an smile at left
+    "One"
+    show an at right
+    "Two"
+    hide bo
+    "Three"
+    show bo
+    "Four"
+    hide bo with fade
+    "Five"
+"#,
+    )?;
+    let p = text::extract(&root, "renpy", "en", "vi")?;
+    let looks: Vec<_> = p
+        .entries
+        .iter()
+        .map(|e| e.extra["scene"]["sprite"].as_str().unwrap_or(""))
+        .collect();
+    assert_eq!(looks, ["an smile", "an smile", "an smile", "bo", ""]);
     Ok(())
 }

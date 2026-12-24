@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import type { Project, Entry, View } from "./App";
 import { measureLines, missing } from "./font";
-import { locate, useMedia, useFont, type Media } from "./media";
+import { colour, locate, staged, useMedia, useFont, type Media } from "./media";
 import { ImageStudio } from "./ImageStudio";
 import { useReveal } from "./Pane";
 
@@ -201,6 +201,21 @@ export function Novel({
     }
     return result;
   }, [v.entries]);
+  const arrivals = useMemo(() => {
+    const result = new Map<string, Entry[]>();
+    for (const row of v.entries) {
+      const to = row.scene?.jump;
+      if (!to) continue;
+      const rows = result.get(to);
+      if (rows) rows.push(row);
+      else result.set(to, [row]);
+    }
+    return result;
+  }, [v.entries]);
+  const set = useMemo(
+    () => staged(e, (r) => groups.get(sceneId(r)) ?? [r], arrivals),
+    [e, groups, arrivals],
+  );
   const scene = groups.get(key) ?? [e],
     at = scene.indexOf(e),
     last = useReveal(key + part + query);
@@ -276,9 +291,13 @@ export function Novel({
           : (r === e ? draft : r.translation) || r.text,
     );
   const current = column ? column.language : original ? p.source : p.target;
-  const background = art[key + "bg"] ?? locate(media, e.scene?.bg, current);
-  const sprite = art[key + "sprite"] ?? locate(media, e.scene?.sprite, current);
+  const background = art[key + "bg"] ?? locate(media, set.bg, current);
+  const sprite = art[key + "sprite"] ?? locate(media, set.sprite, current);
   const track = art[e.id + "audio"] ?? locate(media, e.scene?.voice, current, true);
+  const paint =
+    art[key + "bg"] === undefined && background < 0
+      ? colour(media, set.bg)
+      : undefined;
   const bg = useMedia(media, background, report),
     actor = useMedia(media, sprite, report),
     audio = useMedia(media, track, report);
@@ -405,10 +424,18 @@ export function Novel({
     if (out) {
       load(out);
       assign({});
+      const packed = out.files.filter((a) => a.archive).length;
       note(
-        out.files.length +
-          " tệp · " +
-          (out.layout.w ? "Đọc được bố cục game" : "Dùng khung mô phỏng"),
+        [
+          out.files.length + " tệp" + (packed ? ", " + packed + " tệp trong .rpa" : ""),
+          out.layout.w ? "Đọc được bố cục game" : "Dùng khung mô phỏng",
+          out.omitted ? "Bỏ bớt " + out.omitted + " tệp vì danh sách quá dài" : "",
+          out.locked?.length
+            ? "Gói định dạng riêng, không đọc được: " + out.locked.join(", ")
+            : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
       );
     }
   }
@@ -445,6 +472,19 @@ export function Novel({
       clearInterval(timer);
     };
   }, [follow, blocked, busy, v.entries]);
+  // A voiced game can list thousands of files. Build the choices once.
+  const choices = useMemo(() => {
+    const list = (kind: string) =>
+      media?.files.map(
+        (a, i) =>
+          a.mime.startsWith(kind) && (
+            <option value={i} key={i}>
+              {a.name}
+            </option>
+          ),
+      );
+    return { image: list("image/"), audio: list("audio/") };
+  }, [media]);
   function mediaSelect(label: string, id: string, value: number, audio = false) {
     return (
       <label>
@@ -458,16 +498,11 @@ export function Novel({
             assign(next);
           }}
         >
-          <option value={-2}>Tự ghép · {media?.files[value]?.name || "Không có"}</option>
+          <option value={-2}>
+            Tự ghép · {media?.files[value]?.name || (id === key + "bg" && paint) || "Không có"}
+          </option>
           <option value={-1}>Ẩn</option>
-          {media?.files.map(
-            (a, i) =>
-              a.mime.startsWith(audio ? "audio/" : "image/") && (
-                <option value={i} key={i}>
-                  {a.name}
-                </option>
-              ),
-          )}
+          {audio ? choices.audio : choices.image}
         </select>
       </label>
     );
@@ -618,7 +653,13 @@ export function Novel({
               className="vn-stage"
               style={{ width, height, transform: "scale(" + scale + ")", fontFamily }}
             >
-              {bg ? <img className="vn-bg" src={bg.uri} alt="Bối cảnh" /> : <Sky />}
+              {bg ? (
+                <img className="vn-bg" src={bg.uri} alt="Bối cảnh" />
+              ) : paint ? (
+                <div className="vn-bg" style={{ background: paint }} />
+              ) : (
+                <Sky />
+              )}
               {actor && <img className="vn-actor" src={actor.uri} alt={e.speaker} />}
               {options.map((r, i) => (
                 <button
@@ -662,7 +703,7 @@ export function Novel({
           </div>
           <div className="vn-caption between">
             <small>
-              {bg ? "Ảnh game" : "Nền minh họa"} · {width} × {height} · {fit.lines.length}{" "}
+              {bg ? "Ảnh game" : paint ? "Màu nền của game" : "Nền minh họa"} · {width} × {height} · {fit.lines.length}{" "}
               dòng
             </small>
             {overflow || gaps.length > 0 ? (
@@ -897,8 +938,8 @@ export function Novel({
                 </>
               ) : (
                 <small>
-                  Chọn lại thư mục game. Đọc ảnh và âm thanh rời, bỏ qua tệp lưu và kho đóng
-                  gói.
+                  Chọn lại thư mục game. Đọc ảnh, font và âm thanh, kể cả trong gói .rpa của
+                  Ren’Py. Bỏ qua tệp lưu.
                 </small>
               )}
               <label className="tick">
