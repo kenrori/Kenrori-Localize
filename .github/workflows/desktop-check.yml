@@ -18,6 +18,11 @@ jobs:
       PYTHONUTF8: "1"
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
+    # Bash dừng ở lệnh hỏng đầu tiên. PowerShell chỉ tính lệnh cuối của mỗi bước,
+    # nên bài thử giao diện hỏng ở giữa vẫn được báo đạt.
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
         with:
