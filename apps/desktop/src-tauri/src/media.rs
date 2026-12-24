@@ -2,7 +2,7 @@
 //! to indexed files for one project. Archives are only ever read.
 use super::*;
 use base64::{engine::general_purpose::STANDARD, Engine};
-use localize_adapters::text::{renpy_stage, Packed};
+use localize_adapters::text::{renpy_stage, Packed, Place, Sprite, Stage};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::{
@@ -37,6 +37,12 @@ pub struct Media {
     pub layout: BTreeMap<String, u32>,
     /// File or "#colour" by the image name that a script uses.
     pub images: BTreeMap<String, String>,
+    /// Pictures made of layers, or with a zoom or a place of their own.
+    pub sprites: BTreeMap<String, Sprite>,
+    /// Where "show" puts a picture, by the text after "at".
+    pub places: BTreeMap<String, Vec<Place>>,
+    /// Image tag by the variable of a speaker.
+    pub actors: BTreeMap<String, String>,
     /// Archives in a private format.
     pub locked: Vec<String>,
     /// Files in archives past the limit of the list.
@@ -222,13 +228,13 @@ impl Library {
                 }
             }
         }
-        let mut stage = Default::default();
+        let mut stage = Stage::default();
         if project.engine == "renpy" {
             stage = renpy_stage(&root, &|name| mime(name).is_some())?;
         }
         // The engine takes a loose file before one of the same name in an archive.
         let loose: BTreeSet<_> = files.iter().map(|f| f.name.to_lowercase()).collect();
-        let mut inside = stage.files;
+        let mut inside = std::mem::take(&mut stage.files);
         inside.retain(|f| !loose.contains(&f.name.to_lowercase()));
         // Long games hold most of their files as voices. Keep the pictures first.
         inside.sort_by_cached_key(|f| {
@@ -252,12 +258,17 @@ impl Library {
             files.push(file);
             packed.extend(source.map(|s| (i, s)));
         }
+        let pictures = files.iter().filter(|f| f.mime.starts_with("image/"));
+        stage.name(pictures.map(|f| f.name.as_str()));
         Ok(Media {
             layout: cues(&root, stage.gui),
             root,
             packed,
             files,
             images: stage.images,
+            sprites: stage.sprites,
+            places: stage.places,
+            actors: stage.actors,
             locked: stage.locked,
             omitted,
             id,

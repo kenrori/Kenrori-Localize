@@ -211,3 +211,40 @@ fn new_script_build_requires_identical_resource_and_freezes_history() -> localiz
         .any(|e| e.text == "Hello"));
     Ok(())
 }
+/// Older versions named one picture for a line and no stage directions.
+#[test]
+fn more_detail_about_pictures_keeps_a_translation() -> localize_adapters::Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().join("Cast");
+    fs::create_dir_all(root.join("game"))?;
+    let story = "crates/adapters/tests/renpy/cast/source/game/cast.rpy";
+    let story = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../..")
+        .join(story);
+    fs::copy(story, root.join("game/cast.rpy"))?;
+    let mut old = localize_adapters::text::extract(&root, "renpy", "en", "vi")?;
+    let new = old.clone();
+    for e in &mut old.entries {
+        e.translation = format!("Dịch {}", e.text);
+        if let Some(scene) = e.extra.get_mut("scene").and_then(|s| s.as_object_mut()) {
+            for key in ["stage", "exit", "say"] {
+                scene.remove(key);
+            }
+            scene.insert("sprite".into(), "someone else".into());
+        }
+    }
+    let mut db = Store::open(&tmp.path().join("db"))?;
+    let id = db.import_bytes(&serde_json::to_vec(&old)?, "Cast", false)?;
+    let plan = db.preview_update(id, new.clone())?;
+    assert_eq!(plan.counts, [old.entries.len(), 0, 0, 0, 0]);
+    db.apply_update(id, new, &plan.token)?;
+    let now = db.project(id)?;
+    let line = now.entries.iter().find(|e| e.text == "You came.").unwrap();
+    assert_eq!(line.translation, "Dịch You came.");
+    assert_eq!(line.extra["scene"]["stage"][1]["show"], "mai");
+    // Reading the same game again with the same version changes nothing.
+    let again = localize_adapters::text::extract(&root, "renpy", "en", "vi")?;
+    let refused = db.preview_update(id, again).err().unwrap().to_string();
+    assert_eq!(refused, "Bản game chưa thay đổi.");
+    Ok(())
+}

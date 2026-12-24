@@ -10,6 +10,7 @@ import { Updates } from "./Updates";
 import { FontPreview } from "./FontPreview";
 import type { Dictionary, Issue } from "./Editor";
 import { Workspace } from "./Workspace";
+import type { Cue } from "./cast";
 import { useState, useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -64,6 +65,11 @@ export type Entry = {
     bg?: string;
     sprite?: string;
     voice?: string;
+    /** Stage directions since the line before, and those before a jump. */
+    stage?: Cue[];
+    exit?: Cue[];
+    /** Looks named with the speaker. */
+    say?: string;
     jump?: string;
     frame?: Record<string, number>;
     actor_id?: string;

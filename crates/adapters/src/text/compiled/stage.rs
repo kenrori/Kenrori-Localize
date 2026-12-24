@@ -1,7 +1,10 @@
 //! What a scene preview needs from a Ren'Py game: pictures, fonts and sounds
 //! inside .rpa archives, and the files behind the names that scripts use.
 //! Archives are read in place. Nothing is unpacked and no expression is run.
-use super::*;
+use super::{
+    sprite::{Book, Place, Sprite},
+    *,
+};
 
 /// One file inside an archive, under the name the game loads it by.
 pub struct Packed {
@@ -25,85 +28,30 @@ pub struct Stage {
     pub locked: Vec<String>,
     /// File or "#colour" by the name in "scene" and "show" statements.
     pub images: BTreeMap<String, String>,
+    /// Pictures made of layers, or shown with a zoom or a place of their own.
+    pub sprites: BTreeMap<String, Sprite>,
+    /// Where "show" statements put a picture, by the key in a line's "stage".
+    pub places: BTreeMap<String, Vec<Place>>,
+    /// Image tag by the variable of a speaker.
+    pub actors: BTreeMap<String, String>,
     /// Compiled gui.rpy as plain lines, when the game has no source for it.
     pub gui: String,
 }
 
-/// The file, image name or colour an image statement shows. None when that
-/// needs running code.
-pub(super) fn picture(code: &str) -> Option<String> {
-    static WRAP: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r"^(Image|Solid|Transform|At|im\.[A-Z]\w*)\(\s*").unwrap());
-    static QUOTED: LazyLock<Regex> =
-        LazyLock::new(|| Regex::new(r#"^u?(?:"([^"\\\n]*)"|'([^'\\\n]*)')\s*(.?)"#).unwrap());
+/// True for a file, an image name or a colour that stands on its own.
+pub(super) fn plain(name: &str) -> bool {
     static COLOUR: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r"^#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$").unwrap()
     });
-    let mut rest = code.trim();
-    let mut wrapped = false;
-    let mut solid = false;
-    for _ in 0..8 {
-        let Some(m) = WRAP.captures(rest) else { break };
-        solid = &m[1] == "Solid";
-        wrapped = true;
-        rest = &rest[m[0].len()..];
-    }
-    let m = QUOTED.captures(rest)?;
-    let name = m.get(1).or(m.get(2))?.as_str().trim();
-    let ends = match &m[3] {
-        "" => !wrapped,
-        "," | ")" => wrapped,
-        _ => false,
-    };
-    let colour = name.starts_with('#');
-    (ends && !name.is_empty() && name.len() <= 256 && !name.contains(['[', '{']))
-        .then_some(name)
-        .filter(|_| {
-            if colour {
-                COLOUR.is_match(name)
-            } else {
-                !solid
-            }
-        })
-        .map(Into::into)
+    !name.is_empty()
+        && name.len() <= 256
+        && !name.contains(['[', '{', '\\', '\n'])
+        && (!name.starts_with('#') || COLOUR.is_match(name))
 }
-fn key(name: &str) -> String {
+pub(super) fn key(name: &str) -> String {
     let words: Vec<_> = name.split_whitespace().collect();
     words.join(" ").to_lowercase()
 }
-/// Image statements of a source file.
-fn source(raw: &str, images: &mut BTreeMap<String, String>) {
-    static IMAGE: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"^\s*image\s+(\w[^=:#"']*?)\s*(?:=\s*(.+?)|:)\s*$"#).unwrap()
-    });
-    let raw = raw.trim_start_matches('\u{feff}');
-    let mut lines = raw.lines().peekable();
-    while let Some(line) = lines.next() {
-        let Some(m) = IMAGE.captures(line) else {
-            continue;
-        };
-        let found = match m.get(2) {
-            Some(code) => picture(code.as_str()),
-            // An animation starts with its first picture.
-            None => {
-                while lines
-                    .peek()
-                    .is_some_and(|l| l.trim().is_empty() || l.trim().starts_with('#'))
-                {
-                    lines.next();
-                }
-                lines.peek().and_then(|l| first(l))
-            }
-        };
-        if let Some(found) = found {
-            images.insert(key(&m[1]), found);
-        }
-    }
-}
-fn first(line: &str) -> Option<String> {
-    picture(line.split(" with ").next()?)
-}
-
 /// `wanted` picks files by name. Loose files are left to the caller: they win
 /// over a file of the same name in an archive.
 pub fn stage(root: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Stage> {
@@ -131,12 +79,16 @@ pub fn stage(root: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Stage> {
             });
         }
     }
+    let mut book = Book::new();
     // The engine defines this one itself.
     out.images.insert("black".into(), "#000".into());
     for name in files.sources.iter().filter(|n| !n.starts_with("game/tl/")) {
         let path = root.join(name);
         if path.metadata()?.len() <= SCRIPT_LIMIT {
-            source(&String::from_utf8_lossy(&fs::read(path)?), &mut out.images);
+            book.add(sprite::facts(
+                name,
+                &String::from_utf8_lossy(&fs::read(path)?),
+            ));
         }
     }
     for script in list(root)?.scripts {
@@ -146,12 +98,25 @@ pub fn stage(root: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Stage> {
         let Ok(text) = script.read().and_then(|raw| parse(&script.name, &raw)) else {
             continue;
         };
-        for (name, picture) in text.images {
-            out.images.insert(key(&name), picture);
-        }
+        book.add(text.facts);
         if script.name == "game/gui.rpy" {
             out.gui = text.gui;
         }
+    }
+    for (name, sprite) in book.looks() {
+        if let ([layer], false) = (&sprite.layers[..], sprite.dressed) {
+            out.images.insert(name.clone(), layer.image.clone());
+            if sprite.place == Place::default() && layer.place == Place::default() {
+                continue;
+            }
+        }
+        out.sprites.insert(name.clone(), sprite);
+    }
+    out.places = book.places();
+    out.actors = book.actors();
+    // Games older than gui.rpy set the screen size like this.
+    if let Some((w, h)) = book.screen().filter(|_| out.gui.is_empty()) {
+        out.gui = format!("gui.init({w}, {h})");
     }
     // One image may name another. Follow that to a file or a colour.
     let named = out.images.clone();
@@ -166,42 +131,34 @@ pub fn stage(root: &Path, wanted: &dyn Fn(&str) -> bool) -> Result<Stage> {
     Ok(out)
 }
 
-#[test]
-fn pictures_are_read_only_from_plain_statements() {
-    for (code, found) in [
-        (r#""bg/room.png""#, Some("bg/room.png")),
-        ("'logo base'", Some("logo base")),
-        (r#"Image("a b.webp", xalign=0.5)"#, Some("a b.webp")),
-        (
-            r#"Transform(im.Flip("eve.png", horizontal=True), zoom=.5)"#,
-            Some("eve.png"),
-        ),
-        (r##"Solid("#1a2b3c")"##, Some("#1a2b3c")),
-        (r##""#c008""##, Some("#c008")),
-        (r##"Solid("red")"##, None),
-        (r##""#12""##, None),
-        (r#""bg [time].png""#, None),
-        (r#""a" + name"#, None),
-        (r#"Image("bg/%s.png" % name)"#, None),
-        (r#"Text("Hello")"#, None),
-        (r#"Composite((1, 2), (0, 0), "a.png")"#, None),
-        (r#"Image("a.png""#, None),
-        ("", None),
-    ] {
-        assert_eq!(picture(code).as_deref(), found, "{code}");
+impl Stage {
+    /// Name the pictures in game/images as the engine does. `files` holds every
+    /// file of the game, loose or packed.
+    pub fn name<'a>(&mut self, files: impl Iterator<Item = &'a str>) {
+        for file in files {
+            let Some(inside) = file.strip_prefix("game/") else {
+                continue;
+            };
+            let Some((stem, _)) = inside
+                .strip_prefix("images/")
+                .and_then(|f| f.rsplit('/').next()?.rsplit_once('.'))
+            else {
+                continue;
+            };
+            let name = key(stem.split('@').next().unwrap_or(stem));
+            if !self.sprites.contains_key(&name) {
+                self.images.entry(name).or_insert_with(|| inside.into());
+            }
+        }
+        let names: BTreeSet<_> = self
+            .images
+            .keys()
+            .chain(self.sprites.keys())
+            .cloned()
+            .collect();
+        let names = names.iter().map(String::as_str).collect();
+        for sprite in self.sprites.values_mut() {
+            sprite::expand(sprite, &names);
+        }
     }
-    let mut images = BTreeMap::new();
-    source(
-        "\u{feff}image fog = \"fog.png\"\ninit:\n    image Eve  happy = \"eve.png\"\nimage sea:\n\n    # first\n    \"sea1.png\" with dissolve\n    pause 1\n    \"sea2.png\"\nscreen a:\n    image \"x.png\"\n    imagebutton idle \"y.png\"\nimage big = Composite(\n",
-        &mut images,
-    );
-    let found: Vec<_> = images.iter().map(|(a, b)| (&**a, &**b)).collect();
-    assert_eq!(
-        found,
-        [
-            ("eve happy", "eve.png"),
-            ("fog", "fog.png"),
-            ("sea", "sea1.png")
-        ]
-    );
 }

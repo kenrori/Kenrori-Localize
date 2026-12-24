@@ -20,7 +20,16 @@ import {
 } from "lucide-react";
 import type { Project, Entry, View } from "./App";
 import { measureLines, missing } from "./font";
-import { colour, locate, staged, useMedia, useFont, type Media } from "./media";
+import {
+  colour,
+  locate,
+  staged,
+  useMedia,
+  useFont,
+  usePictures,
+  type Media,
+} from "./media";
+import { arrange, directions, ground, indices, perform, picture, type Box } from "./cast";
 import { ImageStudio } from "./ImageStudio";
 import { useReveal } from "./Pane";
 
@@ -212,10 +221,16 @@ export function Novel({
     }
     return result;
   }, [v.entries]);
-  const set = useMemo(
-    () => staged(e, (r) => groups.get(sceneId(r)) ?? [r], arrivals),
-    [e, groups, arrivals],
-  );
+  const ren = p.engine === "renpy";
+  // Projects read before this version only name the last character.
+  const directed = useMemo(() => v.entries.some((r) => r.scene?.stage), [v.entries]);
+  const set = useMemo(() => {
+    const near = (r: Entry) => groups.get(sceneId(r)) ?? [r];
+    const { bg, sprite } = staged(e, near, arrivals);
+    if (!media || !ren) return { bg, sprite, cast: [] };
+    if (directed) return { sprite, ...perform(media, directions(e, near, arrivals)) };
+    return { bg, sprite, cast: perform(media, sprite ? [{ show: sprite }] : []).cast };
+  }, [e, groups, arrivals, media, ren, directed]);
   const scene = groups.get(key) ?? [e],
     at = scene.indexOf(e),
     last = useReveal(key + part + query);
@@ -292,7 +307,8 @@ export function Novel({
     );
   const current = column ? column.language : original ? p.source : p.target;
   const background = art[key + "bg"] ?? locate(media, set.bg, current);
-  const sprite = art[key + "sprite"] ?? locate(media, set.sprite, current);
+  const chosen = art[key + "sprite"];
+  const sprite = chosen ?? (ren ? -1 : locate(media, set.sprite, current));
   const track = art[e.id + "audio"] ?? locate(media, e.scene?.voice, current, true);
   const paint =
     art[key + "bg"] === undefined && background < 0
@@ -301,6 +317,39 @@ export function Novel({
   const bg = useMedia(media, background, report),
     actor = useMedia(media, sprite, report),
     audio = useMedia(media, track, report);
+  const { figures, absentees } = useMemo(() => {
+    const absentees: string[] = [];
+    const figures = [];
+    if (media && ren) {
+      // A backdrop made of layers is drawn like a character behind the others.
+      const back = media.sprites?.[set.bg?.toLowerCase() ?? ""];
+      if (back && background < 0)
+        figures.push({ name: set.bg!, place: ground, node: picture(media, set.bg!, [], current, []) });
+      if (chosen === undefined)
+        for (const a of set.cast)
+          figures.push({
+            name: a.name,
+            place: a.place,
+            node: picture(media, a.name, a.extra, current, absentees),
+          });
+    }
+    return { figures, absentees };
+  }, [media, ren, set, current, background, chosen]);
+  const pieces = figures.flatMap((f) => (f.node ? indices(f.node) : []));
+  const pictures = usePictures(media, pieces, report);
+  const stand = useRef<(Box & { name: string })[]>([]);
+  if (pieces.every((i) => pictures.has(i)))
+    stand.current = figures.flatMap(({ name, place, node }) =>
+      node
+        ? arrange(
+            node,
+            place,
+            (i) => pictures.get(i) ?? { w: 0, h: 0 },
+            { w, h },
+            !!cues.w,
+          ).map((b, i) => ({ ...b, name: i ? "" : name }))
+        : [],
+    );
   const person = settings?.characters[e.speaker];
   const line = nvl
     ? scene
@@ -485,7 +534,7 @@ export function Novel({
       );
     return { image: list("image/"), audio: list("audio/") };
   }, [media]);
-  function mediaSelect(label: string, id: string, value: number, audio = false) {
+  function mediaSelect(label: string, id: string, value: number, audio = false, own = "") {
     return (
       <label>
         {label}
@@ -499,7 +548,7 @@ export function Novel({
           }}
         >
           <option value={-2}>
-            Tự ghép · {media?.files[value]?.name || (id === key + "bg" && paint) || "Không có"}
+            Tự ghép · {media?.files[value]?.name || own || "Không có"}
           </option>
           <option value={-1}>Ẩn</option>
           {audio ? choices.audio : choices.image}
@@ -661,6 +710,23 @@ export function Novel({
                 <Sky />
               )}
               {actor && <img className="vn-actor" src={actor.uri} alt={e.speaker} />}
+              <div
+                className="vn-cast"
+                style={{ width: w, height: h, transform: "scale(" + height / h + ")" }}
+              >
+                {stand.current.map((b, i) => {
+                  const style = {
+                    left: b.x,
+                    top: b.y,
+                    width: b.w,
+                    height: b.h,
+                    transform: "scale(" + b.fx + "," + b.fy + ")",
+                  };
+                  const uri = pictures.get(b.index)?.uri;
+                  if (b.paint) return <div key={i} style={{ ...style, background: b.paint }} />;
+                  return uri && <img key={i} src={uri} alt={b.name} style={style} />;
+                })}
+              </div>
               {options.map((r, i) => (
                 <button
                   className="vn-option"
@@ -932,8 +998,19 @@ export function Novel({
               </div>
               {media ? (
                 <>
-                  {mediaSelect("Bối cảnh", key + "bg", background)}
-                  {mediaSelect("Nhân vật", key + "sprite", sprite)}
+                  {mediaSelect("Bối cảnh", key + "bg", background, false, paint)}
+                  {mediaSelect(
+                    "Nhân vật",
+                    key + "sprite",
+                    sprite,
+                    false,
+                    set.cast.map((a) => a.name).join(", "),
+                  )}
+                  {absentees.length > 0 && (
+                    <small className="warning">
+                      Không tìm thấy ảnh: {[...new Set(absentees)].slice(0, 6).join(", ")}
+                    </small>
+                  )}
                   {mediaSelect("Giọng thoại", e.id + "audio", track, true)}
                 </>
               ) : (

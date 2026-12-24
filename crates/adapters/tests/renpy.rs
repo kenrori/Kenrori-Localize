@@ -152,6 +152,10 @@ fn both_formats_match_the_source() -> Result<()> {
             p.entries[6].extra["scene"],
             json!({"label":"start","bg":"bg harbour","sprite":"an smile","jump":"map"})
         );
+        assert_eq!(
+            p.entries[2].extra["scene"]["stage"],
+            json!([{"scene":"bg harbour"},{"show":"an smile"}])
+        );
         assert_eq!(p.entries[9].extra["scene"]["voice"], "an_01.ogg");
         assert_eq!(p.entries[11].extra["scene"]["label"], "board");
 
@@ -378,5 +382,205 @@ fn a_character_keeps_its_look_until_it_changes_or_leaves() -> Result<()> {
         .map(|e| e.extra["scene"]["sprite"].as_str().unwrap_or(""))
         .collect();
     assert_eq!(looks, ["an smile", "an smile", "an smile", "bo", ""]);
+    Ok(())
+}
+
+#[test]
+fn layered_characters_read_the_same_from_source_and_compiled() -> Result<()> {
+    let wanted = |n: &str| n.ends_with(".png");
+    let tags = [("an", "an"), ("m", "mai")].map(|(a, b)| (a.to_string(), b.to_string()));
+    let tags = tags.into();
+    let loose = [
+        "game/images/mai_face_sad.png",
+        "game/images/mai/mai_face_smile.png",
+        "game/images/mai_face_old look.png",
+        "game/images/an sit@2.png",
+        "game/other/mai_face_no.png",
+    ];
+    for from in ["source", "8.1", "8.6"] {
+        let root = fixture("cast").join(from).canonicalize()?;
+        let mut stage = text::renpy_stage(&root, &wanted)?;
+        stage.name(loose.into_iter());
+        assert_eq!(stage.actors, tags, "{from}");
+        assert_eq!(stage.images["an sit"], "images/an sit@2.png");
+        let mai = serde_json::to_value(&stage.sprites["mai"])?;
+        assert_eq!(mai["dressed"], true);
+        assert_eq!(mai["place"], json!({"oy":10.0}));
+        assert_eq!(
+            mai["layers"],
+            json!([
+                {"image":"sprites/mai/mai_back.png"},
+                // "outfit" starts as "coat", and "rain" as False.
+                {"image":"sprites/mai/mai_coat.png"},
+                {"image":"sprites/mai/mai_face_calm.png","attribute":"calm","group":"face","default":true},
+                {"image":"sprites/mai/mai_smile.png","attribute":"smile","group":"face","place":{"x":[0.0,0.0],"y":[0.0,0.0]}},
+                {"image":"mai_face_sad","attribute":"sad","group":"face"},
+                {"image":"sprites/mai/mai_eyes_one_open.png","attribute":"open","group":"eyes","default":true},
+                {"image":"sprites/mai/mai_eyes_one_wink.png","attribute":"wink","group":"eyes","when":["or","calm","smile"]},
+                {"attribute":"wave"},
+                {"image":"sprites/mai/mai_map.png","attribute":"map","place":{"ox":40.0,"oy":60.0}},
+                {"image":"sprites/mai/mai_bow.png","attribute":"bow","default":true,"when":["not","hat"]},
+                {"image":"sprites/mai/mai_hat.png","attribute":"hat","place":{"x":[0.0,150.0],"zoom":0.5}},
+            ]),
+            "{from}"
+        );
+        assert_eq!(
+            serde_json::to_value(&stage.sprites["bo"])?,
+            json!({"layers":[
+                {"image":"sprites/bo_body.png","place":{"x":[0.0,0.0],"y":[0.0,0.0]}},
+                {"image":"sprites/bo_arm.png","place":{"x":[0.0,0.0],"y":[0.0,0.0],"zx":-1.0}},
+                {"image":"sprites/bo_face.png","place":{"x":[0.0,170.0],"y":[0.0,110.0]}},
+            ],"size":[520.0,860.0]})
+        );
+        assert_eq!(
+            serde_json::to_value(&stage.sprites["bo far"])?,
+            json!({"layers":[{"image":"bo"}],"place":{"zoom":0.5}})
+        );
+        let low = |x: f64, y: f64| json!({"x":[x,0.0],"ax":[0.5,0.0],"y":[y,0.0],"ay":[1.0,0.0]});
+        let mut near = low(0.25, 1.03);
+        near["oy"] = json!(0.0);
+        near["zoom"] = json!(1.2);
+        let mut spot = low(0.8, 1.03);
+        spot["oy"] = json!(0.0);
+        spot["zoom"] = json!(1.0);
+        assert_eq!(
+            serde_json::to_value(&stage.places)?,
+            json!({
+                "left":[{"x":[0.0,0.0],"ax":[0.0,0.0],"y":[1.0,0.0],"ay":[1.0,0.0]}],
+                "near":[near],
+                // From the outer transform to the inner one.
+                "spot(0.8), Transform(xoffset=50)":[{"ox":50.0}, spot],
+                "game/cast.rpy:70":[low(0.5, 1.0)],
+            }),
+            "{from}"
+        );
+        let p = text::extract(&root, "renpy", "en", "vi")?;
+        let scenes: Vec<_> = p
+            .entries
+            .iter()
+            .filter(|e| e.kind == "dialogue")
+            .map(|e| (&*e.text, &e.extra["scene"]))
+            .collect();
+        assert_eq!(scenes.len(), 2, "{from}");
+        assert_eq!(scenes[0].0, "You came.");
+        assert_eq!(
+            scenes[0].1["stage"],
+            json!([
+                {"scene":"bg harbour"},
+                {"show":"mai","at":"left"},
+                {"show":"bo","at":"spot(0.8), Transform(xoffset=50)","z":2},
+            ])
+        );
+        assert_eq!(scenes[0].1["say"], "smile");
+        assert_eq!(
+            scenes[1].1["stage"],
+            json!([{"show":"an smile","at":"game/cast.rpy:70","behind":["bo"]}])
+        );
+        assert_eq!(scenes[1].1["say"], "-bow hat @ wink");
+        assert_eq!(
+            scenes[1].1["exit"],
+            json!([{"show":"mai map","at":"near"},{"hide":"bo"}])
+        );
+    }
+    Ok(())
+}
+#[test]
+fn pictures_that_need_code_are_left_out() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().canonicalize()?;
+    fs::create_dir(root.join("game"))?;
+    fs::write(
+        root.join("game/script.rpy"),
+        r##"init:
+    $ config.screen_width = 800
+    $ config.screen_height = 600
+    $ eve = Character("Eve", image="eve")
+    $ side = Position(xpos=0.25, xanchor=0.5)
+define mood = "calm"
+default level = 3
+image eve calm = "eve.png"
+image eve sad = Solid("#1a2b3c")
+image eve red = Solid("red")
+image eve odd = "#12"
+image eve day = "eve_[day].png"
+image eve sum = "eve_" + mood + ".png"
+image eve part = Image("eve/%s.png" % mood)
+image eve text = Text("Hello")
+image eve switch = ConditionSwitch("level > 2", "eve_high.png", True, "eve_low.png")
+image eve wait:
+
+    # first
+    "eve1.png" with dissolve
+    pause 1
+    "eve2.png"
+image eve film = Movie(play="eve.webm")
+layeredimage bo:
+    always:
+        "bo_base"
+    if roll() > 3:
+        "bo_a"
+    elif persistent.gold:
+        "bo_b"
+    else:
+        "bo_c"
+    if roll():
+        "bo_scar"
+    group hair auto prefix long
+    attribute cat DynamicDisplayable(cat)
+transform turn(a):
+    turn(a)
+label start:
+    show eve calm at side
+    e @ sad "Look up."
+    show bo at wave(3), left
+    show expression "bo.png" as bo at turn(1)
+    show layer master at left
+    show screen board
+    show text "Title"
+    "Done."
+"##,
+    )?;
+    let mut stage = text::renpy_stage(&root, &|_| true)?;
+    stage.name(["game/images/bo_hair_red.png"].into_iter());
+    assert_eq!(stage.gui, "gui.init(800, 600)");
+    assert_eq!(stage.actors, [("eve".into(), "eve".into())].into());
+    let named: Vec<_> = stage.images.iter().map(|(a, b)| (&**a, &**b)).collect();
+    assert_eq!(
+        named,
+        [
+            ("black", "#000"),
+            ("bo_hair_red", "images/bo_hair_red.png"),
+            ("eve calm", "eve.png"),
+            ("eve sad", "#1a2b3c"),
+            ("eve sum", "eve_calm.png"),
+            ("eve switch", "eve_high.png"),
+            ("eve wait", "eve1.png"),
+        ]
+    );
+    // An unknown condition takes "else". An extra without one stays off.
+    assert_eq!(
+        serde_json::to_value(&stage.sprites)?,
+        json!({"bo":{"dressed":true,"layers":[
+            {"image":"bo_base"},
+            {"image":"bo_c"},
+            {"image":"bo_hair_red","attribute":"long_red","group":"hair"},
+            {"attribute":"cat"},
+        ]}})
+    );
+    assert_eq!(stage.places["side"][0].x, Some([0.25, 0.0]));
+    assert!(stage.places["wave(3), left"][1].rough);
+    assert!(stage.places["turn(1)"][0].rough);
+    let p = text::extract(&root, "renpy", "en", "vi")?;
+    let line = |text: &str| p.entries.iter().find(|e| e.text == text).unwrap();
+    assert_eq!(line("Look up.").speaker, "e");
+    assert_eq!(line("Look up.").extra["scene"]["say"], "@ sad");
+    assert_eq!(
+        line("Done.").extra["scene"]["stage"],
+        json!([
+            {"show":"bo","at":"wave(3), left"},
+            {"show":"bo.png","as":"bo","at":"turn(1)"},
+            {"show":"text \"Title\""},
+        ])
+    );
     Ok(())
 }

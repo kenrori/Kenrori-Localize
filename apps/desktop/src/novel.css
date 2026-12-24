@@ -201,6 +201,16 @@
   height: 94%;
   top: auto;
 }
+.vn-cast {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform-origin: 0 0;
+}
+.vn-cast > * {
+  position: absolute;
+  max-width: none;
+}
 .vn-stage .vn-option {
   position: absolute;
   border: 2px solid #ffffff8c;
