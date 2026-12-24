@@ -74,7 +74,10 @@ pub fn detect(root: &Path) -> Result<Vec<(&'static str, String, bool)>> {
     }
     Ok(hits)
 }
-pub use compiled::stage::{stage as renpy_stage, Packed, Stage};
+pub use compiled::{
+    stage::{stage as renpy_stage, Packed, Stage},
+    Layer, Place, Sprite,
+};
 /// Archives that Ren'Py scripts were read from, relative to the game.
 pub fn renpy_archives(root: &Path) -> std::collections::BTreeSet<String> {
     let found = compiled::list(root).unwrap_or_default();
@@ -145,10 +148,14 @@ pub(crate) fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
     use regex::Regex;
     use std::sync::LazyLock;
     static SAY: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"^(?:([A-Za-z_][\w.]*)(?:\s+[\w-]+)*\s+)?("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')(?:\s+with\s+\w+)?(?:\s+id\s+\w+)?(?:\s+if\s+[^:#]+)?\s*(:)?\s*(?:#.*)?$"#).unwrap()
+        Regex::new(r#"^(?:([A-Za-z_][\w.]*)(?:\s+(?:@\s*)?[\w-]+)*\s+)?("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')(?:\s+with\s+\w+)?(?:\s+id\s+\w+)?(?:\s+if\s+[^:#]+)?\s*(:)?\s*(?:#.*)?$"#).unwrap()
     });
     static UI: LazyLock<Regex> = LazyLock::new(|| {
         Regex::new(r#"\b_\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\)"#).unwrap()
+    });
+    // Quoted names inside these are pictures, not dialogue.
+    static ART: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"^(?:(?:image|layeredimage)\s+\w[^"'=]*|transform\s+\w+\s*(?:\(.*\))?\s*|(?:show|scene)\s+\w.*):$"#).unwrap()
     });
     const SKIP:&str="define default image show scene hide play queue stop jump call label screen style init transform return if elif else while translate old new voice add imagebutton idle hover insensitive selected_idle selected_hover background font use key action at python nvl window pause renpy sound music audio frame foreground ground xalign yalign style_prefix variant";
     fn decode(lit: &str) -> String {
@@ -204,6 +211,10 @@ pub(crate) fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
             continue;
         }
         if block.is_some_and(|(_, translate)| translate) {
+            continue;
+        }
+        if block.is_none() && ART.is_match(s) {
+            block = Some((indent, false));
             continue;
         }
         if block.is_none() && !s.starts_with('$') {

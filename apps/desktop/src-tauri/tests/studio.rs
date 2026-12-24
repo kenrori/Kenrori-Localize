@@ -446,49 +446,64 @@ fn packed_renpy_pictures_are_read_and_never_written() -> Result<()> {
     fs::copy(&packed, game.join("stage.rpa"))?;
     let mut app = Library::open(&tmp.path().join("db"))?;
     let id = app.extract_game(&scan(&root)?.remove(0), "en", "vi")?;
-    let first = app.open_project(id)?.entries[2].extra["scene"].clone();
-    assert_eq!(first["bg"], "bg harbour");
-    let media = app.media(id, &root)?;
-    let names: Vec<_> = media.files.iter().map(|f| &*f.name).collect();
+    let entries = app.open_project(id)?.entries;
+    let line = |text: &str| {
+        let found = entries.iter().find(|e| e.text.starts_with(text));
+        found.unwrap().extra["scene"].clone()
+    };
+    assert_eq!(line("Rain falls on")["bg"], "bg harbour");
+    assert_eq!(line("You came.")["say"], "smile");
     assert_eq!(
-        names,
-        [
-            "game/audio/an_01.ogg",
-            "game/scenes/pier at dusk.png",
-            "game/sprites/an.png",
-            "game/tl/japanese/scenes/pier at dusk.png",
-        ]
+        line("You came.")["stage"][1],
+        json!({"show":"mai","at":"left"})
     );
+    let media = app.media(id, &root)?;
+    let at = |name: &str| media.files.iter().position(|f| f.name == name).unwrap();
+    let pier = at("game/scenes/pier at dusk.png");
+    let dusk = at("game/tl/japanese/scenes/pier at dusk.png");
+    let an = at("game/sprites/an.png");
+    assert_eq!(media.files.len(), 19);
+    assert_eq!(media.files[at("game/audio/an_01.ogg")].mime, "audio/ogg");
     assert_eq!(media.images["bg harbour"], "scenes/pier at dusk.png");
     assert_eq!(media.layout["w"], 1920);
     assert_eq!(media.layout["height"], 278);
-    assert_eq!(media.files[3].locale, "japanese");
-    assert_eq!(media.files[3].group, media.files[1].group);
-    assert_eq!(
-        serde_json::to_value(&media)?["files"][1]["archive"],
-        "game/stage.rpa"
-    );
+    assert_eq!(media.files[dusk].locale, "japanese");
+    assert_eq!(media.files[dusk].group, media.files[pier].group);
+    let sent = serde_json::to_value(&media)?;
+    assert_eq!(sent["files"][pier]["archive"], "game/stage.rpa");
+    // Characters made of layers. "sad" is a file that only its name announces.
+    assert_eq!(sent["sprites"]["mai"]["layers"][4]["image"], "mai_face_sad");
+    assert_eq!(sent["images"]["mai_face_sad"], "images/mai_face_sad.png");
+    assert_eq!(sent["sprites"]["bo"]["size"], json!([520.0, 860.0]));
+    assert_eq!(sent["places"]["near"][0]["zoom"], 1.2);
+    assert_eq!(sent["actors"]["m"], "mai");
+    let named = media.sprites.values().flat_map(|s| &s.layers);
+    for image in named.map(|l| &l.image).filter(|i| i.ends_with(".png")) {
+        at(&format!("game/{image}"));
+    }
     let picture = |i: usize| -> Result<Vec<u8>> {
         let value = media.load(i)?;
         let uri = value["uri"].as_str().unwrap();
         Ok(b64.decode(uri.strip_prefix("data:image/png;base64,").unwrap())?)
     };
-    let pier = picture(1)?;
-    assert!(pier.starts_with(b"\x89PNG") && pier != picture(3)?);
+    let bytes = picture(pier)?;
+    assert!(bytes.starts_with(b"\x89PNG") && bytes != picture(dusk)?);
     // Image packages replace a loose file. There is none here.
-    let digest = media.load(1)?["digest"].as_str().unwrap().to_string();
-    let other = b64.encode(picture(2)?);
-    assert!(media.package(1, &digest, other).is_err());
-    assert!(media.change(1, &tmp.path().join("backups"), None).is_err());
-    assert!(media.font(1).is_err());
+    let digest = media.load(pier)?["digest"].as_str().unwrap().to_string();
+    let other = b64.encode(picture(an)?);
+    assert!(media.package(pier, &digest, other).is_err());
+    assert!(media
+        .change(pier, &tmp.path().join("backups"), None)
+        .is_err());
+    assert!(media.font(pier).is_err());
     assert_eq!(fs::read(game.join("stage.rpa"))?, fs::read(&packed)?);
     assert_eq!(fs::read_dir(&game)?.count(), 1);
     // A loose file wins, as in the engine, and can be replaced as before.
     fs::create_dir(game.join("scenes"))?;
-    fs::write(game.join("scenes/Pier at dusk.png"), picture(2)?)?;
+    fs::write(game.join("scenes/Pier at dusk.png"), picture(an)?)?;
     let media = app.media(id, &root)?;
     let loose: Vec<_> = media.files.iter().filter(|f| f.archive.is_none()).collect();
-    assert_eq!(media.files.len(), 4);
+    assert_eq!(media.files.len(), 19);
     assert_eq!(loose.len(), 1);
     assert_eq!(loose[0].name, "game/scenes/Pier at dusk.png");
     Ok(())

@@ -25,6 +25,99 @@ fn literal(line: &str) -> &str {
         .trim()
         .trim_matches(['"', '\''])
 }
+/// A Ren'Py "scene", "show" or "hide" statement.
+#[derive(Default)]
+pub(crate) struct Shown {
+    pub name: String,
+    pub tag: Option<String>,
+    /// What stands after "at".
+    pub list: String,
+    /// The name under which the place of the picture is kept: the text after
+    /// "at", or the line of a statement with its own animation.
+    pub at: Option<String>,
+    pub z: Option<i64>,
+    pub behind: Vec<String>,
+    pub block: bool,
+}
+/// None for a picture on another layer or one made by code.
+pub(crate) fn direction(file: &str, line: usize, text: &str) -> Option<Shown> {
+    let mut words = vec![];
+    let (mut depth, mut quote, mut start) = (0i32, None, None::<usize>);
+    for (i, c) in text.char_indices() {
+        if c.is_whitespace() && depth <= 0 && quote.is_none() {
+            words.extend(start.take().map(|s| &text[s..i]));
+            continue;
+        }
+        start.get_or_insert(i);
+        match (quote, c) {
+            (Some(q), _) if q == c => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '(' | '[') => depth += 1,
+            (None, ')' | ']') => depth -= 1,
+            _ => {}
+        }
+    }
+    words.extend(start.map(|s| &text[s..]));
+    let mut out = Shown::default();
+    if let Some(last) = words.last_mut() {
+        if let Some(rest) = last.strip_suffix(':') {
+            *last = rest;
+            out.block = true;
+        }
+    }
+    let mut clause = "";
+    let mut list = vec![];
+    let mut name = vec![];
+    let mut words = words.into_iter().skip(1).peekable();
+    if words
+        .peek()
+        .is_some_and(|w| matches!(*w, "screen" | "layer"))
+    {
+        return None;
+    }
+    let code = words.next_if_eq(&"expression").is_some();
+    for word in words {
+        if matches!(word, "as" | "at" | "onlayer" | "zorder" | "behind" | "with") {
+            clause = word;
+            continue;
+        }
+        match clause {
+            "" => name.push(word),
+            "as" => out.tag = Some(word.into()),
+            "at" => list.push(word),
+            "zorder" => out.z = word.parse().ok(),
+            "behind" => out
+                .behind
+                .extend(word.split(',').filter(|w| !w.is_empty()).map(Into::into)),
+            "onlayer" if word != "master" => return None,
+            _ => {}
+        }
+    }
+    out.name = name.join(" ");
+    if code {
+        let inner = out.name.trim_matches(['(', ')', ' ']);
+        let plain = inner.trim_matches(['"', '\'']);
+        if plain.len() + 2 != inner.len() || plain.contains(['"', '\'', '[']) {
+            return None;
+        }
+        out.name = plain.into();
+    }
+    out.list = list.join(" ");
+    if out.block || out.list.len() > 200 {
+        out.at = Some(format!("{file}:{line}"));
+    } else if !out.list.is_empty() {
+        out.at = Some(out.list.clone());
+    }
+    (out.name.len() <= 256).then_some(out)
+}
+/// Looks named between a speaker and the words: e happy @ wink "Hello".
+fn attributes(line: &str) -> Option<&str> {
+    static LOOK: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r#"^[A-Za-z_][\w.]*\s+((?:@?\s*-?[\w-]+\s+)+)["']"#).unwrap());
+    let look = LOOK.captures(line)?.get(1)?.as_str().trim();
+    (look.len() <= 256).then_some(look)
+}
 pub(crate) fn attach(engine: &str, data: &str, rows: &mut [Entry]) {
     if rows.is_empty() {
         return;
@@ -55,6 +148,9 @@ pub(crate) fn attach(engine: &str, data: &str, rows: &mut [Entry]) {
     let mut skip = None::<usize>;
     let mut frame = serde_json::Map::new();
     let mut art = BTreeMap::<&str, &str>::new();
+    // What changes on the stage between one line and the next.
+    let mut stage = Vec::<Value>::new();
+    let file = rows[0].file.clone();
     for (n, line) in data.lines().enumerate() {
         let s = line.trim();
         if s.is_empty() || s.starts_with(';') || ren && s.starts_with('#') {
@@ -84,13 +180,23 @@ pub(crate) fn attach(engine: &str, data: &str, rows: &mut [Entry]) {
                 voice = "";
                 choice = None;
                 last = None;
+                stage.clear();
             } else if let Some(b) = s.strip_prefix("scene ") {
                 bg = literal(b);
-                sprite = ""
+                sprite = "";
+                stage.clear();
+            } else if s == "scene" {
+                (bg, sprite) = ("", "");
+                stage.clear();
+            } else if s == "return" {
+                stage.clear();
             } else if let Some(v) = s.strip_prefix("show ") {
                 // "show eve" alone keeps the look that eve already has.
                 let v = literal(v);
-                if !v.starts_with("screen ") && sprite.split(' ').next() != Some(v) {
+                let tag = v.split(' ').next();
+                if tag == Some(bg.split(' ').next().unwrap_or("")) || tag == Some("bg") {
+                    bg = v
+                } else if !v.starts_with("screen ") && sprite.split(' ').next() != Some(v) {
                     sprite = v
                 }
             } else if let Some(v) = s.strip_prefix("hide ") {
@@ -104,6 +210,25 @@ pub(crate) fn attach(engine: &str, data: &str, rows: &mut [Entry]) {
                 if !v.contains(' ') {
                     next = Some(v.trim_end_matches("()"))
                 }
+            }
+            let verb = s.split(' ').next().unwrap_or("");
+            if matches!(verb, "scene" | "show" | "hide") {
+                stage.extend(direction(&file, n + 1, s).map(|d| {
+                    let mut cue = json!({verb: d.name});
+                    if let Some(at) = d.at {
+                        cue["at"] = json!(at)
+                    }
+                    if let Some(tag) = d.tag {
+                        cue["as"] = json!(tag)
+                    }
+                    if let Some(z) = d.z {
+                        cue["z"] = json!(z)
+                    }
+                    if !d.behind.is_empty() {
+                        cue["behind"] = json!(d.behind)
+                    }
+                    cue
+                }));
             }
         } else {
             let cmd = s
@@ -176,6 +301,12 @@ pub(crate) fn attach(engine: &str, data: &str, rows: &mut [Entry]) {
                         }
                     }
                 }
+                if !stage.is_empty() {
+                    scene["stage"] = json!(std::mem::take(&mut stage));
+                }
+                if let Some(look) = attributes(s).filter(|_| ren && e.kind == "dialogue") {
+                    scene["say"] = json!(look);
+                }
                 e.extra.insert("scene".into(), scene);
                 last = Some(idx);
             }
@@ -183,8 +314,16 @@ pub(crate) fn attach(engine: &str, data: &str, rows: &mut [Entry]) {
         }
         if let (Some(dest), Some(idx)) = (next, choice.take_if(|_| next.is_some()).or(last)) {
             if !dest.is_empty() && dest.len() < 100 {
-                rows[idx].extra.get_mut("scene").unwrap()["jump"] = json!(dest);
+                let scene = rows[idx].extra.get_mut("scene").unwrap();
+                scene["jump"] = json!(dest);
+                if !stage.is_empty() {
+                    scene["exit"] = json!(stage);
+                }
             }
+        }
+        // The lines after a jump belong to another branch.
+        if ren && s.starts_with("jump ") {
+            stage.clear();
         }
         if !ren {
             choice = None

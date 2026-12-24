@@ -50,6 +50,25 @@ fn native(p: &Project) -> bool {
         Some("text-v1" | "extended-v1" | "unity-v2")
     )
 }
+/// The scene of a line. Pictures on the stage do not change its meaning, and
+/// newer versions of the reader describe them in more detail.
+fn setting(e: &Entry) -> Option<Value> {
+    let mut scene = e.extra.get("scene")?.clone();
+    for key in ["bg", "sprite", "stage", "exit", "say"] {
+        scene.as_object_mut()?.remove(key);
+    }
+    Some(scene)
+}
+/// A newer version can read more from the same game: lines, scenes, languages.
+fn read_alike(old: &Project, new: &Project) -> bool {
+    old.entries.len() == new.entries.len()
+        && old.entries.iter().zip(&new.entries).all(|(a, b)| {
+            (&a.id, &a.text, &a.speaker) == (&b.id, &b.text, &b.speaker)
+                && ["scene", "parallel"]
+                    .iter()
+                    .all(|k| a.extra.get(*k) == b.extra.get(*k))
+        })
+}
 fn validate(old: &Project, new: &Project) -> Result<()> {
     if old.root.is_empty()
         || old.root != new.root
@@ -102,7 +121,7 @@ fn validate(old: &Project, new: &Project) -> Result<()> {
             }
         }
     }
-    if field(old, "build_id")? == field(new, "build_id")? {
+    if field(old, "build_id")? == field(new, "build_id")? && read_alike(old, new) {
         return Err("Bản game chưa thay đổi.".into());
     }
     Ok(())
@@ -175,7 +194,7 @@ fn diff(old: &Project, mut new: Project) -> Result<(Plan, Project)> {
                     && (!native(old)
                         || p.id == e.id
                             && p.loc == e.loc
-                            && p.extra.get("scene") == e.extra.get("scene")
+                            && setting(p) == setting(e)
                             && p.extra.get("object_id") == e.extra.get("object_id"))
                     && p.kind == e.kind
                     && p.speaker == e.speaker

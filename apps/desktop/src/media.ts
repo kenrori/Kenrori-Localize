@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Entry } from "./App";
 import type { Range } from "./font";
+import type { Place, Size, Sprite } from "./cast";
 export type Asset = {
   name: string;
   locale: string;
@@ -14,6 +15,9 @@ export type Media = {
   files: Asset[];
   layout: Record<string, number>;
   images?: Record<string, string>;
+  sprites?: Record<string, Sprite>;
+  places?: Record<string, Place[]>;
+  actors?: Record<string, string>;
   locked?: string[];
   omitted?: number;
 };
@@ -40,6 +44,47 @@ export function useMedia(
     };
   }, [media, index]);
   return source && source.media === media && source.index === index ? source.data : undefined;
+}
+export type Picture = Size & { uri: string };
+/** Several pictures at once. The last full set stays until the next one is ready,
+    so a character never shows with half of its layers. */
+export function usePictures(
+  media: Media | undefined,
+  list: number[],
+  onError: (s: string) => void,
+) {
+  const cache = useRef<{ media?: Media; got: Map<number, Picture | null> }>({ got: new Map() });
+  const [ready, show] = useState<Map<number, Picture | null>>(new Map());
+  const key = list.join();
+  useEffect(() => {
+    let disposed = false;
+    if (cache.current.media !== media) cache.current = { media, got: new Map() };
+    const { got } = cache.current;
+    const fetch = async (index: number) => {
+      try {
+        const { uri } = await invoke<ImageDataRef>("read_media", { token: media!.token, index });
+        const image = new Image();
+        image.src = uri;
+        await image.decode();
+        // "eve@2.png" holds twice the pixels of its size on screen.
+        const over = Number(/@(\d+(?:\.\d+)?)\.\w+$/.exec(media!.files[index].name)?.[1]) || 1;
+        got.set(index, { uri, w: image.naturalWidth / over, h: image.naturalHeight / over });
+      } catch (err) {
+        got.set(index, null);
+        if (!disposed) onError(String(err));
+      }
+    };
+    void Promise.all(list.filter((i) => !got.has(i)).map(fetch)).then(() => {
+      if (disposed) return;
+      for (const i of got.keys())
+        if (got.size > 60 && !list.includes(i)) got.delete(i);
+      show(new Map(list.map((i) => [i, got.get(i) ?? null])));
+    });
+    return () => {
+      disposed = true;
+    };
+  }, [media, key]);
+  return ready;
 }
 export function useFont(report: (s: string) => void) {
   const [font, select] = useState<{ face: FontFace; name: string; ranges: Range[] }>();

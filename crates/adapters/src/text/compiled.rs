@@ -9,9 +9,12 @@ use std::{
     io::{Read, Seek, SeekFrom},
     sync::LazyLock,
 };
+mod expr;
 mod pickle;
+mod sprite;
 pub mod stage;
 use pickle::{Data, Ref};
+pub use sprite::{Layer, Place, Sprite};
 
 const SCRIPT_LIMIT: u64 = 32 << 20;
 const INDEX_LIMIT: u64 = 64 << 20;
@@ -283,8 +286,8 @@ pub(crate) struct Text {
     pub strings: Vec<(String, String, String)>,
     /// (language, identifier, lines) from "translate <language> <identifier>".
     pub blocks: Vec<(String, String, Vec<String>)>,
-    /// (name, picture) from "image" statements.
-    pub images: Vec<(String, String)>,
+    /// Pictures, transforms and settings.
+    pub facts: sprite::Facts,
     /// Settings of gui.rpy as source lines.
     pub gui: String,
 }
@@ -344,6 +347,8 @@ struct Walk<'a> {
     line: usize,
     called: usize,
     identifier: Option<(String, usize)>,
+    /// Depth of "init" blocks around a statement.
+    init: usize,
     budget: usize,
 }
 static CALL: LazyLock<Regex> =
@@ -377,6 +382,7 @@ impl<'a> Walk<'a> {
             line: 0,
             called: 0,
             identifier: None,
+            init: 0,
             budget: 4_000_000,
         }
     }
@@ -485,23 +491,65 @@ impl<'a> Walk<'a> {
         words.join(" ")
     }
     fn image(&mut self, node: Ref) {
-        let tree = self.tree;
-        let found = if let Some(code) = self.python(node, "code") {
-            stage::picture(code)
-        } else {
-            // An animation starts with its first picture.
-            let steps = self
+        let look = match self.python(node, "code") {
+            Some(code) => expr::read(code).map(sprite::Look::Plain),
+            None => self
                 .get(node, "atl")
-                .and_then(|a| self.get(a, "statements"));
-            steps
-                .map_or(&[][..], |s| tree.items(s))
-                .iter()
-                .filter_map(|s| tree.items(self.get(*s, "expressions")?).first())
-                .find_map(|e| stage::picture(tree.text(*tree.items(*e).first()?)?))
+                .map(|atl| sprite::Look::Moving(sprite::Shelf(self.tree).steps(atl, 0))),
         };
-        if let (Some(name), Some(found)) = (self.get(node, "imgname"), found) {
-            self.out.images.push((self.words(name), found));
+        if let (Some(name), Some(look)) = (self.get(node, "imgname"), look) {
+            self.out.facts.looks.push((self.words(name), look));
         }
+    }
+    /// A "scene", "show" or "hide" statement as one line of script.
+    fn shown(&mut self, node: Ref, line: usize, verb: &str) {
+        let tree = self.tree;
+        let mut text = format!("{verb} ");
+        let spec = self.get(node, "imspec").map_or(&[][..], |i| tree.items(i));
+        let part = |i: usize| spec.get(i).filter(|_| spec.len() >= 6);
+        let words = |list: Option<&Ref>| {
+            let list = list.map_or(&[][..], |l| tree.items(*l)).iter();
+            let list: Vec<_> = list.filter_map(|r| tree.text(*r)).collect();
+            list.join(", ")
+        };
+        if let Some(name) = spec.first() {
+            text.push_str(&self.words(*name));
+        }
+        if let Some(code) = part(1).and_then(|r| tree.text(*r)) {
+            text = format!("{verb} expression ({code})");
+        }
+        let at = words(part(3).or(spec.get(1).filter(|_| spec.len() < 6)));
+        for (word, value) in [
+            (
+                "as",
+                part(2).and_then(|r| tree.text(*r)).unwrap_or("").into(),
+            ),
+            ("at", at),
+            (
+                "onlayer",
+                part(4).and_then(|r| tree.text(*r)).unwrap_or("").into(),
+            ),
+            (
+                "zorder",
+                part(5).and_then(|r| tree.text(*r)).unwrap_or("").into(),
+            ),
+            ("behind", words(part(6))),
+        ] {
+            if !value.is_empty() {
+                text.push_str(&format!(" {word} {}", value.replace('\n', " ")));
+            }
+        }
+        let motion = self.get(node, "atl").filter(|a| !tree.is_none(*a));
+        if motion.is_some() {
+            text.push(':');
+        }
+        if let Some(shown) = crate::scenes::direction(self.file, line, &text) {
+            if let Some(key) = shown.at {
+                let steps = motion.map_or(vec![], |a| sprite::Shelf(tree).steps(a, 0));
+                self.out.facts.shows.push((key, shown.list, steps));
+            }
+        }
+        self.direct(line, text);
     }
     fn code(&mut self, node: Ref) {
         // PyCode state: (1, source, (file, line, ...), mode, ...)
@@ -592,7 +640,13 @@ impl<'a> Walk<'a> {
                     }
                 }
             }
-            "Init" | "While" => self.child(node, "block", depth)?,
+            "While" => self.child(node, "block", depth)?,
+            "Init" => {
+                self.init += 1;
+                let done = self.child(node, "block", depth);
+                self.init -= 1;
+                done?
+            }
             "Jump" | "Call" => {
                 let key = if tree.class(node) == "Jump" {
                     "target"
@@ -606,13 +660,30 @@ impl<'a> Walk<'a> {
                 }
             }
             kind @ ("Scene" | "Show" | "Hide") => {
-                let image = self
-                    .get(node, "imspec")
-                    .and_then(|i| tree.items(i).first())
-                    .map_or(String::new(), |i| self.words(*i));
-                self.direct(line, format!("{} {image}", kind.to_lowercase()));
+                self.shown(node, line, &kind.to_lowercase());
+            }
+            "Transform" => {
+                if let (Some(name), Some(atl)) =
+                    (self.string(node, "varname"), self.get(node, "atl"))
+                {
+                    let shelf = sprite::Shelf(tree);
+                    let motion = sprite::Motion {
+                        names: shelf.names(node),
+                        steps: shelf.steps(atl, 0),
+                    };
+                    self.out.facts.motions.push((name.into(), motion));
+                }
             }
             "UserStatement" => {
+                // (name, object made by the statement's own parser)
+                let parsed = self.get(node, "parsed").map_or(&[][..], |p| tree.items(p));
+                if let Some(image) = parsed.get(1) {
+                    if tree.class(*image) == "RawLayeredImage" {
+                        let part = sprite::Shelf(tree).part(*image, 0);
+                        let look = sprite::Look::Layered(part.clone().into());
+                        self.out.facts.looks.push((part.name, look));
+                    }
+                }
                 if let Some(text) = self.string(node, "line") {
                     if text.starts_with("voice ") {
                         self.direct(line, text.into());
@@ -630,6 +701,18 @@ impl<'a> Walk<'a> {
             }
             "Image" => self.image(node),
             kind @ ("Python" | "EarlyPython" | "Define" | "Default") => {
+                let code = self.python(node, "code").unwrap_or("");
+                if let Some(name) = self.string(node, "varname") {
+                    if let Some(value) = expr::read(code) {
+                        let store = self.string(node, "store").unwrap_or("");
+                        let store = store.strip_prefix("store").unwrap_or(store);
+                        let name = format!("{store}.{name}");
+                        let name = name.trim_start_matches('.').to_string();
+                        self.out.facts.vars.push((name, value));
+                    }
+                } else if self.init > 0 {
+                    sprite::assigned(code, &mut self.out.facts);
+                }
                 if self.file.ends_with("/gui.rpy") {
                     if let Some(code) = self.python(node, "code") {
                         let store = self.string(node, "store").unwrap_or("");
@@ -694,6 +777,17 @@ impl<'a> Walk<'a> {
         let who = LITERAL.captures(who).map_or(who.to_string(), |m| {
             python(m.get(1).or(m.get(2)).unwrap().as_str())
         });
+        let words = |key: &str| self.get(node, key).map_or(String::new(), |a| self.words(a));
+        let (look, now) = (words("attributes"), words("temporary_attributes"));
+        let own = self.string(node, "language").is_none();
+        if own && !(look.is_empty() && now.is_empty()) {
+            let now = if now.is_empty() {
+                now
+            } else {
+                format!("@ {now} ")
+            };
+            self.direct(line, format!("{who} {look} {now}\"\""));
+        }
         if self.tree.class(node) == "TranslateSay" {
             let id = self.string(node, "identifier").unwrap_or("").to_string();
             if let Some(language) = self.string(node, "language") {

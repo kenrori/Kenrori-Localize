@@ -217,13 +217,34 @@ def main(studio=False, languages=False):
             text("Trích xuất").click()
             dialog.wait_for(state="hidden")
             page.locator(".project strong").filter(has_text="Truyện đóng gói").click()
-            page.locator(".row").filter(has_text="Rain falls on").click()
+            page.locator(".row").filter(has_text="You came.").click()
             text("Visual Novel").click()
             page.locator(".vn-tabs").get_by_text("Tài nguyên").click()
             text("Đọc tài nguyên").click()
-            page.get_by_text("4 tệp trong .rpa",exact=False).wait_for()
-            for picture in (".vn-bg", ".vn-actor"):
-                page.wait_for_function("s=>document.querySelector(s)?.naturalWidth>0",arg="img"+picture)
+            page.get_by_text("19 tệp trong .rpa",exact=False).wait_for()
+            page.wait_for_function("document.querySelector('img.vn-bg')?.naturalWidth>0")
+            # Coat, open eyes, a smile and a bow for one, three parts for the other.
+            layers = """()=>[...document.querySelectorAll('.vn-cast img')].filter(i=>i.naturalWidth)
+                .map(i=>[i.alt,...['left','top','width','height'].map(k=>Math.round(parseFloat(i.style[k])))].join(' '))"""
+            def cast(count):
+                page.wait_for_function("n=>("+layers+")().length===n",arg=count)
+                return page.evaluate(layers)
+            drawn = cast(8)
+            assert drawn[0]=="mai 0 230 520 860" and drawn[5]=="bo 1326 252 520 860", drawn
+            assert page.locator(".vn-actor").count()==0
+            chosen = page.locator("label",has_text="Nhân vật").locator("select")
+            assert chosen.locator("option").first.inner_text()=="Tự ghép · mai, bo"
+            page.get_by_title("Câu sau",exact=True).click()
+            drawn = cast(9)
+            assert [d.split(" ")[0] for d in drawn if d[0]!=" "]==["mai","an","bo"], drawn
+            assert " 150 230 230 120" in drawn, drawn
+            chosen.select_option(label="game/sprites/an.png")
+            page.wait_for_function("document.querySelector('img.vn-actor')?.naturalWidth>0")
+            assert page.locator(".vn-cast img").count()==0
+            chosen.select_option(index=0)
+            cast(9)
+            page.get_by_title("Câu trước",exact=True).click()
+            cast(8)
             assert "1920" in page.locator(".vn-caption").inner_text()
             assert "Ảnh game" in page.locator(".vn-caption").inner_text()
             first = page.locator("img.vn-bg").get_attribute("src")
@@ -235,7 +256,7 @@ def main(studio=False, languages=False):
             for label in ("Khôi phục ảnh gốc","Cài gói ảnh","Xuất gói ảnh"):
                 assert dialog.get_by_role("button",name=label).is_disabled()
             page.get_by_title("Đóng",exact=True).click()
-            print("Backdrop, character, layout and image panel from a packed Ren'Py game OK")
+            print("Backdrop, layered characters, layout and image panel from a packed Ren'Py game OK")
             assert not errors, errors
             browser.close()
             process.stdin.close()

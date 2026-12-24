@@ -38,11 +38,10 @@ Mở **Visual Novel → Tài nguyên → Đọc tài nguyên** rồi chọn lạ
 - Tệp rời thắng tệp cùng tên trong .rpa, tên .rpa sau thắng tên trước, như trong game.
 - Tên ảnh trong kịch bản được nối với tệp qua lệnh `image`, cả trong .rpy và .rpyc. Đọc được tên tệp, tên ảnh khác, `Image`, `Transform`, `Solid` với mã màu, và ảnh đầu tiên của hoạt ảnh ATL. Nền là màu thì khung tô màu đó.
 - Cảnh không đặt nền riêng dùng nền và nhân vật tại câu nhảy tới cảnh đó. Nếu nhiều câu cùng nhảy tới, lấy câu đầu tiên.
-- `show eve` không kèm thuộc tính giữ hình đang có của eve, `hide` chỉ bỏ đúng nhân vật được nêu. Dự án cũ cần trích xuất lại để có thay đổi này.
 - Kích thước khung và hộp thoại lấy từ gui.rpyc khi game không có gui.rpy.
 - Giới hạn 16 MiB mỗi tệp và 60.000 tệp trong gói, ưu tiên ảnh và font trước âm thanh.
 - **Việt hóa ảnh** mở và đọc chữ được ảnh trong .rpa. Chưa xuất, cài hoặc khôi phục gói ảnh cho các ảnh này.
-- Chưa hiện layeredimage, Composite, ảnh tạo bằng mã, video, AVIF, nhiều nhân vật cùng lúc và vị trí đứng. Có thể chọn ảnh thủ công trong **Tài nguyên**.
+- Chưa hiện ảnh tạo bằng mã, video và AVIF. Có thể chọn ảnh thủ công trong **Tài nguyên**.
 
 Kiểm chứng:
 
@@ -50,6 +49,26 @@ Kiểm chứng:
 - The Question, 75 câu thoại và lựa chọn đều có nền, 53 câu có nhân vật đều tìm thấy ảnh. Tutorial, 871 câu, 146 câu xác định được nền và 145 câu tìm thấy ảnh, 301 trong 319 câu có nhân vật hoặc hình minh họa tìm thấy ảnh. Phần còn lại là chữ, màu và ảnh ghép.
 - Gói thử 33.004 tệp nhỏ, gõ bản dịch trong Chromium không có tác vụ dài quá 50 ms.
 - `crates/adapters/tests/renpy/stage.rpa` chứa hình tự vẽ cho kiểm thử. Có ca tệp trùng tên, đường dẫn thoát thư mục, gói định dạng riêng và gói bị cắt sau khi lập danh sách.
+
+### Nhân vật nhiều lớp trong khung Visual Novel
+
+Khung vẽ mọi nhân vật đang đứng trên sân khấu tại câu đang chọn, đúng thứ tự trước sau, vị trí và cỡ của game.
+
+- Đọc `layeredimage`: `always`, `attribute`, `group` (auto, multiple, variant, prefix), `if`/`elif`/`else`, `if_all`, `if_any`, `if_not`, `when`, `image_format`. Cũng đọc `Composite`, `Fixed`, `ConditionSwitch`, `Transform` và ảnh gọi ảnh khác.
+- Thuộc tính trong `show` và trong câu thoại (`e happy @ wink "…"`) đổi lớp theo luật của engine. Phần sau `@` chỉ có trong câu đó.
+- Vị trí lấy từ `at`, khối hoạt ảnh sau `show`, `transform` của game và nhiều Transform nối tiếp. Đọc `zorder`, `behind` và `as`. Hoạt ảnh lấy trạng thái cuối.
+- Không chạy mã của game. Điều kiện được xét với giá trị `default` và `define` lúc bắt đầu. Không xét được thì lấy nhánh `else`, hoặc nhánh đầu nếu có nhiều nhánh. Cỡ hoặc vị trí cần chạy mã thì chỉ gần đúng, ảnh cao quá khung được thu vừa khung.
+- Trong một nhãn, các nhánh `if` và `menu` được đọc lần lượt từ trên xuống. Người xuất hiện ở nhánh trên có thể còn đứng ở nhánh dưới.
+- Ảnh không tìm thấy được ghi tên dưới ô **Nhân vật**. Chọn ảnh ở ô này sẽ thay cả nhóm bằng một ảnh.
+- Dự án trích xuất bằng bản trước chỉ hiện một nhân vật. Chọn **Cập nhật game → So sánh bản cài** và chỉ lại đúng thư mục game để lấy đủ, bản dịch được giữ. Gỡ bản vá trước khi làm.
+
+Kiểm chứng:
+
+- Chạy cảnh thử bằng Ren’Py 8.1.3 trên Linux với màn hình ảo và đo khung của từng nhân vật bằng `renpy.get_image_bounds`, qua 29 câu, gồm hai transform nối tiếp, lật gương, `fit`, `xysize`, `Composite` và thay nhân vật. Vị trí và cỡ lệch dưới 1 điểm ảnh, thứ tự và chiều lật giống nhau.
+- So luật chọn thuộc tính với mã của Ren’Py 8.6 trên 1.500 bộ ảnh ngẫu nhiên, 6.819 lệnh `show`, trong đó 2.614 lệnh hợp lệ. Mọi lệnh hợp lệ chọn cùng ảnh và cùng lớp.
+- `crates/adapters/tests/renpy/cast` có cùng một truyện ở .rpy, .rpyc 8.1.3 và .rpyc 8.6. Ba bản cho cùng kết quả. Hình trong `stage.rpa` tự vẽ.
+- The Question vẫn đủ 75 câu có nền và 53 câu có nhân vật. Tutorial không thiếu ảnh nhân vật nào, phần thiếu là bảng mã ví dụ và chữ.
+- Chưa thử game thương mại có `layeredimage` và chưa chạy Windows.
 
 Để đóng gói trên Windows x64, lấy project_id từ **Xuất dịch**, đóng ứng dụng rồi dùng PowerShell. Chỉ xác nhận --rights khi có quyền phân phối câu dịch và font. Có thể bỏ cả phần --font và đường dẫn font.
 
