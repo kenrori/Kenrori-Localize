@@ -115,14 +115,14 @@ Kenrori đọc các thư mục dữ liệu theo ngôn ngữ nằm cạnh `data`,
 | ≈ | Bản này chia dòng hoặc chia hộp thoại khác, chữ có thể lệch một dòng | Không |
 | 〃 | Bản này gộp câu, chữ nằm ở dòng trên | Không |
 | ⚠ | Khác biến hoặc con số, có thể là câu khác | Không |
-| Chưa dịch trong game | Game để nguyên văn trong bản ngôn ngữ này | Không |
+| Vẫn là nguyên văn | Tệp của ngôn ngữ này còn chữ gốc. Game có thể cất bản dịch ở chỗ khác | Không |
 | — | Không tìm thấy câu tương ứng | Không |
 
 Màu chữ, khoảng dừng, ngắt dòng và số toàn khổ không tính là khác biến. Bấm nút hình chữ dịch cạnh tên tệp để xem số câu của từng ngôn ngữ và những tệp thiếu nhiều nhất.
 
 Dự án tạo từ Beta 10 trở về trước còn thiếu nhiều câu ở các cột này. Bấm **Cập nhật game → So sánh bản cài** và chọn lại thư mục game để đọc lại, bản dịch và trạng thái duyệt được giữ.
 
-Đã đo bằng hai game MZ tự tạo, mỗi game khoảng 39.000 câu. Khi bản tiếng Anh đổi tên người nói, chia và gộp dòng, số câu có chữ tăng từ 8% lên hơn 99% và không câu nào ghép nhầm. Khi bản tiếng Anh còn bỏ, thêm và gộp cả hộp thoại, 96% câu tìm được chỗ, 0,7% ghép nhầm, phần lớn nằm ở câu có dấu ≈. Chưa đo trên game thương mại. Game giữ bản dịch trong plugin riêng, tệp mã hóa hoặc bảng CSV của plugin chưa được đọc thành cột.
+Đã đo bằng hai game MZ tự tạo, mỗi game khoảng 39.000 câu. Khi bản tiếng Anh đổi tên người nói, chia và gộp dòng, số câu có chữ tăng từ 8% lên hơn 99% và không câu nào ghép nhầm. Khi bản tiếng Anh còn bỏ, thêm và gộp cả hộp thoại, 96% câu tìm được chỗ, 0,7% ghép nhầm, phần lớn nằm ở câu có dấu ≈. Chưa đo trên game thương mại. Chỉ bản dịch nằm trong thư mục riêng của từng ngôn ngữ được đọc thành cột. Tệp có hậu tố như `Items_en.json`, thẻ trong ghi chú, bảng đối chiếu JSON, CSV, plugin riêng và tệp mã hóa chưa được đọc.
 
 ## TyranoScript
 

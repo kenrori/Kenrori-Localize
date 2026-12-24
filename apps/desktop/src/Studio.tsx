@@ -74,7 +74,10 @@ export const cellNotes = {
     "Bản này chia câu khác nguyên văn nên chữ có thể lệch một dòng. Không gửi cho AI.",
   ],
   above: ["〃", "Bản này gộp câu, chữ đã nằm ở dòng trên."],
-  source: ["Chưa dịch trong game", "Bản ngôn ngữ này của game vẫn để nguyên văn."],
+  source: [
+    "Vẫn là nguyên văn",
+    "Tệp của ngôn ngữ này vẫn để nguyên văn. Game có thể cất bản dịch ở chỗ khác mà app chưa đọc.",
+  ],
 } as const;
 export type StudioData = {
   coverage?: Record<string, Coverage>;
@@ -967,7 +970,7 @@ export function coverage(c: Coverage) {
     [c.matched, "khớp"],
     [c.loose, "ghép gần đúng"],
     [c.differs, "khác biến"],
-    [c.untranslated, "game chưa dịch"],
+    [c.untranslated, "vẫn là nguyên văn"],
     [Math.max(0, c.total - shown - c.untranslated), "không tìm thấy"],
   ];
   return [

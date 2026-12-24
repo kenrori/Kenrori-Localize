@@ -182,10 +182,10 @@ def main(studio=False, languages=False):
             dialog.wait_for(state="hidden")
             page.locator(".project strong").filter(has_text="豆の村").click()
             cell = page.locator(".ref-cell")
-            cell.filter(has_text="Chưa dịch trong game").first.wait_for()
+            cell.filter(has_text="Vẫn là nguyên văn").first.wait_for()
             page.get_by_title("Ngôn ngữ có trong game",exact=True).click()
             note = page.locator(".locale-list label").inner_text()
-            assert "2 ghép gần đúng" in note and "2 game chưa dịch" in note and "Items.json 2/2" in note, note
+            assert "2 ghép gần đúng" in note and "2 vẫn là nguyên văn" in note and "Items.json 2/2" in note, note
             assert page.get_by_text("Beta 10 trở về trước").count()==0
             page.keyboard.press("Escape")
             page.locator(".file-item").filter(has_text="Map001.json").click()
