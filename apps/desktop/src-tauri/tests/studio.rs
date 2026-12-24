@@ -772,7 +772,7 @@ fn credential_names_are_separate_and_backwards_compatible() -> Result<()> {
 #[test]
 fn mz_translation_takes_the_place_of_a_game_language() -> Result<()> {
     let tmp = tempfile::tempdir()?;
-    let root = tmp.path().canonicalize()?.join("game");
+    let game = tmp.path().join("game");
     for (file, text) in [
         ("js/rmmz_core.js", "core"),
         ("js/plugins.js", "var $plugins = [];\n"),
@@ -782,12 +782,13 @@ fn mz_translation_takes_the_place_of_a_game_language() -> Result<()> {
         ("data_en/Items.json", r#"[null,{"id":1,"name":"Bean"}]"#),
         ("data_tc/System.json", r#"{"gameTitle":"冒險"}"#),
     ] {
-        let path = root.join(file);
+        let path = game.join(file);
         fs::create_dir_all(path.parent().unwrap())?;
         fs::write(path, text)?;
     }
     let read = |root: &Path, file: &str| fs::read_to_string(root.join(file)).unwrap();
-    let hit = scan(&root)?.remove(0);
+    let hit = scan(&game)?.remove(0);
+    let root = game.canonicalize()?;
     let mut lib = Library::open(&tmp.path().join("db"))?;
     let id = lib.extract_game(&hit, "ja", "vi")?;
     let view = lib.open_project(id)?;
