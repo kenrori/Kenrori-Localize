@@ -53,11 +53,15 @@ pub fn folders(root: &Path) -> BTreeMap<String, PathBuf> {
         };
         for item in ls.take(4096).flatten() {
             let name = item.file_name().to_string_lossy().into_owned();
-            let Some(lang) = locale(
-                name.strip_prefix("data_")
-                    .or_else(|| name.strip_prefix("data-"))
-                    .unwrap_or(&name),
-            ) else {
+            // data_en, data-en, dataEN, en_data or just en.
+            let name = name.to_ascii_lowercase();
+            let marks = ['_', '-', ' ', '.'];
+            let code = name
+                .strip_prefix("data")
+                .or_else(|| name.strip_suffix("data"))
+                .unwrap_or(&name)
+                .trim_matches(marks);
+            let Some(lang) = folder_language(code) else {
                 continue;
             };
             let mut path = item.path();
@@ -147,17 +151,28 @@ pub fn attach(root: &Path, entries: &mut [Entry], source: &str) {
     }
 }
 
-/// Code of a folder or language name used by "translate <language>".
-fn renpy_language(name: &str) -> Option<String> {
+/// Code of a folder or of a language name used by "translate <language>". Many
+/// games name the folder after a country or a script instead of a language.
+fn folder_language(name: &str) -> Option<String> {
     let name = name.to_ascii_lowercase();
     let code = match name.as_str() {
-        "schinese" | "simplified_chinese" => "zh-CN",
-        "tchinese" | "traditional_chinese" => "zh-TW",
-        "japanese" => "ja",
-        "english" => "en",
+        "schinese" | "simplified_chinese" | "cn" | "sc" | "chs" | "gb" | "zh_hans" | "zh-hans" => {
+            "zh-CN"
+        }
+        "tchinese"
+        | "traditional_chinese"
+        | "tc"
+        | "tw"
+        | "cht"
+        | "big5"
+        | "zh_hant"
+        | "zh-hant" => "zh-TW",
+        "chinese" | "zho" | "chi" => "zh",
+        "japanese" | "jp" | "jpn" => "ja",
+        "english" | "eng" => "en",
         "french" => "fr",
         "vietnamese" => "vi",
-        "korean" => "ko",
+        "korean" | "kr" | "kor" => "ko",
         "spanish" => "es",
         "russian" => "ru",
         "czech" => "cs",
@@ -185,7 +200,7 @@ pub fn translations(root: &Path) -> BTreeMap<String, PathBuf> {
             continue;
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        if let Some(lang) = renpy_language(&name) {
+        if let Some(lang) = folder_language(&name) {
             out.insert(lang, path);
         }
     }
@@ -196,7 +211,7 @@ pub fn renpy_languages(root: &Path) -> BTreeSet<String> {
     let packed = text::compiled::list(root).unwrap_or_default().scripts;
     translations(root)
         .into_keys()
-        .chain(packed.iter().filter_map(|s| renpy_language(s.language()?)))
+        .chain(packed.iter().filter_map(|s| folder_language(s.language()?)))
         .collect()
 }
 /// Menus, choices and names from "translate <language> strings" blocks. Ren'Py
@@ -270,7 +285,7 @@ fn compare(e: &mut Entry, lang: &str, other: &str) {
 }
 pub fn renpy(root: &Path, entries: &mut [Entry], source: &str) {
     for (name, packed) in text::compiled::languages(root) {
-        let Some(lang) = renpy_language(&name).filter(|l| !source.eq_ignore_ascii_case(l)) else {
+        let Some(lang) = folder_language(&name).filter(|l| !source.eq_ignore_ascii_case(l)) else {
             continue;
         };
         for e in entries.iter_mut() {
@@ -447,7 +462,7 @@ pub fn tyrano(root: &Path, rows: &mut [Entry], source: &str) {
             let Some(code) = name
                 .strip_prefix("data_")
                 .or_else(|| name.strip_prefix("data-"))
-                .and_then(locale)
+                .and_then(folder_language)
             else {
                 continue;
             };

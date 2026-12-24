@@ -107,7 +107,7 @@ Giải nén ở ngoài game. Chạy Patcher trong gói, chọn 1 để cài, 2 �
 
 ## Cột ngôn ngữ của RPG Maker MV/MZ
 
-Kenrori đọc các thư mục dữ liệu theo ngôn ngữ nằm cạnh `data`, như `data_en` hoặc `locales/en/data`, và xếp từng câu ngang với nguyên văn. Tên, mô tả và thuật ngữ được ghép theo vị trí trong tệp. Lời thoại được ghép theo các lệnh xung quanh nó, nên người dịch đổi tên người nói, viết lại lựa chọn, thêm hoặc bớt lệnh thì câu vẫn tìm thấy nhau.
+Kenrori đọc các thư mục dữ liệu theo ngôn ngữ nằm cạnh `data`, như `data_en`, `data_ko`, `data_cn`, `data_tc` hoặc `locales/en/data`, và xếp từng câu ngang với nguyên văn. `cn`, `sc`, `chs` là tiếng Trung giản thể, `tc`, `tw`, `cht` là phồn thể, `jp` là tiếng Nhật, `kr` là tiếng Hàn. Tên, mô tả và thuật ngữ được ghép theo vị trí trong tệp. Lời thoại được ghép theo các lệnh xung quanh nó, nên người dịch đổi tên người nói, viết lại lựa chọn, thêm hoặc bớt lệnh thì câu vẫn tìm thấy nhau.
 
 | Trong cột | Ý nghĩa | Gửi cho AI, dùng khi xuất dự phòng |
 |---|---|---|

@@ -141,3 +141,47 @@ fn messages_added_or_dropped_do_not_shift_the_rest() -> Result<()> {
     }
     Ok(())
 }
+/// The folders of a game that names Chinese after its scripts, beside others.
+#[test]
+fn folders_named_after_a_country_or_script_are_languages() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let root = tmp.path().canonicalize()?;
+    fs::create_dir_all(root.join("js"))?;
+    fs::write(root.join("js/rmmz_core.js"), "")?;
+    for (folder, title) in [
+        ("data", "村"),
+        ("data_cn", "村庄"),
+        ("data_en", "Village"),
+        ("data_ko", "마을"),
+        ("data_tc", "村莊"),
+        // Not a language: its role is unknown.
+        ("ndata", "?"),
+    ] {
+        save(&root, folder, title, vec![], json!([null]))?;
+    }
+    for empty in ["fonts", "icon", "img", "save"] {
+        fs::create_dir_all(root.join(empty))?;
+    }
+    let found: Vec<_> = parallel::folders(&root).into_keys().collect();
+    assert_eq!(found, ["en", "ko", "zh-CN", "zh-TW"]);
+    let mut p = extract(&root, "rpgmaker_mz", "ja", "vi")?;
+    parallel::attach(&root, &mut p.entries, "ja");
+    assert_eq!(
+        p.entries[0].extra["parallel"],
+        json!({"en":"Village","ko":"마을","zh-CN":"村庄","zh-TW":"村莊"})
+    );
+    for (name, code) in [
+        ("data-JP", "ja"),
+        ("dataKR", "ko"),
+        ("cht_data", "zh-TW"),
+        ("data_English", "en"),
+        ("data_pt-BR", "pt-BR"),
+    ] {
+        let tmp = tempfile::tempdir()?;
+        let root = tmp.path().canonicalize()?;
+        save(&root, name, "x", vec![], json!([null]))?;
+        let found: Vec<_> = parallel::folders(&root).into_keys().collect();
+        assert_eq!(found, [code], "{name}");
+    }
+    Ok(())
+}
