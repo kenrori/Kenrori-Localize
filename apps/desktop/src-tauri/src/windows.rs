@@ -459,6 +459,7 @@ pub fn start() {
             check_version,
             fetch_version,
             build_package,
+            game_pictures,
             recognize,
             analyze,
             models,
@@ -882,6 +883,18 @@ async fn fetch_version(tag: String, verified: bool) -> Reply<Option<std::path::P
     .await
     .map_err(message)?
 }
+/// How many translated pictures are in the game right now.
+#[tauri::command]
+async fn game_pictures(state: State<'_, Session>, id: Uuid) -> Reply<usize> {
+    let lib = state.lib.clone();
+    let store = state.images.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let lib = lib.lock().map_err(message)?;
+        Ok(lib.pictures(id, &store).map_err(message)?.len())
+    })
+    .await
+    .map_err(message)?
+}
 #[tauri::command]
 async fn build_package(
     state: State<'_, Session>,
@@ -891,13 +904,20 @@ async fn build_package(
     rights: bool,
     reviewed: bool,
     with_font: Option<bool>,
+    with_images: Option<bool>,
 ) -> Reply<Option<usize>> {
     let lib = state.lib.clone();
+    let store = state.images.clone();
     let patch = tauri::async_runtime::spawn_blocking(move || {
-        lib.lock()
-            .map_err(message)?
+        let lib = lib.lock().map_err(message)?;
+        let patch = lib
             .package(id, &version, &notes, rights, reviewed)
-            .map_err(message)
+            .map_err(message)?;
+        if with_images != Some(true) {
+            return Ok(patch);
+        }
+        let images = lib.pictures(id, &store).map_err(message)?;
+        patch.with_images(images).map_err(message)
     })
     .await
     .map_err(message)??;
@@ -1033,13 +1053,16 @@ fn edition(state: State<'_, Session>, id: Uuid, target: String) -> Reply<Uuid> {
         .map_err(message)
 }
 fn save_new(name: &str, ext: &str, raw: &[u8]) -> Reply<bool> {
+    Ok(save_as(name, ext, raw)?.is_some())
+}
+fn save_as(name: &str, ext: &str, raw: &[u8]) -> Reply<Option<std::path::PathBuf>> {
     use std::io::Write;
     let Some(path) = rfd::FileDialog::new()
         .set_file_name(name)
         .add_filter("Kenrori", &[ext])
         .save_file()
     else {
-        return Ok(false);
+        return Ok(None);
     };
     let dir = local_path(path.parent().ok_or("Thiếu thư mục")?, true).map_err(message)?;
     let file = path.file_name().ok_or("Thiếu tên tệp")?;
@@ -1053,9 +1076,10 @@ fn save_new(name: &str, ext: &str, raw: &[u8]) -> Reply<bool> {
     let mut tmp = tempfile::NamedTempFile::new_in(&dir).map_err(message)?;
     tmp.write_all(raw).map_err(message)?;
     tmp.as_file().sync_all().map_err(message)?;
-    tmp.persist_noclobber(dir.join(file))
+    let path = dir.join(file);
+    tmp.persist_noclobber(&path)
         .map_err(|_| "Chọn một tệp mới.".to_string())?;
-    Ok(true)
+    Ok(Some(path))
 }
 #[tauri::command]
 fn export_catalog(
@@ -1139,24 +1163,49 @@ fn image_patch(
     action: String,
     digest: String,
     image: String,
-) -> Reply<bool> {
-    let media = state.media.lock().map_err(message)?;
+) -> Reply<Option<serde_json::Value>> {
+    let mut media = state.media.lock().map_err(message)?;
     let selected = media
-        .as_ref()
+        .as_mut()
         .filter(|s| s.token == token)
         .ok_or("Chọn lại thư mục.")?;
-    if action == "export" {
-        let raw = selected.package(index, &digest, image).map_err(message)?;
-        return save_new("translation.klimage", "klimage", &raw);
-    }
-    let name = &selected.files.get(index).ok_or("Chọn ảnh.")?.name;
+    let file = selected.files.get(index).ok_or("Chọn ảnh.")?;
+    let name = file.name.clone();
+    let beside = match &file.archive {
+        Some(archive) => format!(" Ảnh mới là tệp rời, {archive} không bị sửa."),
+        None => String::new(),
+    };
+    let ask = |title: &str, text: String| {
+        rfd::MessageDialog::new()
+            .set_title(title)
+            .set_description(text)
+            .set_buttons(rfd::MessageButtons::YesNo)
+            .show()
+            == rfd::MessageDialogResult::Yes
+    };
+    let care = "Hãy đóng game và sao lưu trước.";
     let patch = match action.as_str() {
+        "export" => {
+            let raw = selected
+                .package(index, &state.images, &digest, image)
+                .map_err(message)?;
+            let Some(path) = save_as("translation.klimage", "klimage", &raw)? else {
+                return Ok(None);
+            };
+            if !ask(
+                "Đã lưu gói ảnh",
+                format!("Cài luôn ảnh này vào {name}?{beside} {care}"),
+            ) {
+                return Ok(Some(serde_json::json!({"done":"export"})));
+            }
+            Some(path)
+        }
         "install" => {
             let Some(path) = rfd::FileDialog::new()
                 .add_filter("Kenrori", &["klimage"])
                 .pick_file()
             else {
-                return Ok(false);
+                return Ok(None);
             };
             if path.is_symlink()
                 || path.to_string_lossy().starts_with(r"\\")
@@ -1166,29 +1215,34 @@ fn image_patch(
             {
                 return Err("Chọn gói ảnh cục bộ.".into());
             }
+            let title = "Cài bản dịch ảnh";
+            if !ask(title, format!("{title} vào {name}?{beside} {care}")) {
+                return Ok(None);
+            }
             Some(path.canonicalize().map_err(message)?)
         }
-        "restore" => None,
+        "restore" => {
+            let text = match &file.over {
+                Some(archive) => format!("Gỡ {name} để game dùng lại ảnh trong {archive}? {care}"),
+                None => format!("Ghi lại ảnh gốc vào {name}? {care}"),
+            };
+            if !ask("Khôi phục ảnh gốc", text) {
+                return Ok(None);
+            }
+            None
+        }
         _ => return Err("Sai thao tác.".into()),
     };
-    let verb = if patch.is_some() {
-        "Cài bản dịch ảnh"
+    let done = if patch.is_some() {
+        "install"
     } else {
-        "Khôi phục ảnh gốc"
+        "restore"
     };
-    if rfd::MessageDialog::new()
-        .set_title(verb)
-        .set_description(format!(
-            "{verb} và ghi vào {name}? Hãy đóng game và sao lưu trước."
-        ))
-        .set_buttons(rfd::MessageButtons::YesNo)
-        .show()
-        != rfd::MessageDialogResult::Yes
-    {
-        return Ok(false);
-    }
-    selected
+    let file = selected
         .change(index, &state.images, patch.as_deref())
-        .map_err(message)?;
-    Ok(true)
+        .map_err(|e| match action.as_str() {
+            "export" => format!("Đã lưu gói ảnh nhưng chưa cài được. {e}"),
+            _ => message(e),
+        })?;
+    Ok(Some(serde_json::json!({"done":done,"file":file})))
 }

@@ -108,3 +108,105 @@ fn compiled_game_keeps_every_original_byte() -> Result<()> {
     assert!(remove(&root).is_err());
     Ok(())
 }
+/// Pictures come out of stage.rpa, which holds drawings made for the tests.
+#[test]
+fn pictures_go_beside_the_archive_and_leave_with_the_text() -> Result<()> {
+    use base64::{prelude::BASE64_STANDARD as b64, Engine};
+    use localize_patcher::{status, Patch, Picture};
+    use sha2::{Digest, Sha256};
+    use std::collections::BTreeMap;
+    let hash = |raw: &[u8]| format!("{:x}", Sha256::digest(raw));
+    let temp = tempfile::tempdir()?;
+    let root = temp.path().canonicalize()?;
+    let game = root.join("game");
+    fs::create_dir_all(game.join("gui"))?;
+    let raw = include_bytes!("../../adapters/tests/renpy/stage.rpa");
+    fs::write(game.join("stage.rpa"), raw)?;
+    let inside = localize_adapters::text::renpy_packed(&root, &|n| n.ends_with(".png"))?.0;
+    let picture = |name: &str| inside.iter().find(|f| f.name == name).unwrap().read();
+    let (pier, an) = ("game/scenes/pier at dusk.png", "game/sprites/an.png");
+    let (dusk, face) = (picture(pier)?, picture(an)?);
+    // This one has a loose original.
+    let menu = "game/gui/menu.png";
+    fs::write(root.join(menu), &face)?;
+
+    let mut p = extract(&root, "renpy", "en", "vi")?;
+    let e = p
+        .entries
+        .iter_mut()
+        .find(|e| e.text == "You came.")
+        .unwrap();
+    e.translation = "Cậu đến rồi.".into();
+    let plain = create(&p, "P1", "Thử", true)?;
+    let new = |source: &[u8], image: &[u8]| Picture {
+        source: hash(source),
+        image: b64.encode(image),
+    };
+    let set = |rows: &[(&str, Picture)]| -> BTreeMap<String, Picture> {
+        rows.iter()
+            .map(|(n, p)| (n.to_string(), p.clone()))
+            .collect()
+    };
+    let both = set(&[(pier, new(&dusk, &face)), (menu, new(&face, &dusk))]);
+    let patch = plain.clone().with_images(both)?;
+    // The package survives the trip through patch.json.
+    let patch: Patch = serde_json::from_slice(&serde_json::to_vec(&patch)?)?;
+    patch.validate()?;
+    install(&root, &patch)?;
+    assert_eq!(fs::read(root.join(pier))?, face);
+    assert_eq!(fs::read(root.join(menu))?, dusk);
+    assert_eq!(fs::read(game.join("stage.rpa"))?, raw);
+    assert_eq!(status(&root)?["files"], 3);
+    // The text of the game is still the same build.
+    assert_eq!(extract(&root, "renpy", "en", "vi")?.extra, p.extra);
+    // Someone lost a picture. Repair puts it back.
+    fs::remove_file(root.join(pier))?;
+    repair(&root)?;
+    assert_eq!(fs::read(root.join(pier))?, face);
+    // The next version drops one picture and brings another.
+    let other = set(&[(an, new(&face, &dusk)), (menu, new(&face, &dusk))]);
+    install(&root, &plain.clone().with_images(other)?)?;
+    assert!(!game.join("scenes").exists());
+    assert_eq!(fs::read(root.join(an))?, dusk);
+    // A picture that another tool changed stops the removal.
+    fs::write(root.join(an), "mod")?;
+    assert!(remove(&root).is_err());
+    fs::write(root.join(an), &dusk)?;
+    remove(&root)?;
+    assert_eq!(fs::read(root.join(menu))?, face);
+    assert!(!game.join("sprites").exists());
+    assert!(!game.join("zz_kenrori_localize.rpy").exists());
+
+    // Another build of the picture, or none at all.
+    for (name, source) in [(pier, &face), ("game/scenes/none.png", &dusk)] {
+        let wrong = plain.clone().with_images(set(&[(
+            name,
+            new(source, &picture("game/sprites/bo_body.png")?),
+        )]))?;
+        let error = install(&root, &wrong).unwrap_err().to_string();
+        assert!(error.contains(name), "{error}");
+        assert!(!root.join(".kenrori-localize").exists());
+    }
+    // Names that a package may not write to.
+    for name in [
+        "game/../out.png",
+        "game/script.rpy",
+        "game/saves/slot.png",
+        "game/renpy/x.png",
+        "game/gui/con.png",
+        "game/gui/a:b.png",
+        "game/gui\\x.png",
+        "game//x.png",
+        "/game/x.png",
+        "x.png",
+    ] {
+        let images = set(&[(name, new(&face, &dusk))]);
+        assert!(plain.clone().with_images(images).is_err(), "{name}");
+    }
+    let text = Picture {
+        source: hash(&face),
+        image: b64.encode("not a picture"),
+    };
+    assert!(plain.clone().with_images(set(&[(menu, text)])).is_err());
+    Ok(())
+}

@@ -118,15 +118,19 @@ fn indexed_assets_locale_variants_and_reversible_image() -> Result<()> {
     let hit = kenrori_localize::scan(root)?.remove(0);
     let id = lib.extract_game(&hit, "en", "vi")?;
     assert!(lib.media(id, &game).is_err());
-    let m = lib.media(id, root)?;
+    let mut m = lib.media(id, root)?;
     assert_eq!(m.layout["size"], 34);
     assert_eq!(m.files.len(), 2);
     assert_eq!(m.files[0].group, m.files[1].group);
     assert_eq!(m.files[1].locale, "vi");
     assert!(m.load(2).is_err());
     let encoded="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
-    let package = m.package(0, m.load(0)?["digest"].as_str().unwrap(), encoded.into())?;
     let dir = root.join("backups");
+    let digest = |m: &kenrori_localize::media::Media| -> Result<String> {
+        Ok(m.load(0)?["digest"].as_str().unwrap().into())
+    };
+    let first = digest(&m)?;
+    let package = m.package(0, &dir, &first, encoded.into())?;
     let file = root.join("patch.klimage");
     fs::write(&file, package)?;
     let file = file.canonicalize()?;
@@ -137,8 +141,24 @@ fn indexed_assets_locale_variants_and_reversible_image() -> Result<()> {
     fs::write(&path, "mod")?;
     assert!(m.change(0, &dir, None).is_err());
     fs::write(&path, b64.decode(encoded)?)?;
+    // The same package again, then a newer image. The way back stays the original.
+    m.change(0, &dir, Some(&file))?;
+    let third="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+    let newer = root.canonicalize()?.join("newer.klimage");
+    fs::write(&newer, m.package(0, &dir, &digest(&m)?, third.into())?)?;
+    m.change(0, &dir, Some(&newer))?;
+    assert_eq!(fs::read(&path)?, b64.decode(third)?);
     m.change(0, &dir, None)?;
     assert_eq!(fs::read(&path)?, raw);
+    assert!(m.change(0, &dir, None).is_err());
+    // A game update after that is a new original.
+    fs::write(&path, b64.decode(third)?)?;
+    let update = m.package(0, &dir, &digest(&m)?, encoded.into())?;
+    fs::write(root.join("update.klimage"), update)?;
+    let update = root.join("update.klimage").canonicalize()?;
+    m.change(0, &dir, Some(&update))?;
+    m.change(0, &dir, None)?;
+    assert_eq!(fs::read(&path)?, b64.decode(third)?);
     let mut rgb = [99; 36];
     rgb[16] = 0;
     assert_eq!(

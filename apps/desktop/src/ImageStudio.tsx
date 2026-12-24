@@ -2,7 +2,7 @@ import { useState, useMemo, useEffect, useRef, type PointerEvent } from "react";
 import { Images, ScanText, Type, Download, Undo2 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import { Modal } from "./Modal";
-import { useFont, useMedia, type Media, type ImageDataRef } from "./media";
+import { useFont, useMedia, type Asset, type Media, type ImageDataRef } from "./media";
 import type { Entry, Project } from "./App";
 function bytesToBase64(bytes: Uint8ClampedArray | Uint8Array) {
   let raw = "";
@@ -22,7 +22,7 @@ type Props = {
   p: Project;
   media: Media;
   close: () => void;
-  refresh: () => void;
+  refresh: (index: number, file: Asset) => void;
 };
 export function ImageStudio({ entries, p, media, close, refresh }: Props) {
   const [q, search] = useState(""),
@@ -366,25 +366,23 @@ export function ImageStudio({ entries, p, media, close, refresh }: Props) {
       }
       const image =
         action === "export" ? canvas.current!.toDataURL(file.mime, 0.97).split(",")[1] : "";
-      const ok = await invoke<boolean>("image_patch", {
+      const result = await invoke<{ done: string; file?: Asset } | null>("image_patch", {
         action,
         index,
         token: media.token,
         digest: data.digest,
         image,
       });
-      if (ok) {
-        note(
-          action === "export"
-            ? "Đã xuất gói .klimage. Chỉ chia sẻ ảnh khi có quyền."
-            : "Đã cập nhật ảnh. Mở lại để xem.",
-        );
-        mark(false);
-        if (action !== "export") {
-          refresh();
-          close();
-        }
-      }
+      if (!result) return;
+      mark(false);
+      if (result.file) refresh(index, result.file);
+      note(
+        result.done === "export"
+          ? "Đã xuất gói .klimage. Chỉ chia sẻ ảnh khi có quyền."
+          : result.done === "install"
+            ? "Đã cài ảnh vào game. Đây là ảnh game sẽ dùng."
+            : "Đã trả lại ảnh gốc.",
+      );
     } catch (err) {
       report(String(err));
     } finally {
@@ -404,22 +402,25 @@ export function ImageStudio({ entries, p, media, close, refresh }: Props) {
       className="img-studio"
       footer={
         <>
+          {problem && <span role="alert">{problem}</span>}
+          {status && <small role="status">{status}</small>}
           <button
             disabled={busy || !base || !!file?.archive}
+            title={file?.archive && "Ảnh này đang là bản gốc trong gói .rpa"}
             onClick={() => perform("restore")}
           >
             <Undo2 />
             Khôi phục ảnh gốc
           </button>
           <button
-            disabled={busy || !base || !!file?.archive}
+            disabled={busy || !base}
             onClick={() => perform("install")}
           >
             Cài gói ảnh
           </button>
           <button
             className="primary"
-            disabled={busy || !base || !!file?.archive || (!target && !dirty) || large}
+            disabled={busy || !base || (!target && !dirty) || large}
             onClick={() => perform("export")}
           >
             <Download />
@@ -453,8 +454,14 @@ export function ImageStudio({ entries, p, media, close, refresh }: Props) {
           </select>
           {file?.archive && (
             <small>
-              Ảnh nằm trong {file.archive}. Xem và đọc chữ được, chưa xuất hoặc cài gói ảnh
-              được.
+              Ảnh nằm trong {file.archive}. Khi cài, ảnh mới được đặt thành tệp rời cạnh gói và
+              game ưu tiên tệp rời. Gói gốc không bị sửa.
+            </small>
+          )}
+          {file?.over && (
+            <small>
+              Tệp rời này đang thay cho ảnh trong {file.over}. <b>Khôi phục ảnh gốc</b> gỡ tệp
+              rời do ứng dụng cài.
             </small>
           )}
           <div className="line">
@@ -546,8 +553,6 @@ export function ImageStudio({ entries, p, media, close, refresh }: Props) {
             )}
           </select>
           {other && <img className="variant" alt="Bản đối chiếu" src={other.uri} />}
-          {status && <small role="status">{status}</small>}
-          {problem && <span role="alert">{problem}</span>}
           {large && (
             <span className="warning">
               Chữ vượt vùng đã chọn. Giảm cỡ chữ hoặc ngắt dòng.

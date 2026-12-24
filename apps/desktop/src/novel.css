@@ -331,9 +331,11 @@
 .vn-settings label.tick {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
 }
 .vn-settings input[type="checkbox"] {
   accent-color: var(--active);
+  flex: none;
   width: 17px;
   height: 17px;
 }

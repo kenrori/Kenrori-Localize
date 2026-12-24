@@ -3,6 +3,7 @@
 use super::*;
 use serde_json::Value;
 mod renpy;
+pub(crate) use renpy::picture;
 pub mod unity;
 type Files = BTreeMap<String, Vec<u8>>;
 #[derive(Serialize, Deserialize, Clone, Default)]
@@ -21,6 +22,9 @@ struct Receipt {
     version: Option<String>,
     pending: bool,
     files: BTreeMap<String, FileState>,
+    /// Folders made for pictures. They go when nothing is left in them.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    folders: BTreeSet<String>,
 }
 impl Receipt {
     fn save(&self, dir: &Path) -> Result<()> {
@@ -190,6 +194,7 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
             version: None,
             pending: false,
             files: BTreeMap::new(),
+            folders: BTreeSet::new(),
         }
     } else if let Action::Setup(p, _) = &op {
         Receipt {
@@ -199,6 +204,7 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
             target: p.target_lang.clone(),
             build: p.extra["build_id"].as_str().ok_or(CONFLICT)?.into(),
             files: BTreeMap::new(),
+            folders: BTreeSet::new(),
             pending: false,
             version: None,
         }
@@ -248,6 +254,7 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
         unity::remember(root, &mut clean, &mut pristine)?;
     }
     let mut desired = Files::new();
+    let mut pictures = Files::new();
     let is_setup = matches!(op, Action::Setup(..));
     let is_repair = matches!(op, Action::Repair);
     let version = if let Action::Install(p) = op {
@@ -261,7 +268,10 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
             return Err(CONFLICT.into());
         }
         desired = match p.engine.as_str() {
-            "renpy" => renpy::prepare(&clean, p)?,
+            "renpy" => {
+                pictures = renpy::pictures(root, p, &receipt, &pristine)?;
+                renpy::prepare(&clean, p)?
+            }
             "tyrano" => prepare_ks(root, &clean, &pristine, p)?,
             e if localize_adapters::extended::supports(e) => {
                 prepare_ks(root, &clean, &pristine, p)?
@@ -269,6 +279,7 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
             "unity" => unity::prepare(&pristine, p)?,
             _ => return Err(CONFLICT.into()),
         };
+        desired.extend(pictures.clone());
         Some(p.version.clone())
     } else if let Action::Setup(p, files) = op {
         if p.engine != "unity"
@@ -306,10 +317,11 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
         if !receipt.files.contains_key(name) {
             let file = path(root, name)?;
             if let Some(bytes) = content(&file)? {
-                if !clean.extra["source_hashes"]
+                let known = clean.extra["source_hashes"]
                     .get(name)
-                    .is_some_and(|v| v == &hash(&bytes))
-                {
+                    .is_some_and(|v| v == &hash(&bytes));
+                // A picture was held against the original that its package names.
+                if !known && !pictures.contains_key(name) {
                     return Err(CONFLICT.into());
                 }
                 current.insert(name.clone(), bytes.clone());
@@ -376,6 +388,14 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
             }
             record.planned = desired.get(name).map(|v| keep(&data, v)).transpose()?;
         }
+        for name in pictures.keys() {
+            let file = path(root, name)?;
+            let missing = file.ancestors().skip(1).take_while(|f| !f.exists());
+            for folder in missing {
+                let name = folder.strip_prefix(root)?.to_string_lossy();
+                receipt.folders.insert(name.replace('\\', "/"));
+            }
+        }
         receipt.pending = true;
         sync(&data)?;
         receipt.save(stage)?;
@@ -428,6 +448,14 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
         }
         r.installed = desired.get(name).map(|bytes| hash(bytes));
         r.planned = None;
+    }
+    let folders = std::mem::take(&mut receipt.folders);
+    // The inner ones come last in the set.
+    for name in folders.into_iter().rev() {
+        let folder = path(root, &name)?;
+        if folder.is_dir() && fs::remove_dir(folder).is_err() {
+            receipt.folders.insert(name);
+        }
     }
     if version.is_none() {
         drop(lock);
@@ -483,6 +511,47 @@ fn prepare_ks(root: &Path, clean: &Project, originals: &Files, p: &Patch) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+    /// Whatever a power cut leaves of the pictures, repair takes it back.
+    #[test]
+    fn interrupted_pictures_leave_no_trace() -> Result<()> {
+        use base64::{prelude::BASE64_STANDARD, Engine};
+        let dir = tempfile::tempdir()?;
+        let root = &dir.path().canonicalize()?;
+        fs::create_dir(root.join("game"))?;
+        fs::write(root.join("game/script.rpy"), "a \"Hello\"")?;
+        let raw = include_bytes!("../../../adapters/tests/renpy/stage.rpa");
+        fs::write(root.join("game/stage.rpa"), raw)?;
+        let mut p = localize_adapters::text::extract(root, "renpy", "en", "vi")?;
+        let e = p.entries.iter_mut().find(|e| e.text == "Hello");
+        e.unwrap().translation = "Chào".into();
+        let names = ["game/scenes/pier at dusk.png", "game/sprites/an.png"];
+        let packed = localize_adapters::text::renpy_packed(root, &|n| n.ends_with(".png"))?.0;
+        let raw = |name: &str| packed.iter().find(|f| f.name == name).unwrap().read();
+        let mut images = BTreeMap::new();
+        for (name, other) in [(names[0], names[1]), (names[1], names[0])] {
+            let picture = Picture {
+                source: hash(&raw(name)?),
+                image: BASE64_STANDARD.encode(raw(other)?),
+            };
+            images.insert(name.to_string(), picture);
+        }
+        let patch = create(&p, "P1", "Test", true)?.with_images(images)?;
+        let count = || Ok::<_, std::io::Error>(fs::read_dir(root.join("game"))?.count());
+        for stop in 0..3 {
+            assert!(super::super::run(root, Op::Install(&patch), u64::MAX, Some(stop)).is_err());
+            assert!(install(root, &patch).is_err());
+            repair(root)?;
+            assert_eq!(count()?, 2);
+            install(root, &patch)?;
+            assert_eq!(count()?, 5);
+            assert!(super::super::run(root, Op::Remove, u64::MAX, Some(stop)).is_err());
+            repair(root)?;
+            assert_eq!(count()?, 5);
+            remove(root)?;
+            assert_eq!(count()?, 2);
+        }
+        Ok(())
+    }
     #[test]
     fn recover_pending_renpy_and_ignore_foreign_files() -> Result<()> {
         let dir = tempfile::tempdir()?;

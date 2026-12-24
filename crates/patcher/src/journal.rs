@@ -1,6 +1,7 @@
 mod native;
 use super::*;
 use localize_adapters::{inventory, render};
+pub(crate) use native::picture;
 pub use native::{status, unity};
 use serde_json::json;
 use std::{

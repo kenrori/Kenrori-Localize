@@ -105,6 +105,8 @@ export function PackageBuilder({ p, disabled }: { p: Project; disabled: boolean 
     [notes, edit] = useState(""),
     [rights, allow] = useState(false),
     [font, includeFont] = useState(false),
+    [images, includeImages] = useState(false),
+    [pictures, count] = useState(0),
     [reviewed, only] = useState(true),
     [busy, lock] = useState(false),
     [message, say] = useState("");
@@ -112,15 +114,19 @@ export function PackageBuilder({ p, disabled }: { p: Project; disabled: boolean 
     lock(true);
     say("");
     try {
-      const count = await invoke<number | null>("build_package", {
+      const lines = await invoke<number | null>("build_package", {
         id: p.id,
         version: code,
         notes,
         reviewed,
         withFont: font,
+        withImages: images,
         rights,
       });
-      if (count) say("Đã tạo gói ZIP · " + count + " câu dịch.");
+      if (lines)
+        say(
+          "Đã tạo gói ZIP · " + lines + " câu dịch" + (images ? " · " + pictures + " ảnh." : "."),
+        );
     } catch (e) {
       say(String(e));
     } finally {
@@ -135,6 +141,12 @@ export function PackageBuilder({ p, disabled }: { p: Project; disabled: boolean 
           open(true);
           allow(false);
           say("");
+          includeImages(false);
+          count(0);
+          if (p.engine === "renpy")
+            invoke<number>("game_pictures", { id: p.id })
+              .then(count)
+              .catch((e) => say(String(e)));
         }}
       >
         <PackageOpen />
@@ -179,6 +191,22 @@ export function PackageBuilder({ p, disabled }: { p: Project; disabled: boolean 
                 {p.engine === "renpy"
                   ? "Kiểu chữ Ren’Py"
                   : "Cửa sổ chuẩn MV/MZ, cần js/plugins.js"}
+              </label>
+            )}
+            {p.engine === "renpy" && (
+              <label className="tick">
+                <input
+                  type="checkbox"
+                  checked={images}
+                  disabled={!pictures}
+                  onChange={(ev) => {
+                    includeImages(ev.target.checked);
+                    allow(false);
+                  }}
+                />
+                {pictures
+                  ? "Kèm " + pictures + " ảnh đã Việt hóa đang cài trong game"
+                  : "Kèm ảnh đã Việt hóa · Chưa cài ảnh nào vào game"}
               </label>
             )}
             <small>

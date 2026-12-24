@@ -11,6 +11,39 @@ use uuid::Uuid;
 fn hash(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
+/// A picture with translated text. `source` is the SHA-256 of the picture that
+/// a clean game has under the same name, loose or in an archive.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Picture {
+    pub source: String,
+    pub image: String,
+}
+/// One part of a path that Windows takes as it is.
+pub fn portable(part: &str) -> bool {
+    let stem = part.split('.').next().unwrap_or_default();
+    let stem = stem.trim_end().to_lowercase();
+    let device = matches!(stem.as_str(), "con" | "prn" | "aux" | "nul")
+        || ["com", "lpt"].iter().any(|d| {
+            stem.strip_prefix(d)
+                .is_some_and(|n| n.chars().count() == 1 && n.contains(char::is_numeric))
+        });
+    !part.is_empty()
+        && !device
+        && !part.ends_with(['.', ' '])
+        && !part.contains(|c: char| c.is_control() || r#"<>:"/\|?*"#.contains(c))
+}
+/// The bytes are what the name says, as far as the first and last ones tell.
+pub fn is_picture(name: &str, bytes: &[u8]) -> bool {
+    let name = name.to_lowercase();
+    if name.ends_with(".png") {
+        bytes.starts_with(b"\x89PNG\r\n\x1a\n") && bytes.ends_with(b"IEND\xaeB\x60\x82")
+    } else if name.ends_with(".jpg") || name.ends_with(".jpeg") {
+        bytes.starts_with(b"\xff\xd8\xff") && bytes.ends_with(b"\xff\xd9")
+    } else {
+        name.ends_with(".webp") && bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WEBP")
+    }
+}
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Patch {
@@ -29,6 +62,8 @@ pub struct Patch {
     font: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     switchable: bool,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub images: BTreeMap<String, Picture>,
     checksum: String,
 }
 impl Patch {
@@ -84,6 +119,33 @@ impl Patch {
                 return Err("Font TTF hoặc OTF không hợp lệ.".into());
             }
         }
+        self.check_images()
+    }
+    fn check_images(&self) -> Result<()> {
+        use base64::{prelude::BASE64_STANDARD, Engine};
+        if self.images.is_empty() {
+            return Ok(());
+        }
+        if self.engine != "renpy" {
+            return Err("Gói kèm ảnh hiện chỉ dùng cho Ren’Py.".into());
+        }
+        let size: usize = self.images.values().map(|i| i.image.len()).sum();
+        if size > 80 * 1024 * 1024 {
+            return Err("Ảnh trong gói vượt 60 MiB. Bớt ảnh hoặc giảm dung lượng.".into());
+        }
+        let mut names = std::collections::BTreeSet::new();
+        for (name, item) in &self.images {
+            let bytes = BASE64_STANDARD.decode(&item.image)?;
+            if !journal::picture(name)
+                || !names.insert(name.to_lowercase())
+                || item.source.len() != 64
+                || !item.source.bytes().all(|b| b.is_ascii_hexdigit())
+                || bytes.len() > 16 * 1024 * 1024
+                || !is_picture(name, &bytes)
+            {
+                return Err(format!("Ảnh {name} trong gói không hợp lệ.").into());
+            }
+        }
         Ok(())
     }
 }
@@ -136,6 +198,7 @@ pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<P
         },
         font: None,
         switchable: false,
+        images: BTreeMap::new(),
         checksum: String::new(),
     };
     patch.checksum = patch.digest()?;
@@ -202,6 +265,12 @@ impl Patch {
         }
         self.font = Some(BASE64_STANDARD.encode(bytes));
         self.checksum = self.digest()?;
+        Ok(self)
+    }
+    pub fn with_images(mut self, images: BTreeMap<String, Picture>) -> Result<Self> {
+        self.images = images;
+        self.checksum = self.digest()?;
+        self.validate()?;
         Ok(self)
     }
 }
