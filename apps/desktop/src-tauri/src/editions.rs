@@ -28,7 +28,19 @@ impl Library {
             if reviewed || e.skip || e.needs_review || !e.translation.trim().is_empty() {
                 continue;
             }
-            for col in &columns {
+            // Lines of a message that is split up differently only make sense together.
+            let loose = |key: &str| {
+                let lang = key.strip_prefix("local-");
+                lang.is_some_and(|l| {
+                    e.extra
+                        .get("parallel_loose")
+                        .is_some_and(|m| m.get(l).is_some())
+                })
+            };
+            for (key, col) in settings.fallback.iter().zip(&columns) {
+                if loose(key) {
+                    continue;
+                }
                 if let Some(s) = col.get(&e.id).and_then(Value::as_str).filter(|s| {
                     !s.trim().is_empty() && qa(&project.engine, &e.text, s).errors.is_empty()
                 }) {
@@ -120,33 +132,40 @@ pub fn menu(text: &str) -> Option<&'static str> {
         _ => return None,
     })
 }
-pub(super) fn report(rows: &[Entry], sources: &BTreeSet<String>) -> Value {
-    let mut counts = BTreeMap::new();
+/// For each language, how many lines have text, differ or are still the source.
+/// The files with the most lines missing come along, since a whole file that is
+/// absent from the game looks like a fault otherwise.
+pub(super) fn report(engine: &str, rows: &[Entry], sources: &BTreeSet<String>) -> Value {
+    use crate::studio::{local, Local};
+    let rows: Vec<_> = rows
+        .iter()
+        .filter(|e| !e.skip && !e.text.trim().is_empty())
+        .collect();
+    let mut out = BTreeMap::new();
     for lang in sources {
-        let mut matched = 0;
-        let mut warnings = 0;
-        for e in rows {
-            if let Some(t) = e
-                .extra
-                .get("parallel")
-                .and_then(|m| m.get(lang))
-                .and_then(Value::as_str)
-            {
-                if qa("", &e.text, t).errors.is_empty() {
-                    matched += 1
-                } else {
-                    warnings += 1
+        let (mut matched, mut loose, mut differs, mut untranslated) = (0, 0, 0, 0);
+        let mut files = BTreeMap::<&str, [usize; 2]>::new();
+        for e in &rows {
+            let file = files.entry(&e.file).or_default();
+            file[1] += 1;
+            match local(engine, e, lang) {
+                Some(Local::Line(_)) => matched += 1,
+                Some(Local::Loose(_) | Local::Above) => loose += 1,
+                Some(Local::Differs(_)) => differs += 1,
+                Some(Local::Untranslated) => {
+                    untranslated += 1;
+                    file[0] += 1;
                 }
-            } else if e
-                .extra
-                .get("parallel_warning")
-                .and_then(|m| m.get(lang))
-                .is_some()
-            {
-                warnings += 1
+                None => file[0] += 1,
             }
         }
-        counts.insert(lang, json!([matched, warnings]));
+        let mut files: Vec<_> = files.into_iter().filter(|(_, n)| n[0] > 0).collect();
+        files.sort_by_key(|(_, n)| std::cmp::Reverse(n[0]));
+        files.truncate(12);
+        out.insert(
+            lang,
+            json!({"total":rows.len(),"matched":matched,"loose":loose,"differs":differs,"untranslated":untranslated,"files":files}),
+        );
     }
-    json!(counts)
+    json!(out)
 }

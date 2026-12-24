@@ -24,17 +24,14 @@ impl Library {
             {
                 *actors.entry(speaker.into()).or_default() += 1;
             }
-            if let Some(cols) = e.extra.get("parallel").and_then(Value::as_object) {
-                for (lang, t) in cols {
-                    if valid_language(lang)
-                        && !lang.eq_ignore_ascii_case(&p.source_lang)
-                        && !lang.eq_ignore_ascii_case(&p.target_lang)
-                        && t.as_str().is_some_and(|s| {
-                            !s.trim().is_empty() && qa(&p.engine, &e.text, s).errors.is_empty()
-                        })
-                    {
-                        *counts.entry(lang.clone()).or_default() += 1;
-                    }
+            for lang in crate::studio::local_languages(e) {
+                use crate::studio::{local, Local};
+                if valid_language(lang)
+                    && !lang.eq_ignore_ascii_case(&p.source_lang)
+                    && !lang.eq_ignore_ascii_case(&p.target_lang)
+                    && matches!(local(&p.engine, e, lang), Some(Local::Line(_)))
+                {
+                    *counts.entry(lang.clone()).or_default() += 1;
                 }
             }
         }

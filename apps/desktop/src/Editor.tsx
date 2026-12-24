@@ -1,4 +1,5 @@
 import { Ai } from "./Ai";
+import { cellNotes } from "./Studio";
 import { useEffect, useMemo, useState, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import {
@@ -137,7 +138,12 @@ export function Editor({
   const [replacement, replace] = useState("");
   const [terms, setTerms] = useState(encode(view.dictionary?.terms ?? {}));
   const [names, setNames] = useState(encode(view.dictionary?.pronouns ?? {}));
-  type Hit = { project: string; speaker: string; text: string; translation: string };
+  type Hit = {
+    project: string;
+    speaker: string;
+    text: string;
+    translation: string;
+  };
   const [lookup, term] = useState("");
   const [results, listHits] = useState<Hit[]>([]);
   const [memory, setMemory] = useState<string[]>([]);
@@ -307,7 +313,13 @@ export function Editor({
                 <span className="locale">{c.language}</span>
               </dt>
               {Object.hasOwn(c.rows, entry.id) ? (
-                <dd lang={c.language}>{c.rows[entry.id]}</dd>
+                <dd
+                  lang={c.language}
+                  title={c.notes?.[entry.id] && cellNotes[c.notes[entry.id]][1]}
+                >
+                  {c.notes?.[entry.id] === "loose" && cellNotes.loose[0]}
+                  {c.rows[entry.id]}
+                </dd>
               ) : (
                 <dd lang={c.language} className="differs">
                   ⚠ {c.conflicts?.[entry.id]}

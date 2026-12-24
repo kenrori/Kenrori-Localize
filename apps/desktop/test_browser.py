@@ -177,6 +177,24 @@ def main(studio=False, languages=False):
             print("Languages in the game: source choice, columns and editor references OK")
             page.get_by_role("button",name="Thư viện").click()
             text("Quét game").click()
+            dialog = choose("Làng đa ngữ","ja")
+            text("Trích xuất").click()
+            dialog.wait_for(state="hidden")
+            page.locator(".project strong").filter(has_text="豆の村").click()
+            cell = page.locator(".ref-cell")
+            cell.filter(has_text="Vẫn là nguyên văn").first.wait_for()
+            page.get_by_title("Ngôn ngữ có trong game",exact=True).click()
+            note = page.locator(".locale-list label").inner_text()
+            assert "2 ghép gần đúng" in note and "2 vẫn là nguyên văn" in note and "Items.json 2/2" in note, note
+            assert page.get_by_text("Beta 10 trở về trước").count()==0
+            page.keyboard.press("Escape")
+            page.locator(".file-item").filter(has_text="Map001.json").click()
+            for seen in ["Village Chief","The beans are 50 G.","≈ Thank you, Chief.","〃","Take care out there."]:
+                cell.filter(has_text=seen).first.wait_for()
+            assert cell.filter(has_text="—").count()==0
+            print("MZ languages: renamed speakers, joined lines and untranslated files OK")
+            page.get_by_role("button",name="Thư viện").click()
+            text("Quét game").click()
             dialog = choose("Truyện đa ngữ")
             text("Trích xuất").click()
             dialog.wait_for(state="hidden")

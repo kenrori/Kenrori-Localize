@@ -3,7 +3,7 @@ import { LocaleMenu } from "./GameLocales";
 import { Modal } from "./Modal";
 import { SlidersHorizontal } from "lucide-react";
 import { Novel } from "./Novel";
-import { Studio } from "./Studio";
+import { cellNotes, Studio } from "./Studio";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import {
   AArrowDown,
@@ -533,6 +533,7 @@ export function Workspace({
                   </button>
                   <LocaleMenu
                     id={p.id}
+                    engine={p.engine}
                     view={v}
                     disabled={blocked}
                     update={(view) =>
@@ -693,16 +694,21 @@ export function Workspace({
                           key={c.id}
                           lang={c.language}
                           className="ref-cell"
-                          title={c.match}
+                          title={c.notes?.[e.id] ? cellNotes[c.notes[e.id]][1] : c.match}
                         >
                           {Object.hasOwn(c.rows, e.id) ? (
-                            c.rows[e.id]
+                            <>
+                              {c.notes?.[e.id] === "loose" && cellNotes.loose[0]}
+                              {c.rows[e.id]}
+                            </>
+                          ) : c.notes?.[e.id] ? (
+                            <em>{cellNotes[c.notes[e.id]][0]}</em>
                           ) : c.conflicts?.[e.id] ? (
-                            <em title="Khác mã, người nói hoặc ngữ cảnh. Không gửi cho AI.">
+                            <em title="Khác biến hoặc con số, có thể là câu khác. Không gửi cho AI.">
                               ⚠ {c.conflicts[e.id]}
                             </em>
                           ) : (
-                            <em title="Không khớp dữ liệu hoặc ngữ cảnh">—</em>
+                            <em title="Không tìm thấy câu này trong bản ngôn ngữ này của game">—</em>
                           )}
                         </span>
                       ))}

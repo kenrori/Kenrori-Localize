@@ -15,6 +15,41 @@ fn compatible(a: &Entry, b: &Entry) -> bool {
         && a.extra.get("object_id") == b.extra.get("object_id")
         && localize_core::qa("", &a.text, &b.text).errors.is_empty()
 }
+/// A line in a language that comes with the game.
+pub(crate) enum Local<'a> {
+    Line(&'a str),
+    /// The message is split up in another way, so this may be the next line.
+    Loose(&'a str),
+    /// This version has fewer lines. The ones above hold the text.
+    Above,
+    Differs(&'a str),
+    Untranslated,
+}
+/// Judged on reading, so projects from older versions gain from better rules.
+pub(crate) fn local<'a>(engine: &str, e: &'a Entry, lang: &str) -> Option<Local<'a>> {
+    use localize_core::{shipped, Shipped};
+    let find = |key: &str| e.extra.get(key)?.get(lang)?.as_str();
+    let loose = find("parallel_loose");
+    let text = loose
+        .or_else(|| find("parallel"))
+        .or_else(|| find("parallel_warning"))?;
+    if text.is_empty() {
+        return loose.map(|_| Local::Above);
+    }
+    Some(match shipped(engine, lang, &e.text, text) {
+        Shipped::Untranslated => Local::Untranslated,
+        _ if loose.is_some() => Local::Loose(text),
+        Shipped::Differs => Local::Differs(text),
+        Shipped::Usable => Local::Line(text),
+    })
+}
+/// Languages of the game that this line has text for.
+pub(crate) fn local_languages(e: &Entry) -> impl Iterator<Item = &String> {
+    ["parallel", "parallel_loose", "parallel_warning"]
+        .into_iter()
+        .filter_map(|key| e.extra.get(key)?.as_object())
+        .flat_map(|m| m.keys())
+}
 fn category(e: &Entry) -> &'static str {
     let file = e.file.to_lowercase();
     if e.skip {
@@ -80,37 +115,34 @@ impl Library {
         let mut config = self.0.studio(id)?;
         config.references.retain(|r| self.0.engine(*r).is_ok());
         let mut refs = vec![];
+        let engine = self.0.engine(id)?;
         let mut locales = std::collections::BTreeSet::new();
         for e in entries {
-            if let Some(data) = e.extra.get("parallel_warning").and_then(Value::as_object) {
-                locales.extend(data.keys().cloned());
-            }
-            if let Some(data) = e.extra.get("parallel").and_then(Value::as_object) {
-                locales.extend(data.keys().cloned());
+            for lang in local_languages(e) {
+                if !locales.contains(lang) {
+                    locales.insert(lang.clone());
+                }
             }
         }
         for lang in &config.locales {
-            let rows: BTreeMap<_, _> = entries
-                .iter()
-                .filter_map(|e| Some((&e.id, e.extra.get("parallel")?.get(lang)?.as_str()?)))
-                .collect();
-            let conflicts: BTreeMap<_, _> = entries
-                .iter()
-                .filter_map(|e| {
-                    Some((&e.id, e.extra.get("parallel_warning")?.get(lang)?.as_str()?))
-                })
-                .collect();
-            let mut conflicts = conflicts;
-            let mut rows = rows;
+            let mut rows = BTreeMap::new();
+            let mut conflicts = BTreeMap::new();
+            // What to know about a cell, above all why it has no text.
+            let mut notes = BTreeMap::new();
             for e in entries {
-                if let Some(&t) = rows.get(&e.id) {
-                    if !localize_core::qa("", &e.text, t).errors.is_empty() {
-                        conflicts.insert(&e.id, t);
-                        rows.remove(&e.id);
+                match local(&engine, e, lang) {
+                    Some(Local::Line(s)) => _ = rows.insert(&e.id, s),
+                    Some(Local::Differs(s)) => _ = conflicts.insert(&e.id, s),
+                    Some(Local::Loose(s)) => {
+                        rows.insert(&e.id, s);
+                        notes.insert(&e.id, "loose");
                     }
+                    Some(Local::Untranslated) => _ = notes.insert(&e.id, "source"),
+                    Some(Local::Above) => _ = notes.insert(&e.id, "above"),
+                    None => {}
                 }
             }
-            refs.push(json!({"language":lang,"id":format!("local-{lang}"),"rows":rows,"conflicts":conflicts,"match":"Cùng trường dữ liệu"}));
+            refs.push(json!({"language":lang,"id":format!("local-{lang}"),"rows":rows,"conflicts":conflicts,"notes":notes,"match":"Cùng trường dữ liệu"}));
         }
         let family = self.0.editions(id)?;
         for other in &config.references {
@@ -175,7 +207,7 @@ impl Library {
                 .unwrap_or(usize::MAX)
         });
         Ok(
-            json!({"coverage":crate::editions::report(entries,&locales),"editions":self.0.editions(id)?,"flags":self.0.flags(id)?,"settings":config,"locales":locales,"columns":refs,"pending":self.0.pending(id)?}),
+            json!({"coverage":crate::editions::report(&engine,entries,&locales),"editions":self.0.editions(id)?,"flags":self.0.flags(id)?,"settings":config,"locales":locales,"columns":refs,"pending":self.0.pending(id)?}),
         )
     }
     pub fn queue(&mut self, id: Uuid, keys: Vec<String>) -> Result<usize> {
@@ -215,15 +247,8 @@ impl Library {
             let mut sources = vec![];
 
             for lang in &settings.locales {
-                if let Some(s) = entry
-                    .extra
-                    .get("parallel")
-                    .and_then(|v| v.get(lang))
-                    .and_then(Value::as_str)
-                {
-                    if localize_core::qa("", &entry.text, s).errors.is_empty() {
-                        sources.push((format!("local-{lang}"), lang.clone(), s.to_owned()));
-                    }
+                if let Some(Local::Line(s)) = local(&engine, &entry, lang) {
+                    sources.push((format!("local-{lang}"), lang.clone(), s.to_owned()));
                 }
             }
             let family = self.0.editions(id)?;

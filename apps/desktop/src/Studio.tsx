@@ -58,8 +58,29 @@ export type Settings = {
   shared: Record<string, string>;
   characters: Record<string, Person>;
 };
+export type Coverage = {
+  total: number;
+  matched: number;
+  loose: number;
+  differs: number;
+  untranslated: number;
+  /** Files with the most lines missing: name, [missing, all]. */
+  files?: [string, [number, number]][];
+};
+/** What a cell of a language column shows, and why it may be empty. */
+export const cellNotes = {
+  loose: [
+    "≈ ",
+    "Bản này chia câu khác nguyên văn nên chữ có thể lệch một dòng. Không gửi cho AI.",
+  ],
+  above: ["〃", "Bản này gộp câu, chữ đã nằm ở dòng trên."],
+  source: [
+    "Vẫn là nguyên văn",
+    "Tệp của ngôn ngữ này vẫn để nguyên văn. Game có thể cất bản dịch ở chỗ khác mà app chưa đọc.",
+  ],
+} as const;
 export type StudioData = {
-  coverage?: Record<string, [number, number]>;
+  coverage?: Record<string, Coverage>;
   editions?: [string, string][];
   flags?: Record<string, [boolean, boolean]>;
   settings: Settings;
@@ -69,6 +90,7 @@ export type StudioData = {
     language: string;
     rows: Record<string, string>;
     conflicts?: Record<string, string>;
+    notes?: Record<string, keyof typeof cellNotes>;
     match?: string;
   }[];
   pending: number;
@@ -465,10 +487,10 @@ export function Studio({
               <>
                 <strong>Ngôn ngữ đối chiếu</strong>
                 <small>
-                  Quét thêm thư mục từng bản ngôn ngữ của cùng game trong Thư viện. Chọn tối
-                  đa 5 dự án cùng engine. Bản cùng nhóm dùng câu dịch đã duyệt. Dự án khác
-                  dùng nguyên văn. Câu lệch vị trí, ngữ cảnh hoặc biến sẽ để trống. Hãy kiểm
-                  tra phiên bản game trước khi dùng.
+                  Quét thêm thư mục từng bản ngôn ngữ của cùng game trong Thư viện. Chọn tối đa
+                  5 dự án cùng engine. Bản cùng nhóm dùng câu dịch đã duyệt. Dự án khác dùng
+                  nguyên văn. Câu lệch vị trí, ngữ cảnh hoặc biến sẽ không dùng. Hãy kiểm tra
+                  phiên bản game trước khi dùng.
                 </small>
                 {v.studio?.locales?.map((lang) => (
                   <label key={lang} className="tick quote">
@@ -485,9 +507,7 @@ export function Studio({
                       }
                     />
                     {lang.toUpperCase()} · Trong game
-                    {v.studio?.coverage?.[lang] && (
-                      <small>{coverage(v.entries.length, ...v.studio.coverage[lang])}</small>
-                    )}
+                    <CoverageNote of={v.studio?.coverage?.[lang]} />
                   </label>
                 ))}
                 {!others.length && !v.studio?.locales?.length && (
@@ -541,9 +561,13 @@ export function Studio({
                                 <small>
                                   {col.match} ·{" "}
                                   {coverage(
-                                    v.entries.length,
-                                    Object.keys(col.rows).length,
-                                    Object.keys(col.conflicts ?? {}).length,
+                                    v.studio?.coverage?.[key.replace(/^local-/, "")] ?? {
+                                      total: v.entries.length,
+                                      matched: Object.keys(col.rows).length,
+                                      loose: 0,
+                                      differs: Object.keys(col.conflicts ?? {}).length,
+                                      untranslated: 0,
+                                    },
                                   )}
                                 </small>
                               )}
@@ -939,15 +963,38 @@ export function Studio({
   );
 }
 
-function coverage(total: number, matched: number, conflicts: number) {
+const number = new Intl.NumberFormat("vi");
+export function coverage(c: Coverage) {
+  const shown = c.matched + c.loose + c.differs;
+  const parts: [number, string][] = [
+    [c.matched, "khớp"],
+    [c.loose, "ghép gần đúng"],
+    [c.differs, "khác biến"],
+    [c.untranslated, "vẫn là nguyên văn"],
+    [Math.max(0, c.total - shown - c.untranslated), "không tìm thấy"],
+  ];
+  return [
+    `${Math.floor((100 * shown) / (c.total || 1))}% có chữ`,
+    ...parts.filter(([n], i) => n || !i).map(([n, label]) => `${number.format(n)} ${label}`),
+  ].join(" · ");
+}
+export function CoverageNote({ of: c }: { of?: Coverage }) {
+  if (!c) return null;
   return (
-    Math.round((100 * matched) / (total || 1)) +
-    "% độ phủ · " +
-    matched +
-    " khớp · " +
-    Math.max(0, total - matched - conflicts) +
-    " thiếu · " +
-    conflicts +
-    " lệch"
+    <>
+      <small>{coverage(c)}</small>
+      {!!c.files?.length && (
+        <small>
+          Thiếu nhiều nhất ·{" "}
+          {c.files
+            .slice(0, 3)
+            .map(
+              ([file, [missing, all]]) =>
+                `${file.split("/").pop()} ${number.format(missing)}/${number.format(all)}`,
+            )
+            .join(", ")}
+        </small>
+      )}
+    </>
   );
 }

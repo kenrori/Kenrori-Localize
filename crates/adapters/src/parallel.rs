@@ -1,6 +1,8 @@
 //! Optional MV/MZ locale directories. Match structural keys in the same read-only scan.
 use super::*;
+use localize_core::{shipped, Shipped};
 use std::collections::{BTreeSet, HashMap};
+mod events;
 pub(crate) fn locale(s: &str) -> Option<String> {
     let normalized = s.replace('_', "-");
     let mut parts = normalized.split('-');
@@ -51,11 +53,15 @@ pub fn folders(root: &Path) -> BTreeMap<String, PathBuf> {
         };
         for item in ls.take(4096).flatten() {
             let name = item.file_name().to_string_lossy().into_owned();
-            let Some(lang) = locale(
-                name.strip_prefix("data_")
-                    .or_else(|| name.strip_prefix("data-"))
-                    .unwrap_or(&name),
-            ) else {
+            // data_en, data-en, dataEN, en_data or just en.
+            let name = name.to_ascii_lowercase();
+            let marks = ['_', '-', ' ', '.'];
+            let code = name
+                .strip_prefix("data")
+                .or_else(|| name.strip_suffix("data"))
+                .unwrap_or(&name)
+                .trim_matches(marks);
+            let Some(lang) = folder_language(code) else {
                 continue;
             };
             let mut path = item.path();
@@ -88,76 +94,85 @@ pub fn folders(root: &Path) -> BTreeMap<String, PathBuf> {
     out.retain(|lang, _| !ambiguous.contains(lang));
     out.into_iter().take(16).collect()
 }
+/// What all languages of a game may take together.
+const TOTAL: u64 = 1 << 30;
 pub fn attach(root: &Path, entries: &mut [Entry], source: &str) {
     let mut files: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, e) in entries.iter().enumerate() {
         files.entry(e.file.clone()).or_default().push(i);
     }
-    let mut budget = 96 * 1024 * 1024u64;
-    for (lang, path) in folders(root) {
-        if lang.eq_ignore_ascii_case(source) {
+    let folders: Vec<_> = folders(root)
+        .into_iter()
+        .filter(|(lang, _)| !lang.eq_ignore_ascii_case(source))
+        .collect();
+    let mut budget = TOTAL;
+    let mut load = |file: PathBuf| -> Option<Value> {
+        if file.canonicalize().ok()? != file {
+            return None;
+        }
+        let meta = file.metadata().ok()?;
+        if !meta.is_file() || meta.len() > budget.min(32 << 20) {
+            return None;
+        }
+        budget -= meta.len();
+        let raw = fs::read_to_string(file).ok()?;
+        serde_json::from_str(raw.trim_start_matches('\u{feff}')).ok()
+    };
+    for (file, indices) in &files {
+        let Some(name) = file.strip_prefix("data/") else {
+            continue;
+        };
+        if folders.is_empty() || !script::supported(name) || name.contains(['/', ':', '\\']) {
             continue;
         }
-        for (file, indices) in &files {
-            let Some(name) = file.strip_prefix("data/") else {
+        let Some(own) = load(root.join("data").join(name)) else {
+            continue;
+        };
+        for (lang, path) in &folders {
+            let Some(other) = load(path.join(name)) else {
                 continue;
             };
-            if !script::supported(name) || name.contains(['/', ':', '\\']) {
-                continue;
-            }
-            let file = path.join(name);
-            if !file.canonicalize().is_ok_and(|p| p == file) {
-                continue;
-            }
-            let Ok(meta) = file.metadata() else { continue };
-            if !meta.is_file() || meta.len() > budget.min(16 * 1024 * 1024) {
-                continue;
-            }
-            budget -= meta.len();
-            let Ok(raw) = fs::read_to_string(file) else {
-                continue;
-            };
-            let Ok(value) = serde_json::from_str(raw.trim_start_matches('\u{feff}')) else {
-                continue;
-            };
-            let mut others = vec![];
-            if script::collect(name, &value, &mut others).is_err() {
-                continue;
-            }
-            let by_id: HashMap<_, _> = others.iter().map(|e| (&e.id, e)).collect();
+            let mut lines = events::pair(name, &own, &other);
             for i in indices {
                 let e = &mut entries[*i];
-                let Some(b) = by_id.get(&e.id) else { continue };
-                if b.kind != e.kind
-                    || e.loc != b.loc
-                    || e.speaker != b.speaker
-                    || e.extra.get("object_id") != b.extra.get("object_id")
-                    || e.extra.get("context") != b.extra.get("context")
-                {
+                let Some(line) = lines.remove(&e.id) else {
                     continue;
-                }
-                let field = if qa("", &e.text, &b.text).errors.is_empty() {
-                    "parallel"
-                } else {
-                    "parallel_warning"
                 };
-                e.extra.entry(field.into()).or_insert_with(|| json!({}))[&lang] = json!(b.text);
+                let field = if line.loose {
+                    "parallel_loose"
+                } else if shipped("", lang, &e.text, &line.text) == Shipped::Differs {
+                    "parallel_warning"
+                } else {
+                    "parallel"
+                };
+                e.extra.entry(field.into()).or_insert_with(|| json!({}))[lang] = json!(line.text);
             }
         }
     }
 }
 
-/// Code of a folder or language name used by "translate <language>".
-fn renpy_language(name: &str) -> Option<String> {
+/// Code of a folder or of a language name used by "translate <language>". Many
+/// games name the folder after a country or a script instead of a language.
+fn folder_language(name: &str) -> Option<String> {
     let name = name.to_ascii_lowercase();
     let code = match name.as_str() {
-        "schinese" | "simplified_chinese" => "zh-CN",
-        "tchinese" | "traditional_chinese" => "zh-TW",
-        "japanese" => "ja",
-        "english" => "en",
+        "schinese" | "simplified_chinese" | "cn" | "sc" | "chs" | "gb" | "zh_hans" | "zh-hans" => {
+            "zh-CN"
+        }
+        "tchinese"
+        | "traditional_chinese"
+        | "tc"
+        | "tw"
+        | "cht"
+        | "big5"
+        | "zh_hant"
+        | "zh-hant" => "zh-TW",
+        "chinese" | "zho" | "chi" => "zh",
+        "japanese" | "jp" | "jpn" => "ja",
+        "english" | "eng" => "en",
         "french" => "fr",
         "vietnamese" => "vi",
-        "korean" => "ko",
+        "korean" | "kr" | "kor" => "ko",
         "spanish" => "es",
         "russian" => "ru",
         "czech" => "cs",
@@ -185,7 +200,7 @@ pub fn translations(root: &Path) -> BTreeMap<String, PathBuf> {
             continue;
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        if let Some(lang) = renpy_language(&name) {
+        if let Some(lang) = folder_language(&name) {
             out.insert(lang, path);
         }
     }
@@ -196,7 +211,7 @@ pub fn renpy_languages(root: &Path) -> BTreeSet<String> {
     let packed = text::compiled::list(root).unwrap_or_default().scripts;
     translations(root)
         .into_keys()
-        .chain(packed.iter().filter_map(|s| renpy_language(s.language()?)))
+        .chain(packed.iter().filter_map(|s| folder_language(s.language()?)))
         .collect()
 }
 /// Menus, choices and names from "translate <language> strings" blocks. Ren'Py
@@ -270,7 +285,7 @@ fn compare(e: &mut Entry, lang: &str, other: &str) {
 }
 pub fn renpy(root: &Path, entries: &mut [Entry], source: &str) {
     for (name, packed) in text::compiled::languages(root) {
-        let Some(lang) = renpy_language(&name).filter(|l| !source.eq_ignore_ascii_case(l)) else {
+        let Some(lang) = folder_language(&name).filter(|l| !source.eq_ignore_ascii_case(l)) else {
             continue;
         };
         for e in entries.iter_mut() {
@@ -447,7 +462,7 @@ pub fn tyrano(root: &Path, rows: &mut [Entry], source: &str) {
             let Some(code) = name
                 .strip_prefix("data_")
                 .or_else(|| name.strip_prefix("data-"))
-                .and_then(locale)
+                .and_then(folder_language)
             else {
                 continue;
             };

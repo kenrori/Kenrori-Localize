@@ -3,15 +3,18 @@ import { invoke } from "@tauri-apps/api/core";
 import { Languages } from "lucide-react";
 import type { View } from "./App";
 import { languages } from "./Language";
+import { CoverageNote } from "./Studio";
 
 /** Show or hide the languages shipped with the game beside the source text. */
 export function LocaleMenu({
   id,
+  engine,
   view,
   disabled,
   update,
 }: {
   id: string;
+  engine: string;
   view: View;
   disabled: boolean;
   update: (view: View) => void;
@@ -39,6 +42,15 @@ export function LocaleMenu({
   const locales = studio?.locales ?? [];
   if (!studio || !locales.length) return null;
   const shown = (studio.settings.locales ?? []).filter((l) => locales.includes(l));
+  const stale = locales.some((code) => {
+    const c = studio.coverage?.[code];
+    return (
+      engine.startsWith("rpgmaker") &&
+      c &&
+      !c.loose &&
+      c.total - c.matched - c.differs - c.untranslated > c.total * 0.2
+    );
+  });
   async function change(next: string[]) {
     lock(true);
     report("");
@@ -81,11 +93,22 @@ export function LocaleMenu({
                   )
                 }
               />
-              {languages[code] ?? code}
+              <span>
+                {languages[code] ?? code}
+                <CoverageNote of={studio.coverage?.[code]} />
+              </span>
               <span className="locale">{code}</span>
             </label>
           ))}
-          <small>Tối đa 5 cột. Dấu ⚠ là câu khác biến hoặc mã điều khiển.</small>
+          <small>
+            Tối đa 5 cột. Dấu ≈ là câu ghép gần đúng, ⚠ là câu khác biến hoặc con số.
+          </small>
+          {stale && (
+            <small>
+              Dự án tạo từ Beta 10 trở về trước đọc thiếu câu. Bấm <b>Cập nhật game</b> và chọn
+              lại thư mục game để đọc đủ, bản dịch được giữ.
+            </small>
+          )}
           {error && <small role="alert">{error}</small>}
         </div>
       )}
