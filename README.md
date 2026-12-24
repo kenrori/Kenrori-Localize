@@ -2,15 +2,17 @@
 
 Ứng dụng biên tập chính cho Windows x64 dùng Rust, SQLite và Tauri 2. Bạn có thể dịch thủ công ngoại tuyến, dùng font cục bộ, quản lý nhiều dự án và trao đổi gói dịch với điện thoại. AI tắt mặc định trên desktop. Bản Beta hỗ trợ Windows 10/11 x64 với Microsoft Edge WebView2.
 
-**[Tải Kenrori Localize v0.4.0-beta.10 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.10)**
+**[Tải Kenrori Localize v0.4.0-beta.11 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.11)**
 
-Chọn `Kenrori-Localize-v0.4.0-beta.10-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
+Chọn `Kenrori-Localize-v0.4.0-beta.11-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
 
 ```powershell
-Get-FileHash .\Kenrori-Localize-v0.4.0-beta.10-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Kenrori-Localize-v0.4.0-beta.11-windows-x64.zip -Algorithm SHA256
 ```
 
-**[Mới trong Beta 10](docs/localize/BETA10.md)** · Lộ trình dịch từng bước, mở nhanh dự án lớn, sao lưu thư viện và so sánh hai dịch vụ AI. Xem nhiều ngôn ngữ có trong game cạnh nhau, tách chữ trong và ngoài game, đọc thẳng game Ren’Py đóng gói. Khung Visual Novel hiện nền, giọng thoại và nhiều nhân vật từ .rpa. [Việt hóa ảnh trong .rpa](docs/localize/NATIVE.md#việt-hóa-ảnh-trong-rpa) và gửi kèm cho người chơi. Game Unity [chỉ liệt kê tệp có chữ người chơi đọc được](docs/localize/NATIVE.md#lọc-chữ-trong-tệp-unity-từ-beta-10). Dự án cũ cần quét lại.
+**[Mới trong Beta 11](docs/localize/BETA11.md)** · Game RPG Maker MV/MZ có nhiều ngôn ngữ: đọc đủ hơn các cột như `data_en`, `data_ko`, `data_cn`, `data_tc`, và cài bản dịch [thay cho một ngôn ngữ của game](docs/localize/NATIVE.md#cài-bản-dịch-thay-cho-một-ngôn-ngữ-của-game). [Tìm chữ trong thư mục game](docs/localize/NATIVE.md#tìm-chữ-trong-thư-mục-game) để biết game cất chữ ở tệp nào. Dự án cũ cần bấm **Cập nhật game** một lần.
+
+**[Beta 10](docs/localize/BETA10.md)** · Lộ trình dịch từng bước, mở nhanh dự án lớn, sao lưu thư viện và so sánh hai dịch vụ AI. Xem nhiều ngôn ngữ có trong game cạnh nhau, tách chữ trong và ngoài game, đọc thẳng game Ren’Py đóng gói. Khung Visual Novel hiện nền, giọng thoại và nhiều nhân vật từ .rpa. [Việt hóa ảnh trong .rpa](docs/localize/NATIVE.md#việt-hóa-ảnh-trong-rpa) và gửi kèm cho người chơi. Game Unity [chỉ liệt kê tệp có chữ người chơi đọc được](docs/localize/NATIVE.md#lọc-chữ-trong-tệp-unity-từ-beta-10). Dự án cũ cần quét lại.
 
 **[Beta 8](apps/desktop/README.md#beta-8-trên-windows)** · Đọc và dịch theo cảnh trong Visual Novel Editor. Xem ảnh, phát giọng thoại và thử bố cục. Tạo nhiều bản ngôn ngữ, dùng bản tham khảo đã duyệt và xuất riêng từng bản. [Xem kết quả trên 19 bộ đọc và giới hạn chuyển ngôn ngữ trong game](docs/localize/BETA8.md).
 

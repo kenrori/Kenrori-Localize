@@ -16,8 +16,8 @@ Bắt đầu
    trước khi bấm Trích xuất. Tiếng Trung giản thể dùng zh-CN, phồn thể dùng zh-TW.
    Nếu thiếu dữ liệu hoặc game có nhiều ngôn ngữ, hãy tự chọn nguồn.
 3. Chọn một câu, dịch, giữ nguyên số và mã điều khiển. Đợi tự lưu và kiểm tra QA.
-4. Với RPG Maker MV/MZ, chọn Dựng bản thử. Với Ren’Py, TyranoScript hoặc Unity,
-   chọn Quản lý bản dịch. Dùng lại đúng thư mục đã quét.
+4. Với RPG Maker MV/MZ, Ren’Py, TyranoScript hoặc Unity, chọn Quản lý bản dịch.
+   MV/MZ có thêm Dựng bản thử để tạo bản sao đã dịch. Dùng lại đúng thư mục đã quét.
 5. Đóng game và gỡ bản dịch trước khi nâng phiên bản game. Nếu bị ngắt, dùng Sửa chữa.
    Gặp xung đột thì dừng và giữ bản sao. Không xóa BepInEx hay phục hồi hàng loạt tệp .bak.
 
@@ -141,3 +141,14 @@ Visual Novel có phát cảnh, OCR hàng loạt và lưu lớp chữ. Xuất gó
 Gói ZIP cho MV, MZ và Ren’Py có thể kèm phông nếu bạn được phép phân phối.
 Unity Mono và IL2CPP đã kiểm tra tệp và gỡ. Cần tự xác minh hiển thị trong game.
 https://github.com/kenrori/Kenrori-Localize/blob/v0.4.0-beta.10/docs/localize/BETA10.md
+
+Beta 11 · Game có sẵn nhiều ngôn ngữ
+Đóng ứng dụng và sao lưu cả %LOCALAPPDATA%\com.kenrori.localize hoặc KenroriData.
+Dự án MV/MZ cũ: gỡ bản dịch đã cài, bấm Cập nhật game, So sánh bản cài một lần để
+đọc lại các cột ngôn ngữ. Bản dịch và câu đã duyệt được giữ.
+Game chạy bằng tiếng Anh thường đọc data_en. Trong Quản lý bản dịch, chọn ngôn ngữ
+ở ô Hiện bản dịch khi game chạy bằng rồi cài. Gỡ bản dịch trả lại tệp cũ.
+Thiếu chữ? Bấm nút hình chữ dịch cạnh tên tệp, chọn Tìm trong thư mục game.
+Để quay lại Beta 10, gỡ bản dịch bằng Beta 11, đóng ứng dụng và dùng bản sao cũ.
+Beta 10 không mở được dự án đã chọn cài thay cho một ngôn ngữ của game.
+https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA11.md

@@ -6,6 +6,14 @@ Tìm theo tên, engine, ngôn ngữ, UUID hoặc đường dẫn. Khi hai tên g
 
 ![Thư viện với dữ liệu minh họa](library.png)
 
+## Beta 11 trên Windows
+
+Trước khi nâng cấp, đóng ứng dụng và sao lưu cả thư mục %LOCALAPPDATA%\com.kenrori.localize hoặc KenroriData ở chế độ portable.flag. Giải nén sang thư mục mới. SQLite vẫn ở schema 9. Beta 10 không mở được dự án đã chọn cài thay cho một ngôn ngữ của game. Xem [điểm mới, giới hạn và cách quay lại Beta 10](../../docs/localize/BETA11.md).
+
+- Với dự án RPG Maker MV/MZ cũ, gỡ bản dịch đã cài rồi bấm **Cập nhật game → So sánh bản cài** một lần để đọc lại các cột ngôn ngữ. Bản dịch và câu đã duyệt được giữ.
+- **Quản lý bản dịch** dùng được cho MV/MZ. Ô **Hiện bản dịch khi game chạy bằng** chọn thư mục ngôn ngữ sẽ nhận bản dịch.
+- Nút hình chữ dịch cạnh tên tệp có số câu của từng ngôn ngữ và **Thiếu chữ? Tìm trong thư mục game**.
+
 ## Beta 10 trên Windows
 
 Trước khi nâng cấp, đóng ứng dụng và sao lưu cả thư mục %LOCALAPPDATA%\com.kenrori.localize hoặc KenroriData ở chế độ portable.flag. Giải nén sang thư mục mới. SQLite được nâng lên schema 9. Xem [hướng dẫn, mẫu đã thử và cách quay lại Beta 9](../../docs/localize/BETA10.md).

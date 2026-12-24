@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { version, releaseFiles, validateVersion, digests } from "./beta.mjs";
+import { existsSync, readFileSync } from "node:fs";
+import { version, releaseFiles, validateVersion, digests, releaseNotes } from "./beta.mjs";
 
 test("desktop, Patcher and release tag agree", () => {
   assert.match(version, /^\d+\.\d+\.\d+-beta\.[1-9]\d*$/);
@@ -22,11 +22,28 @@ test("portable ZIP accepts only the two programs, guide and notices", () => {
   assert.throws(() => digests(input));
 });
 
-test("publication is tag-only with prerelease and stable guards", () => {
+test("release notes are written for this version", () => {
+  const digest = "ab".repeat(32);
+  const notes = releaseNotes(digest);
+  assert.ok(notes.includes(`Kenrori-Localize-v${version}-windows-x64.zip`) && notes.includes(digest));
+  assert.doesNotMatch(notes, /\{\w+\}/);
+  const links = [...notes.matchAll(/\/blob\/([^/]+)\/([^)#]+)/g)];
+  assert.ok(links.length > 3);
+  for (const [, tag, file] of links) {
+    assert.equal(tag, "v" + version);
+    assert.ok(existsSync(file), file);
+  }
+  for (const wrong of [undefined, "", "abc", digest.toUpperCase()]) {
+    assert.throws(() => releaseNotes(wrong));
+  }
+});
+
+test("publication is tag-only and becomes the latest release", () => {
   const workflow = readFileSync(".github/workflows/beta.yml", "utf8");
   assert.match(workflow, /github\.ref_type == 'tag'/);
   assert.match(workflow, /--verify-tag/);
-  assert.match(workflow, /--prerelease/);
-  assert.match(workflow, /--latest=false/);
-  assert.doesNotMatch(workflow, /pull_request_target|--clobber/);
+  // GitHub never shows a prerelease as the latest one.
+  assert.match(workflow, /--latest /);
+  assert.match(workflow, /--notes-file RELEASE-NOTES\.md/);
+  assert.doesNotMatch(workflow, /pull_request_target|--clobber|--prerelease|--latest=false/);
 });
