@@ -204,7 +204,7 @@ fn decode(raw: &[u8]) -> Option<String> {
 }
 fn words(raw: &[u8]) -> Option<String> {
     let wide = |of: fn([u8; 2]) -> u16, raw: &[u8]| {
-        let units: Vec<u16> = raw.chunks_exact(2).map(|p| of([p[0], p[1]])).collect();
+        let units: Vec<u16> = raw.as_chunks().0.iter().map(|p| of(*p)).collect();
         String::from_utf16(&units).ok()
     };
     let text = match raw {
@@ -228,10 +228,10 @@ fn loose(raw: &[u8]) -> String {
     let mut text = String::from_utf8_lossy(raw).into_owned();
     // The same for two bytes a letter, from an even and from an odd place.
     for start in 0..2 {
-        let units = raw.get(start..).unwrap_or_default().chunks_exact(2);
+        let units = raw.get(start..).unwrap_or_default().as_chunks().0;
         text.push('\n');
         text.extend(
-            char::decode_utf16(units.map(|p| u16::from_le_bytes([p[0], p[1]])))
+            char::decode_utf16(units.iter().map(|p| u16::from_le_bytes(*p)))
                 .map(|c| c.unwrap_or('\u{fffd}')),
         );
     }
