@@ -46,4 +46,7 @@ test("publication is tag-only and becomes the latest release", () => {
   assert.match(workflow, /--latest /);
   assert.match(workflow, /--notes-file RELEASE-NOTES\.md/);
   assert.doesNotMatch(workflow, /pull_request_target|--clobber|--prerelease|--latest=false/);
+  // The application only trusts a package that was built from its tag.
+  assert.match(workflow, /if: github\.event_name == 'push' && github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /gh workflow run beta\.yml --ref "\$tag"/);
 });

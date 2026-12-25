@@ -11,13 +11,57 @@ on:
       - 'tools/check_patcher.py'
   push:
     tags: ['v*-beta.*']
+    branches: [main]
+    paths:
+      - 'apps/desktop/package.json'
+      - '.github/workflows/beta.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
+  # A new version on main gets its tag here. The release then runs on that tag,
+  # because the application verifies that a package was built from its own tag.
+  tag:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test tools/beta.test.mjs
+      - name: Tag a new version of main and start its release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v$(node -p 'require("./apps/desktop/package.json").version')"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-beta\.[1-9][0-9]*$ ]]
+          ref="refs/tags/$tag"
+          found="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"$ref\") | .object.sha")"
+          if [[ -z "$found" ]]; then
+            test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+            gh api "repos/$GH_REPO/git/refs" -f "ref=$ref" -f "sha=$GITHUB_SHA" --silent
+          elif [[ "$found" != "$GITHUB_SHA" || "$GITHUB_RUN_ATTEMPT" == 1 ]]; then
+            echo "$tag already exists. Nothing to release."
+            exit 0
+          fi
+          # Pushing with this token starts no workflow. Only a dispatch does.
+          gh workflow run beta.yml --ref "$tag"
+          echo "Started the release of $tag."
+
   portable:
+    if: github.event_name != 'push' || github.ref_type == 'tag'
     runs-on: windows-latest
     timeout-minutes: 40
     env:
