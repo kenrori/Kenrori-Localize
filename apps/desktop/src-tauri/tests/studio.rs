@@ -937,7 +937,7 @@ fn names_from_a_table_reach_a_project_of_an_older_version() -> Result<()> {
     // Read in full now, so there is nothing more to update.
     assert!(lib.preview_update(id, &root).is_err());
     // The search says that the table is known.
-    let found = lib.lookup(id, &root)?.find("Hikari")?;
+    let found = lib.lookup(id, &game)?.find("Hikari")?;
     assert_eq!(found.files.len(), 1);
     assert!(found.files[0].known);
     Ok(())
