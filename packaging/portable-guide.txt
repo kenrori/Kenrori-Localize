@@ -151,4 +151,12 @@ Game chạy bằng tiếng Anh thường đọc data_en. Trong Quản lý bản 
 Thiếu chữ? Bấm nút hình chữ dịch cạnh tên tệp, chọn Tìm trong thư mục game.
 Để quay lại Beta 10, gỡ bản dịch bằng Beta 11, đóng ứng dụng và dùng bản sao cũ.
 Beta 10 không mở được dự án đã chọn cài thay cho một ngôn ngữ của game.
-https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA11.md
+https://github.com/kenrori/Kenrori-Localize/blob/v0.4.0-beta.11/docs/localize/BETA11.md
+
+Beta 12 · Tên nhân vật và vật phẩm nằm ngoài thư mục ngôn ngữ
+Đóng ứng dụng và sao lưu cả %LOCALAPPDATA%\com.kenrori.localize hoặc KenroriData.
+Dự án MV/MZ cũ: gỡ bản dịch đã cài, bấm Cập nhật game, So sánh bản cài một lần.
+Cột ngôn ngữ lấy thêm chữ từ Items_en.json, ghi chú, bảng JSON, CSV, cấu hình plugin.
+Bấm nút hình chữ dịch cạnh tên tệp để xem chữ được lấy thêm từ tệp nào.
+Các tệp đó chỉ được đọc. Sau khi cài, tên game lấy từ đó có thể vẫn hiện chữ cũ.
+https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA12.md

@@ -6,18 +6,18 @@ Tải **{archive}** ở phần Assets. Đối chiếu SHA-256, giải nén vào 
 
 **Điểm mới**
 
-- Game RPG Maker MV/MZ có sẵn nhiều ngôn ngữ: đọc đủ hơn các cột như `data_en`, `data_ko`, nhận thêm `data_cn` và `data_tc`.
-- [Cài bản dịch thay cho một ngôn ngữ của game](https://github.com/kenrori/Kenrori-Localize/blob/{tag}/docs/localize/NATIVE.md#cài-bản-dịch-thay-cho-một-ngôn-ngữ-của-game), ví dụ `data_en`, để bản dịch hiện ra khi game chạy bằng tiếng Anh. RPG Maker MV/MZ cài và gỡ được ngay trong **Quản lý bản dịch**.
-- [Tìm chữ trong thư mục game](https://github.com/kenrori/Kenrori-Localize/blob/{tag}/docs/localize/NATIVE.md#tìm-chữ-trong-thư-mục-game): gõ một tên thấy lúc chơi để biết tệp nào chứa nó.
-- Chỗ game để nguyên chữ gốc hiện chữ mờ trong cột ngôn ngữ.
+- Game RPG Maker MV/MZ: cột ngôn ngữ lấy thêm tên nhân vật và vật phẩm [nằm ngoài thư mục ngôn ngữ](https://github.com/kenrori/Kenrori-Localize/blob/{tag}/docs/localize/NATIVE.md#chữ-nằm-ngoài-thư-mục-ngôn-ngữ), như `Items_en.json`, ghi chú, bảng JSON, CSV, TXT và cấu hình plugin.
+- Nút hình chữ dịch cạnh tên tệp ghi rõ chữ được lấy thêm từ tệp nào.
+- **Quản lý bản dịch** báo trước khi game còn cất chữ ở tệp mà ứng dụng chưa ghi vào.
 
-Dự án RPG Maker MV/MZ cũ cần gỡ bản dịch đang cài rồi bấm **Cập nhật game → So sánh bản cài** một lần. Bản dịch và câu đã duyệt được giữ. [Chi tiết và cách quay lại Beta 10](https://github.com/kenrori/Kenrori-Localize/blob/{tag}/docs/localize/BETA11.md).
+Dự án RPG Maker MV/MZ cũ cần gỡ bản dịch đang cài rồi bấm **Cập nhật game → So sánh bản cài** một lần. Bản dịch và câu đã duyệt được giữ. [Chi tiết và cách quay lại Beta 11](https://github.com/kenrori/Kenrori-Localize/blob/{tag}/docs/localize/BETA12.md).
 
 **Phạm vi và lưu ý**
 
 - Biên tập dự án ngoại tuyến, tự lưu SQLite và kiểm tra mã điều khiển. AI tắt mặc định.
 - RPG Maker MV/MZ, Ren’Py có nguồn .rpy hoặc đóng gói .rpyc/.rpa, TyranoScript có .ks và Unity qua BepInEx cùng XUnity phù hợp.
-- Phần ngôn ngữ của RPG Maker mới đo bằng game mẫu tự tạo, chưa thử game thương mại. Unity chưa xác minh hiển thị trong game đang chạy. Không kèm game, plugin hay bản dịch mẫu.
+- Tên nằm ngoài thư mục ngôn ngữ mới chỉ được đọc, chưa được ghi. Sau khi cài, các tên đó có thể vẫn hiện chữ cũ trong game.
+- Phần ngôn ngữ của RPG Maker mới thử bằng dữ liệu tự tạo, chưa thử game thương mại. Unity chưa xác minh hiển thị trong game đang chạy. Không kèm game, plugin hay bản dịch mẫu.
 - Đóng game, sao lưu dữ liệu, thử trên bản sao và gỡ bản vá trước khi đổi build. Giữ riêng dự án cũ.
 
 [Cách sử dụng](https://github.com/kenrori/Kenrori-Localize/blob/{tag}/apps/desktop/README.md) · [Từng engine và giới hạn](https://github.com/kenrori/Kenrori-Localize/blob/{tag}/docs/localize/NATIVE.md)
