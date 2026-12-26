@@ -43,13 +43,14 @@ export function LocaleMenu({
   const locales = studio?.locales ?? [];
   if (!studio || !locales.length) return null;
   const shown = (studio.settings.locales ?? []).filter((l) => locales.includes(l));
+  const tables = Object.entries(studio.tables ?? {});
   const stale = locales.some((code) => {
     const c = studio.coverage?.[code];
+    if (!engine.startsWith("rpgmaker") || !c) return false;
+    const missing = c.total - c.matched - c.differs - c.untranslated;
     return (
-      engine.startsWith("rpgmaker") &&
-      c &&
-      !c.loose &&
-      c.total - c.matched - c.differs - c.untranslated > c.total * 0.2
+      (!c.loose && missing > c.total * 0.2) ||
+      (studio.tables === null && c.untranslated > 0)
     );
   });
   async function change(next: string[]) {
@@ -105,10 +106,21 @@ export function LocaleMenu({
             Tối đa 5 cột. Chữ mờ là chỗ game để nguyên chữ gốc, ≈ là câu ghép gần đúng, ⚠ là
             câu khác biến hoặc con số.
           </small>
+          {!!tables.length && (
+            <small className="locale-files">
+              Lấy thêm chữ từ:
+              {tables.map(([code, files]) => (
+                <span key={code} title={files.join("\n")}>
+                  <b>{code}</b> {files[0]}
+                  {files.length > 1 && ` và ${files.length - 1} tệp khác`}
+                </span>
+              ))}
+            </small>
+          )}
           {stale && (
             <small>
-              Dự án tạo từ Beta 10 trở về trước đọc thiếu câu. Bấm <b>Cập nhật game</b> và chọn
-              lại thư mục game để đọc đủ, bản dịch được giữ.
+              Dự án tạo từ bản cũ nên có thể thiếu chữ. Bấm <b>Cập nhật game</b> và chọn lại
+              thư mục game để đọc đủ, bản dịch được giữ.
             </small>
           )}
           {error && <small role="alert">{error}</small>}

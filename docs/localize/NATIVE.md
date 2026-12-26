@@ -120,9 +120,29 @@ Kenrori đọc các thư mục dữ liệu theo ngôn ngữ nằm cạnh `data`,
 
 Màu chữ, khoảng dừng, ngắt dòng và số toàn khổ không tính là khác biến. Bấm nút hình chữ dịch cạnh tên tệp để xem số câu của từng ngôn ngữ và những tệp thiếu nhiều nhất.
 
-Dự án tạo từ Beta 10 trở về trước còn thiếu nhiều câu ở các cột này. Bấm **Cập nhật game → So sánh bản cài** và chọn lại thư mục game để đọc lại, bản dịch và trạng thái duyệt được giữ.
+Dự án tạo từ Beta 11 trở về trước còn thiếu chữ ở các cột này. Bấm **Cập nhật game → So sánh bản cài** và chọn lại thư mục game để đọc lại, bản dịch và trạng thái duyệt được giữ.
 
-Đã đo bằng hai game MZ tự tạo, mỗi game khoảng 39.000 câu. Khi bản tiếng Anh đổi tên người nói, chia và gộp dòng, số câu có chữ tăng từ 8% lên hơn 99% và không câu nào ghép nhầm. Khi bản tiếng Anh còn bỏ, thêm và gộp cả hộp thoại, 96% câu tìm được chỗ, 0,7% ghép nhầm, phần lớn nằm ở câu có dấu ≈. Chưa đo trên game thương mại. Chỉ bản dịch nằm trong thư mục riêng của từng ngôn ngữ được đọc thành cột. Tệp có hậu tố như `Items_en.json`, thẻ trong ghi chú, bảng đối chiếu JSON, CSV, plugin riêng và tệp mã hóa chưa được đọc.
+Đã đo bằng hai game MZ tự tạo, mỗi game khoảng 39.000 câu. Khi bản tiếng Anh đổi tên người nói, chia và gộp dòng, số câu có chữ tăng từ 8% lên hơn 99% và không câu nào ghép nhầm. Khi bản tiếng Anh còn bỏ, thêm và gộp cả hộp thoại, 96% câu tìm được chỗ, 0,7% ghép nhầm, phần lớn nằm ở câu có dấu ≈. Chưa đo trên game thương mại.
+
+### Chữ nằm ngoài thư mục ngôn ngữ
+
+Nhiều game để nguyên tên nhân vật và vật phẩm trong `data_en`, còn tên tiếng Anh nằm ở chỗ khác. Kenrori tìm tiếp ở các chỗ dưới đây và chỉ điền vào ô còn trống hoặc còn chữ gốc. Chữ trong thư mục ngôn ngữ luôn được ưu tiên.
+
+| Cách game cất chữ | Ví dụ |
+|---|---|
+| Tệp dữ liệu có ký hiệu ngôn ngữ | `data/Items_en.json`, `data/en_Items.json`, `ndata/en/Items.json` |
+| Ghi chú hoặc trường riêng trong cơ sở dữ liệu | `<name_en:Beans>`, `<EN Description>…</EN Description>`, `"name_en"` |
+| Bảng JSON | `{"豆":"Beans"}` trong tệp hoặc thư mục tên `en`, `{"豆":{"en":"Beans"}}`, `ja.json` và `en.json` dùng chung khóa |
+| CSV, TSV, TXT | Cột tên `ja,en,ko`, `Original,en`, `name_jp,name_en`, hoặc dòng `豆=Beans` trong `english.txt` |
+| Tham số của plugin đang bật | `{"Japanese":"豆","English":"Beans"}`, kể cả JSON lồng trong chuỗi |
+
+- Bộ đọc nhận theo cấu trúc, không theo tên plugin. Câu gốc trong bảng phải trùng khớp với nguyên văn trong dự án. Một câu gốc có hai bản dịch khác nhau thì bỏ qua cả hai.
+- Bảng chứa cả hộp thoại được chia về từng dòng. Số dòng khác nhau thì có dấu ≈. Thẻ chỉ ghi ngôn ngữ như `<en:Beans>` cũng có dấu ≈, vì không rõ là tên hay mô tả.
+- Ngôn ngữ không có thư mục riêng phải khớp ít nhất hai câu mới thành cột.
+- Nút hình chữ dịch cạnh tên tệp ghi rõ chữ được lấy thêm từ tệp nào.
+- Chỉ đọc. Bản dịch chưa được ghi vào các tệp này, nên khi cài thay cho một ngôn ngữ, những tên game lấy từ đó có thể vẫn hiện chữ cũ. **Quản lý bản dịch** báo trước điều này.
+- Giới hạn 4.096 tệp, 16 MB mỗi tệp, 96 MB tổng cộng. Không vào thư mục ảnh, âm thanh, font và save. Không đọc YAML, JavaScript ngoài `plugins.js`, cơ sở dữ liệu nhị phân và tệp mã hóa.
+- Đã thử 18 cách cất chữ trên dữ liệu tự tạo. Một game MZ tự tạo 39.404 mục với hai bảng CSV đọc hết trong 1,9 giây trên Linux, bản dựng release. Chưa thử game thương mại.
 
 ### Tìm chữ trong thư mục game
 

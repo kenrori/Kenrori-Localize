@@ -63,6 +63,13 @@ fn data(input: &str) -> Option<(&str, &str, &str)> {
     let start = input.len() - array.len();
     Some((&input[..start], body, &input[start + body.len()..]))
 }
+/// Settings of the plugins that are switched on.
+pub fn enabled(input: &str) -> Vec<Value> {
+    let items = data(input).and_then(|(_, raw, _)| serde_json::from_str::<Vec<Value>>(raw).ok());
+    let mut items = items.unwrap_or_default();
+    items.retain(|p| p["status"] == true);
+    items.iter_mut().map(|p| p["parameters"].take()).collect()
+}
 pub fn collect(input: &str) -> Result<Vec<Entry>> {
     let (_, raw, _) = data(input).ok_or("Cấu hình plugin không phải mảng JSON.")?;
     let items: Vec<Value> = serde_json::from_str(raw)?;

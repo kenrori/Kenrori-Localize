@@ -876,3 +876,69 @@ fn a_column_shows_what_the_file_of_that_language_holds() -> Result<()> {
     assert_eq!(studio["coverage"]["en"]["untranslated"], 3);
     Ok(())
 }
+#[test]
+fn names_from_a_table_reach_a_project_of_an_older_version() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let game = tmp.path().join("game");
+    for (file, text) in [
+        ("js/rmmz_core.js", "core"),
+        ("data/System.json", r#"{"gameTitle":"冒険"}"#),
+        (
+            "data/Actors.json",
+            r#"[null,{"id":1,"name":"ヒカリ"},{"id":2,"name":"レオ"}]"#,
+        ),
+        (
+            "data_en/Actors.json",
+            r#"[null,{"id":1,"name":"ヒカリ"},{"id":2,"name":"レオ"}]"#,
+        ),
+        (
+            "ndata/names.csv",
+            "ja,en,ko\nヒカリ,Hikari,히카리\nレオ,Leo,레오\n",
+        ),
+    ] {
+        let path = game.join(file);
+        fs::create_dir_all(path.parent().unwrap())?;
+        fs::write(path, text)?;
+    }
+    let hit = scan(&game)?.remove(0);
+    // Korean has no folder, only the table.
+    assert_eq!(hit.inspect_language()?["locales"], json!(["en", "ko"]));
+    let root = game.canonicalize()?;
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    // As Beta 11 read this game.
+    let mut old = localize_adapters::clean_extract(&root, "rpgmaker_mz", "ja", "vi")?;
+    for e in old.entries.iter_mut().filter(|e| e.file.contains("Actors")) {
+        let text = e.text.clone();
+        e.extra.insert("parallel".into(), json!({ "en": text }));
+        e.translation = "Tên".into();
+    }
+    let id = lib.import(&serde_json::to_vec(&old)?, "Cũ", true)?;
+    lib.configure(id, serde_json::from_value(json!({"locales":["en","ko"]}))?)?;
+    let studio = lib.open_project(id)?.studio;
+    assert_eq!(studio["tables"], json!(null));
+    assert_eq!(studio["coverage"]["en"]["untranslated"], 2);
+
+    let plan = lib.preview_update(id, &root)?;
+    lib.apply_update(id, &root, &plan.token)?;
+    let view = lib.open_project(id)?;
+    let studio = view.studio;
+    let files = json!(["ndata/names.csv"]);
+    assert_eq!(studio["tables"], json!({"en":files,"ko":files}));
+    let name = |i: usize| format!("data/Actors.json:/{i}/name");
+    for (column, names) in [(0, ["Hikari", "Leo"]), (1, ["히카리", "레오"])] {
+        let rows = &studio["columns"][column]["rows"];
+        assert_eq!([&rows[name(1)], &rows[name(2)]], names);
+    }
+    assert!(view
+        .entries
+        .iter()
+        .filter(|e| e.file.contains("Actors"))
+        .all(|e| e.translation == "Tên"));
+    // Read in full now, so there is nothing more to update.
+    assert!(lib.preview_update(id, &root).is_err());
+    // The search says that the table is known.
+    let found = lib.lookup(id, &game)?.find("Hikari")?;
+    assert_eq!(found.files.len(), 1);
+    assert!(found.files[0].known);
+    Ok(())
+}

@@ -75,6 +75,18 @@ impl Scope {
             .flat_map(|name| languages.iter().map(move |l| format!("{l}/{name}")))
             .collect();
         files.extend(copies.iter().map(String::as_str));
+        let tables = project
+            .extra
+            .get("language_tables")
+            .and_then(|v| v.as_object());
+        files.extend(
+            tables
+                .into_iter()
+                .flat_map(|m| m.values())
+                .filter_map(|v| v.as_array())
+                .flatten()
+                .filter_map(|f| f.as_str()),
+        );
         let known = files
             .into_iter()
             .map(|f| slashes(&inside.join(f)))

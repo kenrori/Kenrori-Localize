@@ -61,7 +61,8 @@ fn setting(e: &Entry) -> Option<Value> {
 }
 /// A newer version can read more from the same game: lines, scenes, languages.
 fn read_alike(old: &Project, new: &Project) -> bool {
-    old.entries.len() == new.entries.len()
+    old.extra.get("language_tables") == new.extra.get("language_tables")
+        && old.entries.len() == new.entries.len()
         && old.entries.iter().zip(&new.entries).all(|(a, b)| {
             (&a.id, &a.text, &a.speaker) == (&b.id, &b.text, &b.speaker)
                 && ["scene", "parallel", "parallel_loose", "parallel_warning"]

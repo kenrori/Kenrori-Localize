@@ -184,16 +184,21 @@ def main(studio=False, languages=False):
             page.locator(".project strong").filter(has_text="豆の村").click()
             cell = page.locator(".ref-cell")
             page.locator(".ref-cell .kept").first.wait_for()
-            for i in range(page.locator(".row").count()):
-                source, english = page.locator(".row").nth(i).locator(":scope > span").all_inner_texts()[1:3]
-                assert source==english, (source, english)
+            rows = [page.locator(".row").nth(i).locator(":scope > span").all_inner_texts()[1:3] for i in range(page.locator(".row").count())]
+            # The table of the game has a name that its English folder leaves in Japanese.
+            assert rows.pop()==["豆の杖","Bean Staff"], rows
+            assert len(rows)==2 and all(source==english for source, english in rows), rows
             assert page.locator(".row .kept").first.evaluate("(el)=>getComputedStyle(el).color!==getComputedStyle(el.closest('.row').children[1]).color")
             if shots:=os.environ.get("KL_SHOTS"):
                 page.screenshot(path=shots+"/kept.png")
             page.get_by_title("Ngôn ngữ có trong game",exact=True).click()
             note = page.locator(".locale-list label").inner_text()
-            assert "2 ghép gần đúng" in note and "2 để nguyên chữ gốc" in note and "Items.json 2/2" in note, note
-            assert page.get_by_text("Beta 10 trở về trước").count()==0
+            assert "2 ghép gần đúng" in note and "2 để nguyên chữ gốc" in note and "Items.json 2/3" in note, note
+            assert "ndata/items.csv" in page.locator(".locale-files").inner_text()
+            assert page.get_by_text("Dự án tạo từ bản cũ").count()==0
+            assert page.locator(".locale-list").evaluate("el=>el.scrollWidth<=el.clientWidth")
+            if shots:=os.environ.get("KL_SHOTS"):
+                page.screenshot(path=shots+"/tables.png")
             page.keyboard.press("Escape")
             page.locator(".file-item").filter(has_text="Map001.json").click()
             for seen in ["Village Chief","The beans are 50 G.","≈ Thank you, Chief.","〃","Take care out there."]:
@@ -216,6 +221,9 @@ def main(studio=False, languages=False):
             dialog.get_by_text("nếu không sẽ không thấy bản dịch").wait_for()
             pick.select_option("en")
             dialog.get_by_text("Để game ở Tiếng Anh thì thấy bản dịch").wait_for()
+            dialog.get_by_text("Game còn cất một số chữ tiếng Anh ở ndata/items.csv").wait_for()
+            if shots:=os.environ.get("KL_SHOTS"):
+                page.screenshot(path=shots+"/slot-tables.png")
             dialog.get_by_role("button",name="Cài hoặc cập nhật").click()
             dialog.get_by_role("status").filter(has_text="Đã xác minh · Cài hoặc cập nhật").wait_for()
             now = files()
@@ -231,7 +239,6 @@ def main(studio=False, languages=False):
             dialog.get_by_role("status").filter(has_text="Đã xác minh · Gỡ bản dịch").wait_for()
             assert files()==clean
             page.keyboard.press("Escape")
-            (root/"ndata").mkdir()
             (root/"ndata/names.csv").write_text("村長,Village Chief\n",encoding="utf-8")
             (root/"ndata/names.bin").write_bytes(bytes(range(256))*8)
             page.get_by_title("Ngôn ngữ có trong game",exact=True).click()
@@ -258,8 +265,7 @@ def main(studio=False, languages=False):
             text("Không thấy chữ trong dự án? Tìm trong thư mục game").click()
             box.wait_for()
             page.keyboard.press("Escape")
-            for f in (root/"ndata").iterdir(): f.unlink()
-            (root/"ndata").rmdir()
+            for f in ["names.csv","names.bin"]: (root/"ndata"/f).unlink()
             text("Đóng gói").click()
             assert page.get_by_role("dialog").get_by_label("Hiện bản dịch khi game chạy bằng").input_value()=="en"
             page.keyboard.press("Escape")

@@ -100,6 +100,7 @@ impl Library {
         let trial_available = trial_available(&project);
         let native_patch = can_patch(&project);
         let folders = project.extra.get("language_folders").cloned();
+        let tables = project.extra.get("language_tables").cloned();
         let mut entries = project.entries;
         let mut studio = self.studio(id, &entries)?;
         // Folders that the game reads for its languages, by language.
@@ -109,6 +110,8 @@ impl Library {
             .flatten()
             .map(|(lang, slot)| (lang, slot["folder"].clone()))
             .collect();
+        // Other files with text in these languages. Absent before Beta 12.
+        studio["tables"] = tables.unwrap_or_default();
         let tree = progress(&entries);
         let mut issues: BTreeMap<String, usize> = BTreeMap::new();
         let notices = editor::redact(&self.0.engine(id)?, &mut entries);
@@ -178,7 +181,7 @@ impl Detection {
             return Err("Không có câu nào trong các tệp được hỗ trợ.".into());
         }
         if self.capabilities.trial {
-            localize_adapters::parallel::attach(&self.root, &mut project.entries, source);
+            languages(&self.root, &mut project);
         }
         if self.engine == "tyrano" {
             localize_adapters::parallel::tyrano(&self.root, &mut project.entries, source);
@@ -194,9 +197,14 @@ impl Detection {
         }
         let mut out = localize_adapters::language::inspect(&self.root, &self.engine)?;
         if self.capabilities.trial {
-            out["locales"] = serde_json::json!(localize_adapters::parallel::folders(&self.root)
-                .keys()
-                .collect::<Vec<_>>());
+            // Languages with a folder, and those that only a table has.
+            let mut found: std::collections::BTreeSet<_> =
+                localize_adapters::parallel::folders(&self.root)
+                    .into_keys()
+                    .collect();
+            let counts = out["localeCounts"].as_object();
+            found.extend(counts.into_iter().flat_map(|m| m.keys().cloned()));
+            out["locales"] = serde_json::json!(found);
         }
         if self.engine == "renpy" {
             out["locales"] =
@@ -366,7 +374,7 @@ impl Library {
         }
         let mut candidate =
             localize_adapters::clean_extract(root, &p.engine, &p.source_lang, &p.target_lang)?;
-        localize_adapters::parallel::attach(root, &mut candidate.entries, &p.source_lang);
+        languages(root, &mut candidate);
         Ok(candidate)
     }
     pub fn preview_update(&self, id: Uuid, root: &Path) -> Result<localize_store::Plan> {
@@ -384,6 +392,12 @@ impl Library {
     }
 }
 
+/// Adds the other languages of an MV/MZ game, and where they were found.
+fn languages(root: &Path, p: &mut localize_core::Project) {
+    let tables = localize_adapters::parallel::attach(root, &mut p.entries, &p.source_lang);
+    p.extra
+        .insert("language_tables".into(), serde_json::json!(tables));
+}
 fn supports_patch(engine: &str) -> bool {
     localize_adapters::extended::supports(engine) || matches!(engine, "renpy" | "tyrano" | "unity")
 }
