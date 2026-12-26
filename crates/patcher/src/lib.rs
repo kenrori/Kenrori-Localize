@@ -1,7 +1,7 @@
 //! Offline delta packages. The archive is created here and never extracted by this program.
 mod journal;
 pub use journal::{install, remove, repair, status, unity};
-pub use localize_adapters::parallel::Slot;
+pub use localize_adapters::parallel::{Slot, Table};
 use localize_core::{qa, Project};
 pub use localize_store::Result;
 use serde::{Deserialize, Serialize};
@@ -69,7 +69,23 @@ pub struct Patch {
     /// `data`. Only for MV/MZ.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     slot: Option<Slot>,
+    /// Files outside that folder where the game keeps more text of the language.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    tables: BTreeMap<String, Table>,
     checksum: String,
+}
+/// Files that can hold a table of the game, never a script or a setting of the
+/// program itself.
+fn table_file(name: &str) -> bool {
+    let parts: Vec<_> = name.split('/').collect();
+    let last = parts.last().copied().unwrap_or_default().to_lowercase();
+    name == "js/plugins.js"
+        || name.len() <= 400
+            && parts.iter().all(|p| portable(p) && !p.starts_with('.'))
+            && !last.starts_with("package")
+            && [".json", ".csv", ".tsv", ".txt"]
+                .iter()
+                .any(|end| last.ends_with(end))
 }
 impl Patch {
     fn digest(&self) -> Result<String> {
@@ -127,6 +143,19 @@ impl Patch {
                 || !slot.build.bytes().all(|b| b.is_ascii_hexdigit())
         }) {
             return Err("Sai thư mục ngôn ngữ trong gói.".into());
+        }
+        let hex = |s: &str| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit());
+        if !self.tables.is_empty() && self.slot.is_none()
+            || self.tables.iter().any(|(name, t)| {
+                !table_file(name)
+                    || !hex(&t.build)
+                    || t.copy.is_some() != t.cells.is_empty()
+                    || t.copy.as_ref().is_some_and(|c| {
+                        !c.starts_with("data/") || !table_file(c) || !name.ends_with(".json")
+                    })
+            })
+        {
+            return Err("Sai bảng chữ trong gói.".into());
         }
         if let Some(data) = &self.font {
             use base64::{prelude::BASE64_STANDARD, Engine};
@@ -219,6 +248,7 @@ pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<P
         switchable: false,
         images: BTreeMap::new(),
         slot: None,
+        tables: BTreeMap::new(),
         checksum: String::new(),
     };
     patch.checksum = patch.digest()?;
@@ -283,6 +313,16 @@ impl Patch {
         self.checksum = self.digest()?;
         self.validate()?;
         Ok(self)
+    }
+    /// Write to these files as well. Only together with a slot.
+    pub fn with_tables(mut self, tables: BTreeMap<String, Table>) -> Result<Self> {
+        self.tables = tables;
+        self.checksum = self.digest()?;
+        self.validate()?;
+        Ok(self)
+    }
+    pub fn tables(&self) -> &BTreeMap<String, Table> {
+        &self.tables
     }
     pub fn slot(&self) -> Option<&Slot> {
         self.slot.as_ref()

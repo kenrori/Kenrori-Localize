@@ -46,7 +46,7 @@ pub fn label(key: &str, value: &Value) -> bool {
             .any(|s| text.contains(s))
 }
 
-fn data(input: &str) -> Option<(&str, &str, &str)> {
+pub(super) fn data(input: &str) -> Option<(&str, &str, &str)> {
     let (prefix, tail) = input.split_once("var $plugins")?;
     if !prefix
         .trim_start_matches('\u{feff}')
@@ -63,12 +63,14 @@ fn data(input: &str) -> Option<(&str, &str, &str)> {
     let start = input.len() - array.len();
     Some((&input[..start], body, &input[start + body.len()..]))
 }
-/// Settings of the plugins that are switched on.
-pub fn enabled(input: &str) -> Vec<Value> {
+/// Settings of the plugins that are switched on, with their place in the list.
+pub fn enabled(input: &str) -> Vec<(usize, Value)> {
     let items = data(input).and_then(|(_, raw, _)| serde_json::from_str::<Vec<Value>>(raw).ok());
-    let mut items = items.unwrap_or_default();
-    items.retain(|p| p["status"] == true);
-    items.iter_mut().map(|p| p["parameters"].take()).collect()
+    let items = items.unwrap_or_default().into_iter().enumerate();
+    items
+        .filter(|(_, p)| p["status"] == true)
+        .map(|(i, mut p)| (i, p["parameters"].take()))
+        .collect()
 }
 pub fn collect(input: &str) -> Result<Vec<Entry>> {
     let (_, raw, _) = data(input).ok_or("Cấu hình plugin không phải mảng JSON.")?;

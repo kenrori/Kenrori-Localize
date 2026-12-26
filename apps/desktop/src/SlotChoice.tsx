@@ -4,6 +4,8 @@ import type { Project, View } from "./App";
 import { languages } from "./Language";
 
 const name = (code: string) => languages[code] ?? code.toUpperCase();
+const some = (files: string[]) =>
+  files.slice(0, 3).join(", ") + (files.length > 3 ? ` và ${files.length - 3} tệp khác` : "");
 /** Which language of an MV/MZ game gives way to the translation. */
 export function SlotChoice({
   p,
@@ -33,6 +35,8 @@ export function SlotChoice({
   const slot = studio.settings.slot ?? "";
   const inside = name(slot).replace(/^T/, "t");
   const elsewhere = (slot && studio.tables?.[slot]) || [];
+  const written = (slot && studio.writes?.[slot]) || [];
+  const left = elsewhere.filter((file) => !written.includes(file));
   async function change(slot: string) {
     lock(true);
     report("");
@@ -67,11 +71,25 @@ export function SlotChoice({
           ? `Để game ở ${name(slot)} thì thấy bản dịch. Câu chưa dịch giữ chữ sẵn có của game. Các ngôn ngữ khác không đổi.`
           : "Game có thư mục riêng cho từng ngôn ngữ. Hãy chọn đúng ngôn ngữ đang dùng trong game hoặc trên Steam, nếu không sẽ không thấy bản dịch."}
       </small>
-      {!!elsewhere.length && (
+      {!!written.length && (
         <small>
-          Game còn cất một số chữ {inside} ở {elsewhere.slice(0, 3).join(", ")}
-          {elsewhere.length > 3 && ` và ${elsewhere.length - 3} tệp khác`}. App chỉ đọc các tệp
-          này, chưa ghi vào, nên những tên đó có thể vẫn hiện {inside} trong game.
+          Game còn cất một số chữ {inside} ở {some(written)}. Bản dịch được ghi vào cả những chỗ
+          đó, và gỡ ra là về như cũ.
+        </small>
+      )}
+      {!!left.length && (
+        <small>
+          {studio.writes ? (
+            <>
+              App chưa ghi được vào {some(left)}, nên một số tên có thể vẫn hiện {inside} trong
+              game.
+            </>
+          ) : (
+            <>
+              Game còn cất một số chữ {inside} ở {some(left)}. Bấm <b>Cập nhật game</b> một lần
+              để bản dịch được ghi vào cả những chỗ đó.
+            </>
+          )}
         </small>
       )}
       {error && <small role="alert">{error}</small>}

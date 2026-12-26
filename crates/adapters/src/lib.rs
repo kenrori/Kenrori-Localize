@@ -249,7 +249,9 @@ pub fn trial(project: &Project, root: &Path, parent: &Path, slot: Option<&str>) 
     // A game that picks its language on start needs all of these folders.
     let languages = parallel::slots(&root)?;
     let mut moved = BTreeMap::new();
+    let mut tables = BTreeMap::new();
     if let Some(lang) = slot {
+        tables = parallel::filled(project, lang)?;
         let known = |p: &Project| p.extra.get("language_folders").map(|v| v[lang].clone());
         if !languages.contains_key(lang) || known(&clean) != known(project) {
             return Err(
@@ -305,6 +307,58 @@ pub fn trial(project: &Project, root: &Path, parent: &Path, slot: Option<&str>) 
             }
             fs::write(to.join(name), raw)?;
         }
+    }
+    // Text that the game keeps outside those folders, also the languages that
+    // stay as they are. The names come from the project, so look where they lead.
+    let known = project.extra.get("language_tables");
+    let mut more: std::collections::BTreeSet<&str> = known
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|all| all.values())
+        .flat_map(|names| names.as_array().into_iter().flatten())
+        .filter_map(Value::as_str)
+        .collect();
+    more.extend(tables.keys().map(String::as_str));
+    for name in more {
+        let from = root.join(name);
+        let out = staging.path().join(name);
+        if !from.exists() {
+            if tables.contains_key(name) {
+                return Err(format!("Không thấy tệp {name}. Bấm Cập nhật game.").into());
+            }
+            continue;
+        }
+        if !from.starts_with(&root) || from.canonicalize()? != from {
+            return Err("Đường dẫn nguồn thay đổi.".into());
+        }
+        let Some(table) = tables.get(name) else {
+            if !out.exists() {
+                fs::create_dir_all(out.parent().ok_or("Thiếu thư mục đích")?)?;
+                fs::copy(from, out)?;
+            }
+            continue;
+        };
+        let mut raw = fs::read(&from)?;
+        if format!("{:x}", Sha256::digest(&raw)) != table.build {
+            return Err(format!("Tệp {name} đã khác lúc quét. Bấm Cập nhật game.").into());
+        }
+        if name == plugins::FILE {
+            raw = fs::read(&out)?;
+        }
+        raw = match &table.copy {
+            Some(file) => {
+                let rows = moved.get(file.as_str()).into_iter().flatten();
+                let rows = rows.map(|e| (e.id.clone(), e.translation.clone()));
+                let source = fs::read(root.join(file))?;
+                parallel::place(&project.engine, file, &source, &raw, &rows.collect())?.bytes
+            }
+            None => parallel::write(name, &raw, &table.cells)?,
+        };
+        if expected_hashes.get(name).is_some() {
+            expected_hashes[name] = json!(format!("{:x}", Sha256::digest(&raw)));
+        }
+        fs::create_dir_all(out.parent().ok_or("Thiếu thư mục đích")?)?;
+        fs::write(out, raw)?;
     }
     if !edits.is_empty()
         || parallel::slots(&root)? != languages

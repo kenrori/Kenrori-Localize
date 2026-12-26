@@ -126,7 +126,9 @@ impl Library {
             let slot = folders.and_then(|v| v.get(&config.slot)).ok_or(
                 "Dự án chưa có thư mục của ngôn ngữ đã chọn. Bấm Cập nhật game rồi thử lại.",
             )?;
-            patch.with_slot(serde_json::from_value(slot.clone())?)
+            patch
+                .with_slot(serde_json::from_value(slot.clone())?)?
+                .with_tables(localize_adapters::parallel::filled(&project, &config.slot)?)
         } else if config.switchable {
             patch.with_switch()
         } else {

@@ -940,5 +940,47 @@ fn names_from_a_table_reach_a_project_of_an_older_version() -> Result<()> {
     let found = lib.lookup(id, &game)?.find("Hikari")?;
     assert_eq!(found.files.len(), 1);
     assert!(found.files[0].known);
+
+    // Korean has no folder to take the place of, so only English is written.
+    assert_eq!(studio["writes"], json!({"en":files}));
+    let mut p = localize_adapters::clean_extract(&root, "rpgmaker_mz", "ja", "vi")?;
+    let found = localize_adapters::parallel::attach(&root, &mut p.entries, "ja");
+    p.extra.insert("language_tables".into(), json!(found.files));
+    let old = lib.import(&serde_json::to_vec(&p)?, "Beta 12", true)?;
+    assert_eq!(lib.open_project(old)?.studio["writes"], json!(null));
+    // Reading again is what a project of Beta 12 needs.
+    lib.preview_update(old, &root)?;
+
+    let choose = |slot: &str| serde_json::from_value::<Studio>(json!({"slot":slot}));
+    let csv = |root: &Path| fs::read_to_string(root.join("ndata/names.csv")).unwrap();
+    let clean = csv(&root);
+    let vietnamese = "ja,en,ko\nヒカリ,Tên,히카리\nレオ,Tên,레오\n";
+    let trial = lib.build_trial(id, &root, tmp.path())?;
+    // A copy to play has the table, also when nothing is written there.
+    assert_eq!(csv(&trial), clean);
+    lib.configure(id, choose("en")?)?;
+    let trial = lib.build_trial(id, &root, tmp.path())?;
+    assert_eq!(csv(&trial), vietnamese);
+    assert_eq!(csv(&root), clean);
+    let patch = lib.package(id, "P1", "Bản đầu", true, false)?;
+    assert_eq!(
+        patch.tables().keys().collect::<Vec<_>>(),
+        ["ndata/names.csv"]
+    );
+    lib.native_patch(id, &root, "install", None)?;
+    assert_eq!(csv(&root), vietnamese);
+    lib.native_patch(id, &root, "remove", None)?;
+    assert_eq!(csv(&root), clean);
+    // A table that is gone matters only where it is written.
+    fs::remove_file(root.join("ndata/names.csv"))?;
+    let error = lib.build_trial(id, &root, tmp.path()).unwrap_err();
+    assert!(error.to_string().contains("ndata/names.csv"), "{error}");
+    lib.configure(id, choose("")?)?;
+    lib.build_trial(id, &root, tmp.path())?;
+    lib.configure(id, choose("en")?)?;
+    // Another build of the game has to be read first.
+    fs::write(root.join("ndata/names.csv"), "ja,en\nヒカリ,Light\n")?;
+    assert!(lib.build_trial(id, &root, tmp.path()).is_err());
+    assert!(lib.native_patch(id, &root, "install", None).is_err());
     Ok(())
 }
