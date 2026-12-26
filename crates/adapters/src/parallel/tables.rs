@@ -2,6 +2,7 @@
 //! folders: in data files named after a language, in the notes of the database
 //! and in tables that a plugin reads. No plugin is known here by its name. Both
 //! texts stand in the same place, and only the mark of the language differs.
+use super::cells::{self, Format, Table, Writes, INNER};
 use super::*;
 use std::collections::HashSet;
 
@@ -19,6 +20,12 @@ const OTHER: &str =
 const ORIGINAL: &str = " original orig source src text string message value default 原文 テキスト ";
 /// Files that supplied a language.
 pub type Sources = BTreeMap<String, BTreeSet<String>>;
+/// What a game has for other languages outside its language folders.
+#[derive(Default)]
+pub struct Found {
+    pub files: Sources,
+    pub writes: Writes,
+}
 
 fn tokens(name: &str) -> Vec<String> {
     let mut out = vec![String::new()];
@@ -65,7 +72,7 @@ fn plain(words: &[String]) -> String {
     }
 }
 /// The name without the mark of its language, and that language.
-fn split(name: &str) -> Option<(String, String)> {
+pub(super) fn split(name: &str) -> Option<(String, String)> {
     if name.len() > 80 {
         return None;
     }
@@ -110,11 +117,42 @@ fn asset(text: &str) -> bool {
         })
         && text.is_ascii()
 }
+/// A name that the game looks things up by. It reads no translation from there.
+fn identifier(text: &str) -> bool {
+    text.is_ascii() && text.contains('_') && !text.contains(' ')
+}
 
 struct Cell {
     lang: Option<String>,
     text: String,
     file: usize,
+    at: String,
+}
+/// Texts of the source by the place of their translation, by file and language.
+#[derive(Default)]
+struct Marks {
+    /// Languages with a folder. A translation can take the place of these.
+    slots: BTreeSet<String>,
+    /// SHA-256 of the files that can be written.
+    builds: Vec<Option<String>>,
+    cells: BTreeMap<String, BTreeMap<usize, BTreeMap<String, String>>>,
+    /// Languages with a text that is not the one of the source.
+    seen: BTreeSet<String>,
+}
+impl Marks {
+    fn put(&mut self, lang: &str, file: usize, at: &str, from: &str, text: &str) {
+        let known = self.builds.get(file).is_some_and(Option::is_some);
+        if known && self.slots.contains(lang) && !asset(text) && !identifier(text) {
+            if text != from {
+                self.seen.insert(lang.to_owned());
+            }
+            let files = self.cells.entry(lang.to_owned()).or_default();
+            let cells = files.entry(file).or_default();
+            cells
+                .entry(at.to_owned())
+                .or_insert_with(|| from.to_owned());
+        }
+    }
 }
 /// Text by language, or None where two tables do not agree.
 type Known = HashMap<String, BTreeMap<String, Option<(String, usize)>>>;
@@ -125,11 +163,19 @@ struct Tables<'a> {
     /// Texts of one place in all languages, by that place.
     places: HashMap<String, Vec<Cell>>,
     known: Known,
+    marks: Marks,
+}
+/// A key as a part of a JSON pointer.
+fn escaped(key: &str) -> String {
+    key.replace('~', "~0").replace('/', "~1")
 }
 /// Where a text stands in a table.
 #[derive(Clone, Default)]
 struct Spot {
+    /// The same for all languages.
     place: String,
+    /// The place in the file.
+    at: String,
     key: String,
     lang: Option<String>,
     file: usize,
@@ -140,6 +186,12 @@ impl Spot {
             place: format!("{}\u{1f}{name}", self.place),
             ..self.clone()
         }
+    }
+    fn step(&self, name: &str, key: &str) -> Self {
+        let mut next = self.inside(name);
+        next.at.push('/');
+        next.at.push_str(&escaped(key));
+        next
     }
 }
 impl Tables<'_> {
@@ -168,6 +220,7 @@ impl Tables<'_> {
             let key = tidy(&spot.key);
             if self.wanted.contains(&key) {
                 self.add(&key, lang, &text, spot.file);
+                self.marks.put(lang, spot.file, &spot.at, &key, &text);
             }
         } else if !self.wanted.contains(&text) {
             return;
@@ -179,6 +232,7 @@ impl Tables<'_> {
                 lang: spot.lang.clone(),
                 text,
                 file: spot.file,
+                at: spot.at.clone(),
             });
     }
     fn json(&mut self, spot: &Spot, v: &Value, nested: usize) {
@@ -186,7 +240,11 @@ impl Tables<'_> {
             Value::String(s) => {
                 let inner = s.trim_start().starts_with(['{', '[', '"']) && nested > 0;
                 match inner.then(|| serde_json::from_str::<Value>(s)) {
-                    Some(Ok(v)) => self.json(spot, &v, nested - 1),
+                    Some(Ok(v)) => {
+                        let mut next = spot.clone();
+                        next.at.push(INNER);
+                        self.json(&next, &v, nested - 1)
+                    }
                     _ => self.text(spot, s),
                 }
             }
@@ -196,7 +254,7 @@ impl Tables<'_> {
                         Some(id) => format!("#{id}"),
                         None => i.to_string(),
                     };
-                    self.json(&spot.inside(&place), item, nested);
+                    self.json(&spot.step(&place, &i.to_string()), item, nested);
                 }
             }
             Value::Object(items) => {
@@ -205,13 +263,13 @@ impl Tables<'_> {
                     // The text of the game can be the key of its translation.
                     let marked = split(key).filter(|_| !self.wanted.contains(&tidy(key)));
                     if let Some((rest, lang)) = marked {
-                        next = spot.inside(&rest);
+                        next = spot.step(&rest, key);
                         next.lang = Some(lang);
                         if rest != "*" {
                             next.key.clone_from(key);
                         }
                     } else {
-                        next = spot.inside(&plain(&tokens(key)));
+                        next = spot.step(&plain(&tokens(key)), key);
                         next.key.clone_from(key);
                     }
                     self.json(&next, item, nested);
@@ -221,15 +279,13 @@ impl Tables<'_> {
         }
     }
     fn rows(&mut self, spot: &Spot, text: &str, comma: u8) {
-        let mut reader = csv::ReaderBuilder::new()
-            .has_headers(false)
-            .flexible(true)
-            .delimiter(comma)
-            .from_reader(text.as_bytes());
-        let mut rows = reader.records().map_while(|r| r.ok());
-        let Some(head) = rows.next() else { return };
+        let all: Vec<Vec<String>> = cells::rows(text, comma)
+            .into_iter()
+            .map(|r| r.into_iter().map(|c| cells::unquote(&text[c])).collect())
+            .collect();
+        let Some(head) = all.first() else { return };
         let mut columns: Vec<(String, Option<String>)> = vec![];
-        for name in &head {
+        for name in head {
             let indonesian = name.trim().eq_ignore_ascii_case("id")
                 && columns.last().is_some_and(|c| c.1.is_some());
             let (mut place, lang) = match indonesian {
@@ -244,10 +300,11 @@ impl Tables<'_> {
         if columns.iter().all(|c| c.1.is_none()) {
             // Without names for the columns the file itself has the language.
             if spot.lang.is_some() {
-                for row in std::iter::once(head).chain(rows) {
-                    if let (Some(key), Some(text)) = (row.get(0), row.get(1)) {
+                for (n, row) in all.iter().enumerate() {
+                    if let [key, text, ..] = &row[..] {
                         let mut next = spot.inside(key);
-                        next.key = key.into();
+                        next.at = format!("{n},1");
+                        next.key.clone_from(key);
                         self.text(&next, text);
                     }
                 }
@@ -257,28 +314,29 @@ impl Tables<'_> {
         let own = columns
             .iter()
             .any(|(p, l)| p == "*" && l.as_ref().is_none_or(|l| alike(l, self.source)));
-        for (n, row) in rows.enumerate() {
+        for (n, row) in all.iter().enumerate().skip(1) {
             let line = spot.inside(&n.to_string());
             for (i, (text, (place, lang))) in row.iter().zip(&columns).enumerate() {
                 // The first column is the text of the game if no other is.
                 let first = i == 0 && lang.is_none() && !own;
                 let mut next = line.inside(if first { "*" } else { place });
                 next.lang.clone_from(lang);
+                next.at = format!("{n},{i}");
                 self.text(&next, text);
             }
         }
     }
     fn lines(&mut self, spot: &Spot, text: &str) {
-        for line in text.lines() {
-            let pair = line.split_once('\t').or_else(|| line.split_once('='));
-            if let Some((key, text)) = pair {
+        for (n, line) in text.lines().enumerate() {
+            if let Some((key, text)) = cells::pair(line) {
                 let mut next = spot.inside(key);
+                next.at = n.to_string();
                 next.key = key.into();
                 self.text(&next, text);
             }
         }
     }
-    fn finish(mut self) -> Known {
+    fn finish(mut self) -> (Known, Marks) {
         for cells in std::mem::take(&mut self.places).into_values() {
             for from in &cells {
                 // Before a project exists every language can be the source.
@@ -292,24 +350,15 @@ impl Tables<'_> {
                 for to in &cells {
                     if let Some(lang) = to.lang.as_ref().filter(|_| to.lang != from.lang) {
                         self.add(&from.text, lang, &to.text, to.file);
+                        self.marks.put(lang, to.file, &to.at, &from.text, &to.text);
                     }
                 }
             }
         }
-        self.known
+        (self.known, self.marks)
     }
 }
 
-fn decode(raw: &[u8]) -> Option<String> {
-    let text = match raw {
-        [0xff, 0xfe, ..] | [0xfe, 0xff, ..] => {
-            let (text, _, bad) = encoding_rs::UTF_16LE.decode(raw);
-            (!bad).then(|| text.into_owned())
-        }
-        _ => text::decode_ks(raw).ok(),
-    }?;
-    Some(text.trim_start_matches('\u{feff}').to_owned())
-}
 /// Files that can hold a table, as paths below the root.
 fn files(root: &Path, folders: &[(String, PathBuf)]) -> Vec<PathBuf> {
     let mut out = vec![];
@@ -351,23 +400,6 @@ fn files(root: &Path, folders: &[(String, PathBuf)]) -> Vec<PathBuf> {
         }
     }
     out.sort();
-    out
-}
-/// Tags such as `<name_en: Beans>` and `<Name EN>Beans</Name EN>`.
-fn tags(note: &str) -> Vec<(&str, &str)> {
-    let mut out = vec![];
-    let mut rest = note;
-    while let Some(at) = rest.find('<') {
-        rest = &rest[at + 1..];
-        let Some(end) = rest.find('>') else { break };
-        let tag = &rest[..end];
-        if let Some((name, text)) = tag.split_once(':') {
-            out.push((name.trim(), text.trim()));
-        } else if let Some(close) = rest[end + 1..].find(&format!("</{tag}>")) {
-            out.push((tag.trim(), rest[end + 1..][..close].trim()));
-        }
-        rest = &rest[end + 1..];
-    }
     out
 }
 /// The field of the database that the rest of a tag stands for.
@@ -441,7 +473,7 @@ fn boxes(entries: &[Entry]) -> Vec<Vec<usize>> {
     out
 }
 impl Reader<'_> {
-    pub fn attach(self, entries: &mut [Entry]) -> Sources {
+    pub fn attach(self, entries: &mut [Entry]) -> Found {
         let ids: HashMap<&str, usize> = entries
             .iter()
             .enumerate()
@@ -477,7 +509,21 @@ impl Reader<'_> {
             wanted: &wanted,
             places: HashMap::new(),
             known: HashMap::new(),
+            marks: Marks {
+                slots: self
+                    .folders
+                    .iter()
+                    .map(|(lang, _)| lang.clone())
+                    .filter(|lang| !alike(lang, self.source))
+                    .collect(),
+                ..Marks::default()
+            },
         };
+        let build = |raw: &[u8]| {
+            let digest = || format!("{:x}", Sha256::digest(raw));
+            cells::writable(raw).then(digest)
+        };
+        let mut copies: BTreeMap<(String, usize), String> = BTreeMap::new();
         let mut budget = TOTAL;
         for path in files(self.root, self.folders) {
             let Ok(rel) = path.strip_prefix(self.root) else {
@@ -488,11 +534,13 @@ impl Reader<'_> {
                 continue;
             }
             budget -= size;
-            let Some(text) = fs::read(&path).ok().and_then(|raw| decode(&raw)) else {
+            let Ok(raw) = fs::read(&path) else { continue };
+            let Some(text) = cells::decode(&raw) else {
                 continue;
             };
             let file = names.len();
             names.push(rel.to_string_lossy().replace('\\', "/"));
+            tables.marks.builds.push(build(&raw));
             let mut spot = Spot {
                 file,
                 ..Spot::default()
@@ -510,9 +558,8 @@ impl Reader<'_> {
                 };
                 base = name;
             }
-            let ending = path.extension().map(|e| e.to_string_lossy().to_lowercase());
-            match ending.as_deref() {
-                Some("json") => {
+            match cells::format(&names[file], &text) {
+                Some(Format::Json) => {
                     let Ok(other) = serde_json::from_str::<Value>(&text) else {
                         continue;
                     };
@@ -520,7 +567,11 @@ impl Reader<'_> {
                     let copy = own.get(&base).zip(spot.lang.as_ref());
                     if let Some((name, lang)) = copy {
                         if let Some(data) = (self.load)(self.root.join("data").join(name)) {
-                            for (id, line) in events::pair(name, &data, &other) {
+                            let lines = events::pair(name, &data, &other);
+                            if !lines.is_empty() && std::str::from_utf8(&raw).is_ok() {
+                                copies.insert((lang.clone(), file), format!("data/{name}"));
+                            }
+                            for (id, line) in lines {
                                 if let Some(i) = ids.get(id.as_str()) {
                                     plan.put(*i, lang, &line.text, line.loose, file);
                                 }
@@ -529,32 +580,25 @@ impl Reader<'_> {
                     }
                     tables.json(&spot, &other, NESTED);
                 }
-                Some("txt") => match text.lines().next() {
-                    Some(head) if head.split('\t').filter_map(split).count() > 1 => {
-                        tables.rows(&spot, &text, b'\t')
-                    }
-                    _ if spot.lang.is_some() => tables.lines(&spot, &text),
-                    _ => {}
-                },
-                _ => {
-                    let head = text.lines().next().unwrap_or_default();
-                    let count = |c: &u8| head.bytes().filter(|b| b == c).count();
-                    let comma = (*b",;\t").into_iter().max_by_key(count);
-                    tables.rows(&spot, &text, comma.unwrap_or(b','));
-                }
+                Some(Format::Rows(comma)) => tables.rows(&spot, &text, comma),
+                Some(Format::Lines) if spot.lang.is_some() => tables.lines(&spot, &text),
+                _ => {}
             }
         }
         let settings = self.root.join(plugins::FILE);
         if settings.metadata().is_ok_and(|m| m.len() <= LARGEST) {
             let raw = fs::read_to_string(settings).unwrap_or_default();
+            tables.marks.builds.push(build(raw.as_bytes()));
             let spot = Spot {
                 place: "plugins".into(),
                 file: names.len(),
                 ..Spot::default()
             };
             names.push(plugins::FILE.into());
-            for (i, p) in plugins::enabled(&raw).iter().enumerate() {
-                tables.json(&spot.inside(&i.to_string()), p, NESTED);
+            for (i, p) in &plugins::enabled(&raw) {
+                let mut spot = spot.inside(&i.to_string());
+                spot.at = format!("/{i}/parameters");
+                tables.json(&spot, p, NESTED);
             }
         }
         for name in own.values().filter(|n| !script::fields(n).is_empty()) {
@@ -563,8 +607,10 @@ impl Reader<'_> {
             };
             let file = names.len();
             names.push(format!("data/{name}"));
+            let raw = fs::read(self.root.join("data").join(name)).unwrap_or_default();
+            tables.marks.builds.push(build(&raw));
             for (n, item) in events::list(&data).iter().enumerate() {
-                let mut put = |label: &str, text: &str, sure: bool| {
+                let mut put = |label: &str, text: &str, sure: bool, at: String| {
                     let Some((rest, lang)) = split(label) else {
                         return;
                     };
@@ -572,19 +618,26 @@ impl Reader<'_> {
                     let id = place.map(|f| format!("data/{name}:/{n}/{f}"));
                     if let Some(i) = id.and_then(|id| ids.get(id.as_str())) {
                         plan.put(*i, &lang, text, rest == "*", file);
+                        // `<en:5>` may well be something else.
+                        if rest != "*" {
+                            let from = tidy(&entries[*i].text);
+                            tables.marks.put(&lang, file, &at, &from, text);
+                        }
                     }
                 };
                 for (label, value) in item.as_object().into_iter().flatten() {
                     if let Some(text) = value.as_str() {
-                        put(label, text, false);
+                        put(label, text, false, format!("/{n}/{}", escaped(label)));
                     }
                 }
-                for (label, text) in tags(item["note"].as_str().unwrap_or_default()) {
-                    put(label, text, true);
+                let note = item["note"].as_str().unwrap_or_default();
+                for (tag, (label, span)) in cells::tags(note).into_iter().enumerate() {
+                    let at = format!("/{n}/note{INNER}<{tag}");
+                    put(label, note[span].trim(), true, at);
                 }
             }
         }
-        let known = tables.finish();
+        let (known, marks) = tables.finish();
         let found = |text: &str| known.get(&tidy(text)).into_iter().flatten();
         for (text, lines) in &whole {
             for (lang, cell) in found(text) {
@@ -625,6 +678,43 @@ impl Reader<'_> {
             set(&mut entries[i], &lang, &text, loose);
             sources.entry(lang).or_default().insert(names[file].clone());
         }
-        sources
+        let mut writes = Writes::new();
+        for ((lang, file), name) in &copies {
+            let Some(build) = &marks.builds[*file] else {
+                continue;
+            };
+            let table = Table {
+                build: build.clone(),
+                copy: Some(name.clone()),
+                cells: BTreeMap::new(),
+            };
+            let files = writes.entry(lang.clone()).or_default();
+            files.insert(names[*file].clone(), table);
+        }
+        writes.retain(|lang, _| marks.slots.contains(lang));
+        for (lang, files) in marks.cells {
+            let files: Vec<_> = files
+                .into_iter()
+                .filter(|(file, _)| !copies.contains_key(&(lang.clone(), *file)))
+                .collect();
+            // One text of the source alone may be there by chance.
+            let count: usize = files.iter().map(|(_, cells)| cells.len()).sum();
+            if count < 2 && !marks.seen.contains(&lang) {
+                continue;
+            }
+            for (file, cells) in files {
+                let table = Table {
+                    build: marks.builds[file].clone().unwrap_or_default(),
+                    copy: None,
+                    cells,
+                };
+                let files = writes.entry(lang.clone()).or_default();
+                files.insert(names[file].clone(), table);
+            }
+        }
+        Found {
+            files: sources,
+            writes,
+        }
     }
 }

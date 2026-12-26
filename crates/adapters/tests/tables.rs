@@ -21,8 +21,10 @@ fn game(files: &[(&str, &str)]) -> Result<(tempfile::TempDir, Project, parallel:
         write(&root, file, text);
     }
     let mut p = extract(&root, "rpgmaker_mz", "ja", "vi")?;
-    let sources = parallel::attach(&root, &mut p.entries, "ja");
-    Ok((tmp, p, sources))
+    let found = parallel::attach(&root, &mut p.entries, "ja");
+    p.extra
+        .insert("language_writes".into(), json!(found.writes));
+    Ok((tmp, p, found.files))
 }
 /// The cell beside this text, with the way it was found.
 fn cell(p: &Project, text: &str, lang: &str) -> Option<(&'static str, String)> {
@@ -145,6 +147,58 @@ fn names_are_found_in_every_way_that_games_keep_them() -> Result<()> {
         // The languages are offered before the source language is chosen.
         let seen = language::inspect(&tmp.path().canonicalize()?, "rpgmaker_mz")?;
         assert_eq!(seen["localeCounts"]["en"], 3, "{way}: {seen}");
+        written(files)?;
+    }
+    Ok(())
+}
+const FOLDER: [(&str, &str); 2] = [
+    ("data_en/System.json", r#"{"gameTitle":"Quest"}"#),
+    ("data_en/Items.json", ITEMS),
+];
+/// A game whose folder for English has the Japanese names, with these files.
+/// The translation goes to every place that had the English text.
+fn written(files: &[(&str, &str)]) -> Result<()> {
+    let way = files[0].0;
+    let (tmp, mut p, _) = game(&[&FOLDER[..], files].concat())?;
+    let new = [
+        ("ナオルビーンズ", "Đậu \"chữa\", lành; 'tốt'"),
+        ("ＨＰを５０回復する", "Hồi máu"),
+        ("豆菓子", "Kẹo đậu"),
+    ];
+    for (text, vi) in new {
+        let e = p.entries.iter_mut().find(|e| e.text == text).unwrap();
+        e.translation = vi.into();
+    }
+    let root = tmp.path().canonicalize()?;
+    let all = parallel::filled(&p, "en")?;
+    assert!(!all.is_empty(), "{way}");
+    for (file, table) in &all {
+        let raw = fs::read(root.join(file))?;
+        let bytes = match &table.copy {
+            Some(name) => {
+                let rows = p.entries.iter().filter(|e| !e.translation.is_empty());
+                let rows = rows.map(|e| (e.id.clone(), e.translation.clone()));
+                let source = fs::read(root.join(name))?;
+                parallel::place(&p.engine, name, &source, &raw, &rows.collect())?.bytes
+            }
+            None => parallel::write(file, &raw, &table.cells)?,
+        };
+        assert_ne!(raw, bytes, "{way}");
+        // Nothing but the English text is gone.
+        let (old, now) = (String::from_utf8(raw)?, String::from_utf8(bytes.clone())?);
+        for word in ["Healing Beans", "Restores 50 HP", "Bean Candy"] {
+            assert!(!now.contains(word), "{way}: {now}");
+        }
+        for (text, _) in new {
+            assert_eq!(old.matches(text).count(), now.matches(text).count());
+        }
+        assert_eq!(old.lines().count(), now.lines().count());
+        fs::write(root.join(file), bytes)?;
+    }
+    let mut again = extract(&root, "rpgmaker_mz", "ja", "vi")?;
+    parallel::attach(&root, &mut again.entries, "ja");
+    for (text, vi) in new {
+        assert_eq!(cell(&again, text, "en"), sure(vi), "{way}: {text}");
     }
     Ok(())
 }
@@ -255,7 +309,7 @@ fn words_in_the_text_are_no_language() -> Result<()> {
         json!({"Go to it":{"fr":"Vas-y"},"Name EN":{"fr":"Nom"},"De Luxe":{"fr":"Luxe"}});
     write(&root, "data/names.json", table.to_string());
     let mut p = extract(&root, "rpgmaker_mz", "en", "vi")?;
-    let sources = parallel::attach(&root, &mut p.entries, "en");
+    let sources = parallel::attach(&root, &mut p.entries, "en").files;
     assert_eq!(json!(sources), json!({"fr":["data/names.json"]}));
     for (text, other) in [
         ("Go to it", "Vas-y"),
@@ -263,6 +317,119 @@ fn words_in_the_text_are_no_language() -> Result<()> {
         ("De Luxe", "Luxe"),
     ] {
         assert_eq!(cell(&p, text, "fr"), sure(other));
+    }
+    Ok(())
+}
+
+/// The bytes around a text stay, whatever the file is like.
+#[test]
+fn a_table_keeps_its_own_form() -> Result<()> {
+    let set = |file: &str, raw: &[u8], cells: &[(&str, &str)]| {
+        let cells = cells.iter().map(|(a, b)| (a.to_string(), b.to_string()));
+        parallel::write(file, raw, &cells.collect())
+    };
+    let csv = "\u{feff}ja;en;ko\r\n\r\n豆; Bean ;콩\r\n\"a;\"\"b\"\"\";\"x\ny\";";
+    let out = set(
+        "t.csv",
+        csv.as_bytes(),
+        &[("1,1", "Đậu; \"to\""), ("2,1", "một\nhai")],
+    )?;
+    assert_eq!(
+        String::from_utf8(out)?,
+        "\u{feff}ja;en;ko\r\n\r\n豆;\" Đậu; \"\"to\"\" \";콩\r\n\"a;\"\"b\"\"\";\"một\nhai\";"
+    );
+    for (mark, units) in [
+        ([0xff, 0xfe], u16::to_le_bytes as fn(u16) -> [u8; 2]),
+        ([0xfe, 0xff], u16::to_be_bytes),
+    ] {
+        let wide = |s: &str| {
+            let letters: Vec<u8> = s.encode_utf16().flat_map(units).collect();
+            [&mark[..], &letters].concat()
+        };
+        let out = set(
+            "en.txt",
+            &wide("a=Bean\r\nb\tPea \r\n"),
+            &[("1", "Đỗ\nxanh")],
+        )?;
+        assert_eq!(out, wide("a=Bean\r\nb\tĐỗ xanh \r\n"));
+    }
+    let nested = "{ \"b\" : \"{\\\"en\\\": \\\"\\\\\\\"Bean\\\\\\\"\\\"}\", \"n\": 1.50 }\n";
+    let deep = "/b\u{1f}/en\u{1f}";
+    let out = String::from_utf8(set("a.json", nested.as_bytes(), &[(deep, "Đậu \"x\"")])?)?;
+    assert!(out.starts_with("{ \"b\" : \"{") && out.ends_with("\", \"n\": 1.50 }\n"));
+    let doc: Value = serde_json::from_str(&out)?;
+    let doc: Value = serde_json::from_str(doc["b"].as_str().unwrap())?;
+    let text: String = serde_json::from_str(doc["en"].as_str().unwrap())?;
+    assert_eq!(text, "Đậu \"x\"");
+    // Nothing is written where the text is not.
+    let (sjis, _, _) = encoding_rs::SHIFT_JIS.encode("豆,Bean");
+    assert!(set("t.csv", &sjis, &[("0,1", "Đậu")]).is_err());
+    assert!(set("t.csv", b"a,b", &[("4,1", "x")]).is_err());
+    assert!(set("t.json", b"{\"a\":1}", &[("/a", "x")]).is_err());
+    assert!(set("en.txt", b"a=b", &[("7", "x")]).is_err());
+    let settings = b"var $plugins =\n[{\"name\":\"L\",\"parameters\":{\"en\":\"Bean\"}}];";
+    assert!(set("js/plugins.js", settings, &[("/0/name", "x")]).is_err());
+    let out = set("js/plugins.js", settings, &[("/0/parameters/en", "Đậu")])?;
+    assert_eq!(
+        String::from_utf8(out)?,
+        String::from_utf8(settings.to_vec())?.replace("Bean", "Đậu")
+    );
+    Ok(())
+}
+
+/// Which text goes where, when a place is not simply a name.
+#[test]
+fn messages_and_doubtful_places() -> Result<()> {
+    let say = |t: &str| json!({"code":401,"indent":0,"parameters":[t]});
+    let head = json!({"code":101,"indent":0,"parameters":["",0,0,2,""]});
+    let map = json!({"displayName":"","events":[null,{"id":1,"pages":[{"conditions":{},"list":[
+        head, say("おはよう。"), say("いい天気だね。"), head, say("これは"), say("話だ。"),
+    ]}]}]});
+    let table = "Original,en\n\"おはよう。\nいい天気だね。\",\"Good morning.\nNice weather.\"\n\"これは\n話だ。\",A story.\n豆菓子,bean_candy\nナオルビーンズ,ナオルビーンズ\n";
+    let note = ITEMS.replacen(r#""note":"""#, r#""note":"<en:5><desc en: Restores>""#, 1);
+    let (_tmp, mut p, _) = game(
+        &[
+            &FOLDER[..],
+            &[
+                ("data/Map001.json", &map.to_string()),
+                ("t.csv", table),
+                ("data/Items.json", &note),
+            ],
+        ]
+        .concat(),
+    )?;
+    for e in &mut p.entries {
+        e.translation = match e.text.as_str() {
+            "おはよう。" => "Chào buổi sáng.",
+            "いい天気だね。" => "Trời đẹp nhỉ.",
+            "これは" => "Đây là",
+            "ナオルビーンズ" => "Đậu",
+            "豆菓子" => "Kẹo",
+            "ＨＰを５０回復する" => "Hồi 50 HP",
+            _ => "",
+        }
+        .into();
+    }
+    let all = parallel::filled(&p, "en")?;
+    // The second message is not translated in full, "bean_candy" is no name.
+    assert_eq!(
+        json!(all["t.csv"].cells),
+        json!({"1,1":"Chào buổi sáng.\nTrời đẹp nhỉ.","4,1":"Đậu"})
+    );
+    // `<en:5>` can be anything.
+    assert_eq!(
+        json!(all["data/Items.json"].cells),
+        json!({"/1/note\u{1f}<1":"Hồi 50 HP"})
+    );
+    assert!(parallel::filled(&p, "ko")?.is_empty());
+
+    // One text is enough where it is translated, not where it may be a chance.
+    for (line, count) in [("豆菓子,Sweets", 1), ("豆菓子,豆菓子", 0)] {
+        let table = format!("ja,en\n{line}\n");
+        let (_tmp, p, _) = game(&[&FOLDER[..], &[("t.csv", &table)]].concat())?;
+        let writes = &p.extra["language_writes"];
+        let found = writes["en"].as_object().map_or(0, |files| files.len());
+        assert_eq!(found, count, "{line}");
     }
     Ok(())
 }

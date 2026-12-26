@@ -101,6 +101,18 @@ impl Library {
         let native_patch = can_patch(&project);
         let folders = project.extra.get("language_folders").cloned();
         let tables = project.extra.get("language_tables").cloned();
+        let writes = project.extra.get("language_writes").map_or_else(
+            Default::default,
+            |all| -> serde_json::Value {
+                let names = |v: &serde_json::Value| -> Vec<String> {
+                    let files = v.as_object().into_iter().flatten();
+                    files.map(|(name, _)| name.clone()).collect()
+                };
+                let all = all.as_object().into_iter().flatten();
+                all.map(|(lang, files)| (lang.clone(), names(files)))
+                    .collect()
+            },
+        );
         let mut entries = project.entries;
         let mut studio = self.studio(id, &entries)?;
         // Folders that the game reads for its languages, by language.
@@ -112,6 +124,8 @@ impl Library {
             .collect();
         // Other files with text in these languages. Absent before Beta 12.
         studio["tables"] = tables.unwrap_or_default();
+        // Those that take the translation. Absent before Beta 13.
+        studio["writes"] = writes;
         let tree = progress(&entries);
         let mut issues: BTreeMap<String, usize> = BTreeMap::new();
         let notices = editor::redact(&self.0.engine(id)?, &mut entries);
@@ -394,9 +408,12 @@ impl Library {
 
 /// Adds the other languages of an MV/MZ game, and where they were found.
 fn languages(root: &Path, p: &mut localize_core::Project) {
-    let tables = localize_adapters::parallel::attach(root, &mut p.entries, &p.source_lang);
+    let found = localize_adapters::parallel::attach(root, &mut p.entries, &p.source_lang);
     p.extra
-        .insert("language_tables".into(), serde_json::json!(tables));
+        .insert("language_tables".into(), serde_json::json!(found.files));
+    // Where the translation goes in these files, for the languages it can replace.
+    p.extra
+        .insert("language_writes".into(), serde_json::json!(found.writes));
 }
 fn supports_patch(engine: &str) -> bool {
     localize_adapters::extended::supports(engine) || matches!(engine, "renpy" | "tyrano" | "unity")

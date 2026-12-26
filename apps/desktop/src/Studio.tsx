@@ -90,6 +90,8 @@ export type StudioData = {
   folders?: Record<string, string>;
   /** Other files with text in these languages. Null before Beta 12. */
   tables?: Record<string, string[]> | null;
+  /** Those that take the translation as well, by language. Null before Beta 13. */
+  writes?: Record<string, string[]> | null;
   locales?: string[];
   columns: {
     id: string;

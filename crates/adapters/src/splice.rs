@@ -61,7 +61,7 @@ pub fn patch(input: &str, rows: &[&Entry]) -> Result<String> {
     Ok(out)
 }
 /// Put new text in place of parts that do not overlap.
-fn apply(input: &str, mut parts: Vec<(usize, usize, String)>) -> String {
+pub(super) fn apply(input: &str, mut parts: Vec<(usize, usize, String)>) -> String {
     parts.sort_by_key(|x| x.0);
     let mut out = String::with_capacity(input.len());
     let mut cursor = 0;

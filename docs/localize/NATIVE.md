@@ -140,7 +140,7 @@ Nhiều game để nguyên tên nhân vật và vật phẩm trong `data_en`, c�
 - Bảng chứa cả hộp thoại được chia về từng dòng. Số dòng khác nhau thì có dấu ≈. Thẻ chỉ ghi ngôn ngữ như `<en:Beans>` cũng có dấu ≈, vì không rõ là tên hay mô tả.
 - Ngôn ngữ không có thư mục riêng phải khớp ít nhất hai câu mới thành cột.
 - Nút hình chữ dịch cạnh tên tệp ghi rõ chữ được lấy thêm từ tệp nào.
-- Chỉ đọc. Bản dịch chưa được ghi vào các tệp này, nên khi cài thay cho một ngôn ngữ, những tên game lấy từ đó có thể vẫn hiện chữ cũ. **Quản lý bản dịch** báo trước điều này.
+- Khi [cài bản dịch thay cho một ngôn ngữ](#cài-bản-dịch-thay-cho-một-ngôn-ngữ-của-game), bản dịch được ghi vào cả những chỗ này, xem mục đó. Tệp Shift JIS chỉ được đọc, vì mã này không có chữ Việt.
 - Giới hạn 4.096 tệp, 16 MB mỗi tệp, 96 MB tổng cộng. Không vào thư mục ảnh, âm thanh, font và save. Không đọc YAML, JavaScript ngoài `plugins.js`, cơ sở dữ liệu nhị phân và tệp mã hóa.
 - Đã thử 18 cách cất chữ trên dữ liệu tự tạo. Một game MZ tự tạo 39.404 mục với hai bảng CSV đọc hết trong 1,9 giây trên Linux, bản dựng release. Chưa thử game thương mại.
 
@@ -158,12 +158,16 @@ Khi chữ thấy lúc chơi không có trong dự án, bấm nút hình chữ d�
 
 Game có `data_en`, `data_ko`… thường đọc thư mục của ngôn ngữ đang chọn. Bản dịch cài vào `data` khi đó không hiện ra. Trong **Quản lý bản dịch** hoặc **Đóng gói**, chọn ngôn ngữ ở ô **Hiện bản dịch khi game chạy bằng**. Lựa chọn được lưu theo dự án và áp dụng cho cả cài tại chỗ, gói ZIP và **Dựng bản thử**.
 
-- Chỉ tệp trong thư mục đã chọn bị đổi. `data` và các ngôn ngữ khác giữ nguyên từng byte. Gỡ bản dịch trả lại tệp cũ.
+- Thư mục đã chọn và các [bảng chữ ngoài thư mục](#chữ-nằm-ngoài-thư-mục-ngôn-ngữ) của ngôn ngữ đó bị đổi. Trong các bảng, chỉ đúng ô của ngôn ngữ đã chọn được thay, mọi byte khác giữ nguyên. Chữ gốc và các ngôn ngữ khác không đổi. Gỡ bản dịch trả lại tệp cũ.
+- Ô trong bảng lấy bản dịch của câu gốc giống hệt trong dự án. Một câu gốc có nhiều bản dịch thì lấy bản dùng nhiều nhất. Hộp thoại chỉ được ghi khi mọi dòng đã dịch. Câu chưa dịch giữ chữ sẵn có của game.
+- Không ghi vào ô trông như tên tệp hoặc mã, ví dụ `bean.png`, `bean_candy`, và thẻ chỉ có ngôn ngữ như `<en:5>`. Bộ nhận dạng dựa vào cấu trúc nên có thể nhầm mã một từ là tên. Hãy thử trên bản sao, và gỡ bản dịch nếu game lỗi.
 - Tệp của ngôn ngữ đó giữ logic, tranh và cách trình bày JSON của nó. Câu chưa dịch giữ chữ sẵn có của game. Hộp thoại chia dòng khác nguyên văn thì lấy cách chia dòng của nguyên văn.
 - Câu không có chỗ tương ứng, ví dụ bản tiếng Anh bỏ hẳn một hộp thoại hoặc thiếu tệp, được đếm và báo sau khi cài. Game giữ chữ cũ ở đó.
-- Gói ZIP so SHA-256 của cả thư mục ngôn ngữ trên máy người chơi. Khác bản đã quét thì dừng, chưa ghi gì.
+- Gói ZIP so SHA-256 của cả thư mục ngôn ngữ và từng bảng chữ trên máy người chơi. Khác bản đã quét thì dừng, chưa ghi gì.
 - Không dùng cùng nút chuyển ngôn ngữ của Kenrori, vì game đã có chỗ chọn ngôn ngữ.
-- Dự án tạo từ Beta 10 trở về trước cần **Cập nhật game** một lần để có danh sách thư mục.
+- Dự án tạo từ Beta 10 trở về trước cần **Cập nhật game** một lần để có danh sách thư mục. Dự án từ Beta 12 trở về trước cần làm vậy để ghi được vào các bảng chữ.
+- Game chỉ có bảng chữ mà không có thư mục riêng cho ngôn ngữ thì chưa chọn được ngôn ngữ đó để thay.
+- Đã thử ghi rồi đọc lại đủ 18 cách cất chữ trên dữ liệu tự tạo, cả khi bị ngắt giữa chừng. Một game MZ tự tạo 44.401 câu với hai bảng CSV được cài và gỡ, sau khi gỡ mọi tệp giống hệt bản gốc. Chưa thử game thương mại.
 
 Từ thay đổi này, MV/MZ có **Quản lý bản dịch** để cài, sửa và gỡ ngay trong ứng dụng như các engine khác. **Dựng bản thử** chép thêm các thư mục ngôn ngữ.
 

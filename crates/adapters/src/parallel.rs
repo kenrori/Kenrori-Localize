@@ -2,11 +2,13 @@
 use super::*;
 use localize_core::{shipped, Shipped};
 use std::collections::{BTreeSet, HashMap};
+mod cells;
 mod events;
 mod place;
 mod tables;
+pub use cells::{filled, write, Table, Writes};
 pub use place::{place, Placed};
-pub use tables::Sources;
+pub use tables::{Found, Sources};
 pub(crate) fn locale(s: &str) -> Option<String> {
     let normalized = s.replace('_', "-");
     let mut parts = normalized.split('-');
@@ -167,7 +169,7 @@ fn set(e: &mut Entry, lang: &str, text: &str, loose: bool) {
 }
 /// Adds the languages that come with the game to its lines. Returns the files
 /// outside the language folders that had text for them.
-pub fn attach(root: &Path, entries: &mut [Entry], source: &str) -> Sources {
+pub fn attach(root: &Path, entries: &mut [Entry], source: &str) -> Found {
     let mut files: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, e) in entries.iter().enumerate() {
         files.entry(e.file.clone()).or_default().push(i);

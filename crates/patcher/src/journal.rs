@@ -103,6 +103,9 @@ fn translate(
     original: &[u8],
     source: &impl Fn(&str) -> Result<Vec<u8>>,
 ) -> Result<(Vec<u8>, Vec<String>)> {
+    if let Some((p, table)) = p.and_then(|p| Some((p, p.tables.get(name)?))) {
+        return Ok((tabled(p, name, table, original, source)?, vec![]));
+    }
     let slot = p.and_then(Patch::slot).filter(|_| name != "js/plugins.js");
     let (Some(p), Some(slot)) = (p, slot) else {
         return Ok((whole(p, name, original, source)?, vec![]));
@@ -118,6 +121,32 @@ fn translate(
     }
     let done = parallel::place(&p.engine, &file, &source(&file)?, original, &edits)?;
     Ok((done.bytes, done.missing))
+}
+/// A file outside the folder of the language. Lines of a copy that have no
+/// place in it are no loss, they are in the folder too.
+fn tabled(
+    p: &Patch,
+    name: &str,
+    table: &Table,
+    original: &[u8],
+    source: &impl Fn(&str) -> Result<Vec<u8>>,
+) -> Result<Vec<u8>> {
+    if hash(original) != table.build {
+        return Err(format!(
+            "Tệp {name} đã khác lúc quét. Bấm Cập nhật game rồi thử lại, hoặc dùng đúng bản game."
+        )
+        .into());
+    }
+    if let Some(file) = &table.copy {
+        let edits = lines(p, file);
+        return Ok(parallel::place(&p.engine, file, &source(file)?, original, &edits)?.bytes);
+    }
+    let bytes = parallel::write(name, original, &table.cells)?;
+    if name == "js/plugins.js" {
+        whole(Some(p), name, &bytes, source)
+    } else {
+        Ok(bytes)
+    }
 }
 fn whole(
     p: Option<&Patch>,
@@ -267,7 +296,7 @@ fn data_file(name: &str) -> bool {
         && name.ends_with(".json")
 }
 fn member(root: &Path, name: &str) -> Result<PathBuf> {
-    if name != "js/plugins.js" && !data_file(name) {
+    if name != "js/plugins.js" && !data_file(name) && !table_file(name) {
         return Err(CONFLICT.into());
     }
     Ok(root.join(name))
@@ -340,7 +369,13 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<usize> {
         let rest = name.strip_prefix("data/");
         rest.is_some_and(|n| n.ends_with(".json") && !n.contains(['/', '\\', ':']))
     };
-    // Only folders that this game has for a language are ever written to.
+    let mut tables: BTreeSet<String> = [s.current.as_ref(), pending, target]
+        .into_iter()
+        .flatten()
+        .flat_map(|p| p.tables.keys().cloned())
+        .collect();
+    // Only folders that this game has for a language are ever written to, and
+    // the tables that a package names, if they are the files that were read.
     let foreign = |f: &String| f != "js/plugins.js" && !plain(f);
     let mut slots = BTreeMap::new();
     let used = |p: Option<&Patch>| p.is_some_and(|p| p.slot().is_some());
@@ -349,6 +384,17 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<usize> {
             slots.insert(slot.folder, listing);
         }
     }
+    // Written by an earlier package that this one does not know any more.
+    let inside = |f: &String| {
+        let folder = f.rsplit_once('/').map(|v| v.0);
+        folder.is_some_and(|f| slots.contains_key(f))
+    };
+    tables.extend(
+        files
+            .iter()
+            .filter(|f| !plain(f) && !inside(f) && table_file(f))
+            .cloned(),
+    );
     let foreign = |name: &str| {
         let (folder, file) = name.rsplit_once('/')?;
         let listing: &parallel::Listing = slots.get(folder)?;
@@ -368,6 +414,7 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<usize> {
         if p.switchable || p.font.is_some() {
             files.insert("js/plugins.js".into());
         }
+        files.extend(p.tables.keys().cloned());
         for id in p.edits.keys() {
             let (name, _) = id.split_once(':').ok_or(CONFLICT)?;
             if name != "js/plugins.js" && !plain(name) {
@@ -419,6 +466,7 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<usize> {
     let known = |file: &str| {
         items.contains_key(file) && (file == "js/plugins.js" || plain(file))
             || foreign(file).is_some()
+            || tables.contains(file) && table_file(file)
     };
     let mut listings = slots.clone();
     let source = |file: &str| -> Result<Vec<u8>> {
@@ -440,6 +488,9 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<usize> {
             return Err(CONFLICT.into());
         }
         let path = root.join(&file);
+        if tables.contains(&file) && !path.is_file() {
+            return Err(format!("Không thấy tệp {file}. Chọn đúng bản game đã quét.").into());
+        }
         if path.metadata()?.permissions().readonly()
             || path
                 .parent()
@@ -503,7 +554,7 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<usize> {
             return Err(CONFLICT.into());
         }
     }
-    if !repair && target.is_some_and(|p| missing == p.edits.len()) {
+    if !repair && target.is_some_and(|p| missing == p.edits.len() && p.tables.is_empty()) {
         return Err("Không câu nào có chỗ trong ngôn ngữ đã chọn. Chọn ngôn ngữ khác.".into());
     }
     let next = target.cloned();
@@ -624,30 +675,40 @@ mod tests {
             ("data/Items.json", r#"[{"name":"Gem"}]"#),
             ("data_de/System.json", r#"{"gameTitle":"Spiel"}"#),
             ("data_de/Items.json", r#"[{"name":"Stein"}]"#),
+            ("names.csv", "en,de\nGem,Juwel\nGame,Spiel\n"),
         ] {
             let path = root.join(file);
             fs::create_dir_all(path.parent().unwrap())?;
             fs::write(path, text)?;
         }
         let mut p = localize_adapters::extract(root, "rpgmaker_mv", "en", "vi")?;
+        let found = parallel::attach(root, &mut p.entries, "en");
+        p.extra
+            .insert("language_writes".into(), json!(found.writes));
         for row in &mut p.entries {
             row.translation = "Một".into();
         }
         let plain = create(&p, "P1", "Bản đầu", true)?;
         let folder = p.extra["language_folders"]["de"].clone();
-        let german = plain.clone().with_slot(serde_json::from_value(folder)?)?;
+        let german = plain
+            .clone()
+            .with_slot(serde_json::from_value(folder)?)?
+            .with_tables(parallel::filled(&p, "de")?)?;
+        assert_eq!(german.tables().len(), 1);
         let all =
             ["data", "data_de"].map(|d| [format!("{d}/System.json"), format!("{d}/Items.json")]);
         let read = || {
             all.concat()
                 .iter()
+                .map(String::as_str)
+                .chain(["names.csv"])
                 .map(|f| fs::read_to_string(root.join(f)).unwrap())
                 .collect::<Vec<_>>()
         };
         let clean = read();
         install(root, &plain)?;
         let before = read();
-        for stop in 0..4 {
+        for stop in 0..5 {
             assert!(run(root, Op::Install(&german), u64::MAX, Some(stop)).is_err());
             assert_eq!(status(root)?["pending"], true);
             repair(root)?;
