@@ -1363,6 +1363,12 @@ kbd svg {
   position: relative;
   flex: none;
 }
+.locale-files span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .locale-list {
   position: absolute;
   z-index: 20;

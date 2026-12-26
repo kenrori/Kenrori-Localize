@@ -109,7 +109,12 @@ Heal 100 HP[p]"##,
     let village = samples.join("Làng đa ngữ");
     fs::create_dir_all(village.join("js"))?;
     fs::write(village.join("js/rmmz_core.js"), "")?;
-    let bean = json!([null,{"id":1,"name":"ナオルビーンズ","description":"ＨＰを５０回復する豆菓子","note":""}]);
+    let bean = json!([null,{"id":1,"name":"ナオルビーンズ","description":"ＨＰを５０回復する豆菓子","note":""},{"id":2,"name":"豆の杖","description":"","note":""}]);
+    fs::create_dir_all(village.join("ndata"))?;
+    fs::write(
+        village.join("ndata/items.csv"),
+        "ja,en\n豆の杖,Bean Staff\n",
+    )?;
     for (folder, title, chief, hero, talk) in [
         (
             "data",

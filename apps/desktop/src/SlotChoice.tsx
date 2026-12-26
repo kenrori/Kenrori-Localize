@@ -31,6 +31,8 @@ export function SlotChoice({
       </div>
     ) : null;
   const slot = studio.settings.slot ?? "";
+  const inside = name(slot).replace(/^T/, "t");
+  const elsewhere = (slot && studio.tables?.[slot]) || [];
   async function change(slot: string) {
     lock(true);
     report("");
@@ -65,6 +67,13 @@ export function SlotChoice({
           ? `Để game ở ${name(slot)} thì thấy bản dịch. Câu chưa dịch giữ chữ sẵn có của game. Các ngôn ngữ khác không đổi.`
           : "Game có thư mục riêng cho từng ngôn ngữ. Hãy chọn đúng ngôn ngữ đang dùng trong game hoặc trên Steam, nếu không sẽ không thấy bản dịch."}
       </small>
+      {!!elsewhere.length && (
+        <small>
+          Game còn cất một số chữ {inside} ở {elsewhere.slice(0, 3).join(", ")}
+          {elsewhere.length > 3 && ` và ${elsewhere.length - 3} tệp khác`}. App chỉ đọc các tệp
+          này, chưa ghi vào, nên những tên đó có thể vẫn hiện {inside} trong game.
+        </small>
+      )}
       {error && <small role="alert">{error}</small>}
     </div>
   );

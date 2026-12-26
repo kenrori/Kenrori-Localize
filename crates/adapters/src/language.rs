@@ -220,7 +220,7 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
             crate::parallel::renpy(root, &mut project.entries, "und")
         }
         if matches!(engine, "rpgmaker_mv" | "rpgmaker_mz") {
-            crate::parallel::attach(root, &mut project.entries, "und")
+            crate::parallel::attach(root, &mut project.entries, "und");
         }
         for e in &project.entries {
             probe.classify(&e.file, if e.skip { "technical" } else { &e.kind });

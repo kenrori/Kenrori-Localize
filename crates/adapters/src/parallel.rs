@@ -4,7 +4,9 @@ use localize_core::{shipped, Shipped};
 use std::collections::{BTreeSet, HashMap};
 mod events;
 mod place;
+mod tables;
 pub use place::{place, Placed};
+pub use tables::Sources;
 pub(crate) fn locale(s: &str) -> Option<String> {
     let normalized = s.replace('_', "-");
     let mut parts = normalized.split('-');
@@ -145,7 +147,27 @@ pub fn slots(root: &Path) -> Result<BTreeMap<String, (Slot, Listing)>> {
 }
 /// What all languages of a game may take together.
 const TOTAL: u64 = 1 << 30;
-pub fn attach(root: &Path, entries: &mut [Entry], source: &str) {
+fn set(e: &mut Entry, lang: &str, text: &str, loose: bool) {
+    let field = if loose {
+        "parallel_loose"
+    } else if shipped("", lang, &e.text, text) == Shipped::Differs {
+        "parallel_warning"
+    } else {
+        "parallel"
+    };
+    for key in ["parallel", "parallel_loose", "parallel_warning"] {
+        if let Some(all) = e.extra.get_mut(key).and_then(Value::as_object_mut) {
+            all.remove(lang);
+            if all.is_empty() {
+                e.extra.remove(key);
+            }
+        }
+    }
+    e.extra.entry(field.into()).or_insert_with(|| json!({}))[lang] = json!(text);
+}
+/// Adds the languages that come with the game to its lines. Returns the files
+/// outside the language folders that had text for them.
+pub fn attach(root: &Path, entries: &mut [Entry], source: &str) -> Sources {
     let mut files: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, e) in entries.iter().enumerate() {
         files.entry(e.file.clone()).or_default().push(i);
@@ -187,17 +209,17 @@ pub fn attach(root: &Path, entries: &mut [Entry], source: &str) {
                 let Some(line) = lines.remove(&e.id) else {
                     continue;
                 };
-                let field = if line.loose {
-                    "parallel_loose"
-                } else if shipped("", lang, &e.text, &line.text) == Shipped::Differs {
-                    "parallel_warning"
-                } else {
-                    "parallel"
-                };
-                e.extra.entry(field.into()).or_insert_with(|| json!({}))[lang] = json!(line.text);
+                set(e, lang, &line.text, line.loose);
             }
         }
     }
+    tables::Reader {
+        root,
+        source,
+        folders: &folders,
+        load: &mut load,
+    }
+    .attach(entries)
 }
 
 /// Code of a folder or of a language name used by "translate <language>". Many

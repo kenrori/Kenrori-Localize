@@ -8,6 +8,7 @@ mod objects;
 mod prose;
 mod tables;
 use prose::{noise, readable, Origin};
+pub(crate) use tables::code as language;
 
 pub fn data_dir(root: &Path) -> Result<PathBuf> {
     let mut dirs = unity_data(root)?;

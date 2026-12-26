@@ -21,7 +21,7 @@ pub(super) struct Store {
 }
 
 /// Normalised language code from a code or an English language name.
-pub(super) fn code(label: &str) -> Option<String> {
+pub(crate) fn code(label: &str) -> Option<String> {
     let label = label.trim();
     let lower = label.replace('_', "-").to_ascii_lowercase();
     let known = match lower.as_str() {

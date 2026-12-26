@@ -8,7 +8,7 @@ fn map(name: &str) -> bool {
         .and_then(|v| v.strip_suffix(".json"))
         .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
 }
-fn fields(name: &str) -> &'static [&'static str] {
+pub(crate) fn fields(name: &str) -> &'static [&'static str] {
     match name {
         "Quests.json" | "Missions.json" | "Journal.json" | "CustomItems.json" => &[
             "name",

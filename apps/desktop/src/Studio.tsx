@@ -88,6 +88,8 @@ export type StudioData = {
   settings: Settings;
   /** Folders of an MV/MZ game that hold its languages, by language. */
   folders?: Record<string, string>;
+  /** Other files with text in these languages. Null before Beta 12. */
+  tables?: Record<string, string[]> | null;
   locales?: string[];
   columns: {
     id: string;
