@@ -5,7 +5,7 @@ use super::*;
 use flate2::read::ZlibDecoder;
 use regex::Regex;
 use std::{
-    collections::{BTreeSet, HashMap},
+    collections::BTreeSet,
     io::{Read, Seek, SeekFrom},
     sync::LazyLock,
 };
@@ -931,47 +931,6 @@ pub(super) fn python(body: &str) -> String {
             }
             Some(c) => out.extend(['\\', c]),
             None => out.push('\\'),
-        }
-    }
-    out
-}
-
-/// Every language shipped as compiled scripts: its strings and its dialogue blocks.
-#[derive(Default)]
-pub(crate) struct Language {
-    /// None marks a string with two different translations.
-    pub strings: HashMap<String, Option<String>>,
-    pub blocks: HashMap<String, Vec<String>>,
-}
-pub(crate) fn languages(root: &Path) -> BTreeMap<String, Language> {
-    let mut out = BTreeMap::<String, Language>::new();
-    let mut budget = 64u64 << 20;
-    for script in list(root).unwrap_or_default().scripts {
-        if script.language().is_none_or(|l| l == "None") {
-            continue;
-        }
-        let Ok(raw) = script.read() else { continue };
-        let Some(left) = budget.checked_sub(raw.len() as u64) else {
-            break;
-        };
-        budget = left;
-        let Ok(text) = parse(&script.name, &raw) else {
-            continue;
-        };
-        for (language, old, new) in text.strings {
-            out.entry(language)
-                .or_default()
-                .strings
-                .entry(old)
-                .and_modify(|v| {
-                    if v.as_ref() != Some(&new) {
-                        *v = None
-                    }
-                })
-                .or_insert(Some(new.clone()));
-        }
-        for (language, id, lines) in text.blocks {
-            out.entry(language).or_default().blocks.insert(id, lines);
         }
     }
     out

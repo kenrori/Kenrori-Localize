@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { FolderSearch, Languages } from "lucide-react";
 import type { Project, View } from "./App";
 import { GameSearch } from "./GameSearch";
-import { languages } from "./Language";
+import { languageName } from "./Language";
 import { CoverageNote } from "./Studio";
 
 /** Show or hide the languages shipped with the game beside the source text. */
@@ -40,6 +40,7 @@ export function LocaleMenu({
     };
   }, [open]);
   const studio = view.studio;
+  const { edition, unshipped = 0 } = studio ?? {};
   const locales = studio?.locales ?? [];
   if (!studio || !locales.length) return null;
   const shown = (studio.settings.locales ?? []).filter((l) => locales.includes(l));
@@ -96,7 +97,8 @@ export function LocaleMenu({
                 }
               />
               <span>
-                {languages[code] ?? code}
+                {languageName(code)}
+                {code === edition?.main && " · kịch bản chính"}
                 <CoverageNote of={studio.coverage?.[code]} />
               </span>
               <span className="locale">{code}</span>
@@ -106,6 +108,12 @@ export function LocaleMenu({
             Tối đa 5 cột. Chữ mờ là chỗ game để nguyên chữ gốc, ≈ là câu ghép gần đúng, ⚠ là
             câu khác biến hoặc con số.
           </small>
+          {!!edition && unshipped > 0 && (
+            <small>
+              {unshipped.toLocaleString("vi-VN")} câu không có bản {languageName(edition.lang)}{" "}
+              trong game, nên cột Gốc hiện chữ của kịch bản chính.
+            </small>
+          )}
           {!!tables.length && (
             <small className="locale-files">
               Lấy thêm chữ từ:

@@ -2,6 +2,7 @@
 mod journal;
 pub use journal::{install, remove, repair, status, unity};
 pub use localize_adapters::parallel::{Slot, Table};
+use localize_adapters::text::Edition;
 use localize_core::{qa, Project};
 pub use localize_store::Result;
 use serde::{Deserialize, Serialize};
@@ -72,6 +73,9 @@ pub struct Patch {
     /// Files outside that folder where the game keeps more text of the language.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     tables: BTreeMap<String, Table>,
+    /// The shipped language that was translated, when it was not the main script.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    edition: Option<Edition>,
     checksum: String,
 }
 /// Files that can hold a table of the game, never a script or a setting of the
@@ -156,6 +160,14 @@ impl Patch {
             })
         {
             return Err("Sai bảng chữ trong gói.".into());
+        }
+        let code = |s: &str| {
+            (2..=24).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        };
+        if self.edition.as_ref().is_some_and(|e| {
+            !matches!(self.engine.as_str(), "renpy" | "tyrano") || !code(&e.lang) || !code(&e.main)
+        }) {
+            return Err("Sai ngôn ngữ nguồn trong gói.".into());
         }
         if let Some(data) = &self.font {
             use base64::{prelude::BASE64_STANDARD, Engine};
@@ -249,6 +261,7 @@ pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<P
         images: BTreeMap::new(),
         slot: None,
         tables: BTreeMap::new(),
+        edition: Edition::of(p),
         checksum: String::new(),
     };
     patch.checksum = patch.digest()?;
@@ -281,6 +294,10 @@ pub fn archive(out: &Path, p: &Patch, exe: &[u8]) -> Result<()> {
     let guide=format!("Kenrori Localize Patcher · Windows x64 · {}\r\nBuild SHA-256 {}\r\nChỉ dùng gói từ nguồn tin cậy. Giải nén ngoài game, đóng game và sao lưu riêng. Mở kenrori-localize-patcher.exe rồi nhập đường dẫn tới {}.\r\n1. Cài hoặc cập nhật cùng build với patch.json đi kèm.\r\n2. Sửa sau khi mất điện hoặc khôi phục file đã dịch từ gốc sạch đã biết.\r\n3. Gỡ trước khi cập nhật game. Không xóa thư mục mod, save, BepInEx hoặc dùng .bak lạ. Nếu có xung đột, giữ nhật ký và phục hồi đúng build bằng nguồn chính thức ở thư mục riêng.\r\n",p.version,p.build,dir);
     let guide = match &p.slot {
         Some(slot) => format!("{guide}Bản dịch thay cho ngôn ngữ trong thư mục {}. Chọn ngôn ngữ đó trong game hoặc trong Steam để thấy bản dịch. Các ngôn ngữ khác của game giữ nguyên.\r\n", slot.folder),
+        None => guide,
+    };
+    let guide = match &p.edition {
+        Some(e) => format!("{guide}Bản dịch thay cho chữ của ngôn ngữ {}. Nếu mở game mà không thấy bản dịch, hãy chọn ngôn ngữ đó trong game.\r\n", e.lang),
         None => guide,
     };
     let notes = format!("{} · {}\r\n{}\r\n", p.engine, p.version, p.notes);

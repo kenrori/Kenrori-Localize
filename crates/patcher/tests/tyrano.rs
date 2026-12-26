@@ -92,3 +92,60 @@ fn packaged_scenarios_and_newlines() -> Result<()> {
     }
     Ok(())
 }
+
+/// Text of the language file is translated, the scenario is what changes.
+#[test]
+fn a_translation_from_another_language() -> Result<()> {
+    use localize_adapters::text::{extract_edition, Edition};
+    let tmp = tempfile::tempdir()?;
+    let root = &tmp.path().canonicalize()?;
+    let main = "*start\n#アキラ\n雨だ。[l]行く？[p]\n[glink text=\"はい\" target=*a]\nうん。\n";
+    let english = main
+        .replace("雨だ。[l]行く？", "It rains.[l]Go?")
+        .replace("はい", "Yes");
+    let table = r#"{"scenes":{"a.ks":{"scenario":{"雨だ。":"It rains.","行く？":"Shall we go?"},"tag":{"glink":{"text":{"はい":"Yes"}}}}}}"#;
+    for folder in ["data/scenario", "data/others/lang", "data_en/scenario"] {
+        fs::create_dir_all(root.join(folder))?;
+    }
+    let file = root.join("data/scenario/a.ks");
+    let other = root.join("data_en/scenario/a.ks");
+    fs::write(&file, main)?;
+    fs::write(&other, &english)?;
+    let from = Edition {
+        lang: "en".into(),
+        main: "ja".into(),
+    };
+
+    // A folder for the language is changed instead of the main one.
+    let mut p = extract_edition(root, "tyrano", "en", "vi", Some(&from))?;
+    p.entries[0].translation = "Mưa rồi.[l]Đi chứ?[p]".into();
+    p.entries[1].translation = "Có".into();
+    install(root, &create(&p, "P1", "Thử", true)?)?;
+    assert_eq!(fs::read_to_string(&file)?, main);
+    let vi = english
+        .replace("It rains.[l]Go?", "Mưa rồi.[l]Đi chứ?")
+        .replace("Yes", "Có");
+    assert_eq!(fs::read_to_string(&other)?, vi);
+    remove(root)?;
+    assert_eq!(fs::read_to_string(&other)?, english);
+
+    // With a language file, its lines stand in the main scenario.
+    fs::write(root.join("data/others/lang/en.json"), table)?;
+    let mut p = extract_edition(root, "tyrano", "en", "vi", Some(&from))?;
+    assert_eq!(p.entries[0].text, "It rains.[l]Shall we go?[p]");
+    p.entries[0].translation = "Mưa rồi. Đi chứ?".into();
+    assert!(create(&p, "P1", "Thử", true).is_err());
+    p.entries[0].translation = "Mưa rồi.[l]Đi chứ?[p]".into();
+    p.entries[1].translation = "Có".into();
+    install(root, &create(&p, "P1", "Thử", true)?)?;
+    let vi = main
+        .replace("雨だ。[l]行く？", "Mưa rồi.[l]Đi chứ?")
+        .replace("はい", "Có");
+    assert_eq!(fs::read_to_string(&file)?, vi);
+    p.entries[1].translation = "Được".into();
+    install(root, &create(&p, "P2", "Thử", true)?)?;
+    assert!(fs::read_to_string(&file)?.contains("Được"));
+    remove(root)?;
+    assert_eq!(fs::read_to_string(&file)?, main);
+    Ok(())
+}

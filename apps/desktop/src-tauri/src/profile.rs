@@ -256,6 +256,7 @@ impl Library {
         src: &str,
         tgt: &str,
         name: Option<String>,
+        main: Option<&str>,
     ) -> Result<Uuid> {
         let (auto, details) = profile(hit);
         let name = name
@@ -266,7 +267,16 @@ impl Library {
         if name.chars().count() > 160 || name.chars().any(char::is_control) {
             return Err("Kiểm tra tên dự án.".into());
         }
-        let p = hit.read(src, tgt)?;
+        // The source is a translation in the game, not its main script.
+        let edition = main.map(|main| localize_adapters::text::Edition {
+            lang: src.trim().into(),
+            main: if crate::valid_language(main) && !main.eq_ignore_ascii_case(src.trim()) {
+                main.trim().into()
+            } else {
+                "und".into()
+            },
+        });
+        let p = hit.read(src, tgt, edition.as_ref())?;
         let id = self.import(&serde_json::to_vec(&p)?, name, false)?;
         self.describe(id, name, &details)?;
         Ok(id)

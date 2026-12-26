@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Project, View } from "./App";
-import { languages } from "./Language";
+import { languageName as name } from "./Language";
 
-const name = (code: string) => languages[code] ?? code.toUpperCase();
 const some = (files: string[]) =>
   files.slice(0, 3).join(", ") + (files.length > 3 ? ` và ${files.length - 3} tệp khác` : "");
-/** Which language of an MV/MZ game gives way to the translation. */
+/** Which language of the game gives way to the translation. */
 export function SlotChoice({
   p,
   v,
@@ -22,6 +21,15 @@ export function SlotChoice({
     [error, report] = useState("");
   const { studio } = v;
   const folders = Object.entries(studio?.folders ?? {});
+  if (studio?.edition)
+    return (
+      <div className="slot-choice">
+        <small>
+          Dự án này dịch từ bản {name(studio.edition.lang)} của game. Để game chạy bằng{" "}
+          {name(studio.edition.lang)} thì thấy bản dịch.
+        </small>
+      </div>
+    );
   if (!studio || !p.engine.startsWith("rpgmaker")) return null;
   if (!folders.length)
     return studio.locales?.length ? (

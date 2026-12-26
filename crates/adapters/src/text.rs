@@ -1,7 +1,13 @@
 //! Data-only readers. Never run game scripts or execute plugins.
 pub(crate) mod compiled;
+pub(crate) mod kag;
+mod source;
 pub mod unity;
+pub(crate) mod version;
 use super::*;
+pub use kag::allowed as scenario_file;
+use serde::{Deserialize, Serialize};
+pub use version::names as renpy_names;
 pub const TYRANO_ROOTS: [&str; 3] = ["", "www/", "resources/app/"];
 fn scenario_dirs(root: &Path) -> Result<Vec<PathBuf>> {
     let mut dirs = vec![];
@@ -144,126 +150,37 @@ fn readable(text: &str) -> bool {
     });
     !text.trim().is_empty() && !ASSET.is_match(text)
 }
-pub(crate) fn renpy(file: &str, data: &str, out: &mut Vec<Entry>) {
-    use regex::Regex;
-    use std::sync::LazyLock;
-    static SAY: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"^(?:([A-Za-z_][\w.]*)(?:\s+(?:@\s*)?[\w-]+)*\s+)?("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')(?:\s+with\s+\w+)?(?:\s+id\s+\w+)?(?:\s+if\s+[^:#]+)?\s*(:)?\s*(?:#.*)?$"#).unwrap()
-    });
-    static UI: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"\b_\(\s*("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')\s*\)"#).unwrap()
-    });
-    // Quoted names inside these are pictures, not dialogue.
-    static ART: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(r#"^(?:(?:image|layeredimage)\s+\w[^"'=]*|transform\s+\w+\s*(?:\(.*\))?\s*|(?:show|scene)\s+\w.*):$"#).unwrap()
-    });
-    const SKIP:&str="define default image show scene hide play queue stop jump call label screen style init transform return if elif else while translate old new voice add imagebutton idle hover insensitive selected_idle selected_hover background font use key action at python nvl window pause renpy sound music audio frame foreground ground xalign yalign style_prefix variant";
-    fn decode(lit: &str) -> String {
-        let mut result = String::new();
-        let mut chars = lit[1..lit.len() - 1].chars();
-        while let Some(c) = chars.next() {
-            let c = if c == '\\' {
-                match chars.next() {
-                    Some('n') => '\n',
-                    Some(v @ ('"' | '\'' | '\\' | '%' | ' ')) => v,
-                    Some(v) => {
-                        result.push('\\');
-                        v
-                    }
-                    None => '\\',
-                }
-            } else {
-                c
-            };
-            if c == ' ' || c == '\t' {
-                if !result.ends_with(' ') {
-                    result.push(' ');
-                }
-            } else {
-                result.push(c);
-            }
-        }
-        result
-    }
-    let mut label = "";
-    let mut block = None;
-    for (n, line) in data.lines().enumerate() {
-        let s = line.trim();
-        if s.is_empty() || s.starts_with('#') {
-            continue;
-        }
-        let indent = line.len() - line.trim_start().len();
-        if block.is_some_and(|(level, _)| indent <= level) {
-            block = None;
-        }
-        if block.is_none() && s.starts_with("label ") {
-            label = s;
-            continue;
-        }
-        if block.is_none()
-            && s.ends_with(':')
-            && (s
-                .split_whitespace()
-                .any(|v| v.trim_end_matches(':') == "python")
-                || s.starts_with("translate "))
-        {
-            block = Some((indent, s.starts_with("translate ")));
-            continue;
-        }
-        if block.is_some_and(|(_, translate)| translate) {
-            continue;
-        }
-        if block.is_none() && ART.is_match(s) {
-            block = Some((indent, false));
-            continue;
-        }
-        if block.is_none() && !s.starts_with('$') {
-            if let Some(m) = SAY.captures(s) {
-                let who = m.get(1).map_or("", |v| v.as_str());
-                let text = decode(&m[2]);
-                if readable(&text)
-                    && !SKIP
-                        .split_whitespace()
-                        .any(|v| v == who.split('.').next().unwrap_or(""))
-                {
-                    let kind = if m.get(3).is_some() && who.is_empty() {
-                        "choice"
-                    } else if matches!(who, "text" | "textbutton" | "tooltip") {
-                        "ui"
-                    } else {
-                        "dialogue"
-                    };
-                    out.push(row(
-                        file,
-                        n + 1,
-                        &text,
-                        kind,
-                        if kind == "dialogue" { who } else { "" },
-                        label,
-                    ));
-                    continue;
-                }
-            }
-        }
-        for m in UI.captures_iter(s) {
-            let text = decode(&m[1]);
-            if !readable(&text) {
-                continue;
-            }
-            let mut e = row(file, n + 1, &text, "ui", "", label);
-            e.id.push_str(&format!(":ui:{}", m.get(1).unwrap().start()));
-            out.push(e);
-        }
+/// A translation that the game ships with, taken as the text to translate.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Edition {
+    pub lang: String,
+    /// Language of the main script.
+    pub main: String,
+}
+impl Edition {
+    pub const KEY: &'static str = "edition";
+    pub fn of(p: &Project) -> Option<Self> {
+        serde_json::from_value(p.extra.get(Self::KEY)?.clone()).ok()
     }
 }
 
 pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {
+    extract_edition(root, engine, src, tgt, None)
+}
+/// Read the game as it is in `edition`, a language that it ships with.
+pub fn extract_edition(
+    root: &Path,
+    engine: &str,
+    src: &str,
+    tgt: &str,
+    edition: Option<&Edition>,
+) -> Result<Project> {
     if (engine == "tyrano" || extended::supports(engine))
         && root.join(".kenrori-localize").try_exists()?
     {
         return Err("Gỡ bản dịch trước khi trích xuất kịch bản.".into());
     }
-    extract_originals(root, engine, src, tgt, &BTreeMap::new())
+    extract_originals(root, engine, src, tgt, &BTreeMap::new(), edition)
 }
 
 pub fn extract_originals(
@@ -272,7 +189,11 @@ pub fn extract_originals(
     src: &str,
     tgt: &str,
     originals: &BTreeMap<String, Vec<u8>>,
+    edition: Option<&Edition>,
 ) -> Result<Project> {
+    if edition.is_some() && !matches!(engine, "renpy" | "tyrano") {
+        return Err("Engine này chỉ dịch từ dữ liệu chính.".into());
+    }
     if extended::supports(engine) {
         return extended::extract(root, engine, src, tgt, originals);
     }
@@ -287,17 +208,35 @@ pub fn extract_originals(
         return Err("Cặp ngôn ngữ không hợp lệ.".into());
     }
     let root = root.canonicalize()?;
+    let lang = edition.map(|e| &*e.lang);
     let mut files = vec![];
+    // Files that say what the edition shows. Its text changes with them.
+    let mut others = vec![];
+    let mut table = None;
     if engine == "unity" {
         return unity::extract(&root, src.trim(), tgt.trim());
     } else if engine == "tyrano" {
-        let dirs = scenario_dirs(&root)?;
+        let mut dirs = scenario_dirs(&root)?;
         if dirs.len() != 1 {
             return Err("Chọn đúng một thư mục kịch bản TyranoScript.".into());
+        }
+        if let Some(lang) = lang {
+            let data = dirs[0].parent().ok_or("Thiếu thư mục gốc")?;
+            match kag::places(data).remove(lang) {
+                Some(kag::Place::Folder(folder)) => dirs[0] = folder,
+                Some(kag::Place::Table(path)) => {
+                    others.push(path.strip_prefix(&root)?.to_owned());
+                    table = Some(path);
+                }
+                None => return Err(version::NOT_SHIPPED.into()),
+            }
         }
         gather(&root, &dirs[0], ext, &mut files)?;
     } else {
         gather(&root, &root.join(folder), ext, &mut files)?;
+        if let Some(lang) = lang {
+            others = version::files(&root, lang)?.0;
+        }
     }
     files.sort();
     let packed = |hashes: &mut Value| -> Result<Vec<(String, Vec<u8>)>> {
@@ -308,6 +247,12 @@ pub fn extract_originals(
                     let raw = script.read()?;
                     hashes[&script.name] = json!(format!("{:x}", Sha256::digest(&raw)));
                     out.push((script.name, raw));
+                }
+            }
+            if let Some(lang) = lang {
+                for script in version::files(&root, lang)?.1 {
+                    let raw = script.read()?;
+                    hashes[&script.name] = json!(format!("{:x}", Sha256::digest(&raw)));
                 }
             }
         }
@@ -331,7 +276,8 @@ pub fn extract_originals(
             }
         }
     }
-    let mut current = fingerprint(&root, &files)?;
+    let all = [&files[..], &others[..]].concat();
+    let mut current = fingerprint(&root, &all)?;
     let scripts = packed(&mut current)?;
     let mut hashes = current.clone();
     for rel in &files {
@@ -358,7 +304,7 @@ pub fn extract_originals(
         if engine == "tyrano" {
             tyrano(&file, data, &mut entries)
         } else {
-            renpy(&file, data, &mut entries);
+            source::read(&file, data, &mut entries);
         }
         crate::scenes::attach(engine, data, &mut entries[start..]);
     }
@@ -372,7 +318,12 @@ pub fn extract_originals(
     if entries.is_empty() && !unread.is_empty() {
         return Err("Kịch bản .rpyc của game này dùng định dạng riêng, chưa đọc được.".into());
     }
-    let mut after = fingerprint(&root, &files)?;
+    if let Some(table) = &table {
+        kag::adopt(table, &mut entries)?;
+    } else if let Some(lang) = lang.filter(|_| engine == "renpy") {
+        version::adopt(&root, lang, &mut entries)?;
+    }
+    let mut after = fingerprint(&root, &all)?;
     packed(&mut after)?;
     if current != after {
         return Err("Dữ liệu thay đổi khi đọc".into());
@@ -398,6 +349,9 @@ pub fn extract_originals(
     };
     if !unread.is_empty() {
         project.extra.insert("unread".into(), json!(unread));
+    }
+    if let Some(edition) = edition {
+        project.extra.insert(Edition::KEY.into(), json!(edition));
     }
     Ok(project)
 }
@@ -469,7 +423,7 @@ pub(super) fn tyrano(file: &str, data: &str, out: &mut Vec<Entry>) {
         while tail.starts_with(['@', '[']) {
             let (cmd, rest) = if let Some(rest) = tail.strip_prefix('@') {
                 (rest, "")
-            } else if let Some(pair) = tail[1..].split_once(']') {
+            } else if let Some(pair) = kag::tag(tail).or_else(|| tail[1..].split_once(']')) {
                 pair
             } else {
                 break;
@@ -500,7 +454,13 @@ pub(super) fn tyrano(file: &str, data: &str, out: &mut Vec<Entry>) {
 }
 
 /// Splice only verified ranges, keeping the original BOM, whitespace and line endings.
-pub fn render_ks(file: &str, raw: &[u8], edits: &BTreeMap<String, String>) -> Result<Vec<u8>> {
+/// `shown` has the text that was translated where the file holds another one.
+pub fn render_ks(
+    file: &str,
+    raw: &[u8],
+    edits: &BTreeMap<String, String>,
+    shown: &BTreeMap<String, String>,
+) -> Result<Vec<u8>> {
     let decoded = decode_ks(raw)?;
     let bom = decoded.starts_with('\u{feff}');
     let mut output = decoded
@@ -519,6 +479,7 @@ pub fn render_ks(file: &str, raw: &[u8], edits: &BTreeMap<String, String>) -> Re
             continue;
         };
         let t = value.trim();
+        let source = shown.get(&row.id).unwrap_or(&row.text);
         let blocks = t.starts_with(['#', '@', '*', ';', '&', '%'])
             || t.starts_with("/*")
             || t.contains('\r')
@@ -526,8 +487,8 @@ pub fn render_ks(file: &str, raw: &[u8], edits: &BTreeMap<String, String>) -> Re
             || row.kind == "choice" && t.contains(['\n', '"', '\'', '[', ']', '\\', '<', '>'])
             || ['[', ']', '<', '>']
                 .iter()
-                .any(|c| t.matches(*c).count() != row.text.matches(*c).count());
-        if blocks || !qa("tyrano", &row.text, value).errors.is_empty() {
+                .any(|c| t.matches(*c).count() != source.matches(*c).count());
+        if blocks || !qa("tyrano", source, value).errors.is_empty() {
             return Err(format!("Từ chối thay đổi lệnh hoặc thuộc tính tại {}", row.id).into());
         }
         let start = row.loc[2].as_u64().ok_or("Thiếu vị trí câu")? as usize;

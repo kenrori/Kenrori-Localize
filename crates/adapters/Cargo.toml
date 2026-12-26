@@ -12,6 +12,7 @@ flate2={version="=1.1.11",default-features=false,features=["zlib-rs"]}
 regex="1"
 csv="=1.4.0"
 localize-core.workspace = true
+md-5="0.10.6"
 serde.workspace = true
 serde_json = {workspace=true,features=["raw_value"]}
 sha2.workspace = true

@@ -20,6 +20,7 @@ pub use font::{read_font, Font};
 pub mod editions;
 mod editor;
 pub use editor::Command;
+use localize_adapters::text::Edition;
 use localize_core::{progress, Entry, Progress};
 use localize_store::{Result, Store, Summary};
 use serde::Serialize;
@@ -78,7 +79,7 @@ impl Library {
         self.0.import_bytes(bytes, name, copy)
     }
     pub fn extract_game(&mut self, hit: &Detection, source: &str, target: &str) -> Result<Uuid> {
-        self.extract_named(hit, source, target, None)
+        self.extract_named(hit, source, target, None, None)
     }
     pub fn build_trial(&self, id: Uuid, root: &Path, parent: &Path) -> Result<PathBuf> {
         let project = self.resolve(id, false)?;
@@ -101,6 +102,7 @@ impl Library {
         let native_patch = can_patch(&project);
         let folders = project.extra.get("language_folders").cloned();
         let tables = project.extra.get("language_tables").cloned();
+        let edition = Edition::of(&project);
         let writes = project.extra.get("language_writes").map_or_else(
             Default::default,
             |all| -> serde_json::Value {
@@ -126,6 +128,13 @@ impl Library {
         studio["tables"] = tables.unwrap_or_default();
         // Those that take the translation. Absent before Beta 13.
         studio["writes"] = writes;
+        if let Some(edition) = edition {
+            // The language that was translated, when it is not the main script,
+            // and lines that it leaves in the main language.
+            let left = |e: &&Entry| !e.skip && e.extra.contains_key("unshipped");
+            studio["edition"] = serde_json::json!(edition);
+            studio["unshipped"] = entries.iter().filter(left).count().into();
+        }
         let tree = progress(&entries);
         let mut issues: BTreeMap<String, usize> = BTreeMap::new();
         let notices = editor::redact(&self.0.engine(id)?, &mut entries);
@@ -173,7 +182,12 @@ pub struct Detection {
 }
 
 impl Detection {
-    fn read(&self, source: &str, target: &str) -> Result<localize_core::Project> {
+    fn read(
+        &self,
+        source: &str,
+        target: &str,
+        edition: Option<&Edition>,
+    ) -> Result<localize_core::Project> {
         if !self.capabilities.extract || self.root.canonicalize()? != self.root {
             return Err("Thư mục đã thay đổi, hãy quét lại.".into());
         }
@@ -189,7 +203,13 @@ impl Detection {
                 target.trim(),
             )?
         } else {
-            localize_adapters::text::extract(&self.root, &self.engine, source, target)?
+            localize_adapters::text::extract_edition(
+                &self.root,
+                &self.engine,
+                source,
+                target,
+                edition,
+            )?
         };
         if project.entries.is_empty() && self.engine != "unity" {
             return Err("Không có câu nào trong các tệp được hỗ trợ.".into());
@@ -197,12 +217,7 @@ impl Detection {
         if self.capabilities.trial {
             languages(&self.root, &mut project);
         }
-        if self.engine == "tyrano" {
-            localize_adapters::parallel::tyrano(&self.root, &mut project.entries, source);
-        }
-        if self.engine == "renpy" {
-            localize_adapters::parallel::renpy(&self.root, &mut project.entries, source)
-        }
+        localize_adapters::parallel::novel(&self.root, &mut project);
         Ok(project)
     }
     pub fn inspect_language(&self) -> Result<serde_json::Value> {
@@ -384,7 +399,7 @@ impl Library {
                 .into_iter()
                 .find(|h| h.root == root && h.engine == p.engine)
                 .ok_or("Thiếu bằng chứng engine ban đầu.")?;
-            return hit.read(&p.source_lang, &p.target_lang);
+            return hit.read(&p.source_lang, &p.target_lang, Edition::of(&p).as_ref());
         }
         let mut candidate =
             localize_adapters::clean_extract(root, &p.engine, &p.source_lang, &p.target_lang)?;

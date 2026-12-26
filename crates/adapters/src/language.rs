@@ -213,12 +213,7 @@ pub fn inspect(root: &Path, engine: &str) -> Result<Value> {
             e if crate::extended::supports(e) => text::extract(root, e, "und", "vi")?,
             _ => return Err("Engine chưa có bộ đọc văn bản.".into()),
         };
-        if engine == "tyrano" {
-            crate::parallel::tyrano(root, &mut project.entries, "und");
-        }
-        if engine == "renpy" {
-            crate::parallel::renpy(root, &mut project.entries, "und")
-        }
+        crate::parallel::novel(root, &mut project);
         if matches!(engine, "rpgmaker_mv" | "rpgmaker_mz") {
             crate::parallel::attach(root, &mut project.entries, "und");
         }

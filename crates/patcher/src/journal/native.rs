@@ -1,6 +1,7 @@
 //! A write-ahead record for generated files and exact byte replacements.
 //! Paths are selected by the engine, never supplied as destinations by a package.
 use super::*;
+use localize_adapters::text::{scenario_file, Edition};
 use serde_json::Value;
 mod renpy;
 pub(crate) use renpy::picture;
@@ -25,6 +26,8 @@ struct Receipt {
     /// Folders made for pictures. They go when nothing is left in them.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     folders: BTreeSet<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    edition: Option<Edition>,
 }
 impl Receipt {
     fn save(&self, dir: &Path) -> Result<()> {
@@ -55,16 +58,7 @@ impl Receipt {
         }
         match self.engine.as_str() {
             "renpy" => renpy::allowed(relative),
-            "tyrano" => {
-                localize_adapters::text::TYRANO_ROOTS.iter().any(|prefix| {
-                    relative
-                        .strip_prefix(prefix)
-                        .is_some_and(|path| path.starts_with("data/scenario/"))
-                }) && relative.ends_with(".ks")
-                    && !relative
-                        .split('/')
-                        .any(|v| v.eq_ignore_ascii_case("save") || v.eq_ignore_ascii_case("saves"))
-            }
+            "tyrano" => scenario_file(relative, self.edition.as_ref().map(|e| &*e.lang)),
             e => localize_adapters::extended::allowed(e, relative),
         }
     }
@@ -123,7 +117,12 @@ fn keep(dir: &Path, bytes: &[u8]) -> Result<String> {
 }
 fn source(root: &Path, r: &Receipt, originals: &Files) -> Result<Project> {
     let project = localize_adapters::text::extract_originals(
-        root, &r.engine, &r.source, &r.target, originals,
+        root,
+        &r.engine,
+        &r.source,
+        &r.target,
+        originals,
+        r.edition.as_ref(),
     )?;
     if project.extra.get("build_id").and_then(Value::as_str) != Some(&r.build) {
         return Err(CONFLICT.into());
@@ -194,6 +193,7 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
             pending: false,
             files: BTreeMap::new(),
             folders: BTreeSet::new(),
+            edition: p.edition.clone(),
         }
     } else if let Action::Setup(p, _) = &op {
         Receipt {
@@ -204,6 +204,7 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
             build: p.extra["build_id"].as_str().ok_or(CONFLICT)?.into(),
             files: BTreeMap::new(),
             folders: BTreeSet::new(),
+            edition: None,
             pending: false,
             version: None,
         }
@@ -263,6 +264,7 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
             || receipt.build != p.build
             || receipt.target != p.target
             || receipt.source != p.source
+            || receipt.edition != p.edition
         {
             return Err(CONFLICT.into());
         }
@@ -473,6 +475,8 @@ fn run_group(root: &Path, group: &str, op: Action, space: u64, fail: Option<usiz
 
 fn prepare_ks(root: &Path, clean: &Project, originals: &Files, p: &Patch) -> Result<Files> {
     let mut groups = BTreeMap::<String, BTreeMap<String, String>>::new();
+    // Lines where the file holds the main script, not the text that was translated.
+    let mut shown = BTreeMap::new();
     let mut count = 0;
     for row in &clean.entries {
         if let Some(text) = p.edits.get(&row.id) {
@@ -480,6 +484,9 @@ fn prepare_ks(root: &Path, clean: &Project, originals: &Files, p: &Patch) -> Res
                 .entry(row.file.clone())
                 .or_default()
                 .insert(row.id.clone(), text.clone());
+            if row.extra.contains_key("original") {
+                shown.insert(row.id.clone(), row.text.clone());
+            }
             count += 1;
         }
     }
@@ -497,7 +504,7 @@ fn prepare_ks(root: &Path, clean: &Project, originals: &Files, p: &Patch) -> Res
             return Err(CONFLICT.into());
         }
         let bytes = if p.engine == "tyrano" {
-            localize_adapters::text::render_ks(&file, &raw, &edits)?
+            localize_adapters::text::render_ks(&file, &raw, &edits, &shown)?
         } else {
             localize_adapters::extended::render(
                 &p.engine, &file, &raw, &p.source, &p.target, &edits,

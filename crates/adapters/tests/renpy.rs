@@ -159,7 +159,7 @@ fn both_formats_match_the_source() -> Result<()> {
         assert_eq!(p.entries[9].extra["scene"]["voice"], "an_01.ogg");
         assert_eq!(p.entries[11].extra["scene"]["label"], "board");
 
-        parallel::renpy(&root, &mut p.entries, "en");
+        parallel::novel(&root, &mut p);
         assert_eq!(
             parallel::renpy_languages(&root)
                 .into_iter()
@@ -200,7 +200,7 @@ fn archives_of_every_generation() -> Result<()> {
         let mut p = text::extract(&root, "renpy", "en", "vi")?;
         assert_eq!(p.entries, loose.entries);
         assert_eq!(p.extra["source_hashes"], loose.extra["source_hashes"]);
-        parallel::renpy(&root, &mut p.entries, "en");
+        parallel::novel(&root, &mut p);
         assert_eq!(p.entries[0].extra["parallel"]["fr"], "Anne");
         assert_eq!(
             text::renpy_archives(&root).into_iter().collect::<Vec<_>>(),

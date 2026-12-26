@@ -87,6 +87,11 @@ pub(super) fn prepare(clean: &Project, patch: &Patch) -> Result<Files> {
             .into());
         }
     }
+    let originals = originals(clean, patch);
+    for (old, new) in &originals {
+        // What the player reads in the chosen language comes first.
+        data.entry(old).or_insert(new);
+    }
     data.retain(|k, v| *k != *v);
     if count != patch.edits.len() {
         return Err(CONFLICT.into());
@@ -113,11 +118,26 @@ pub(super) fn prepare(clean: &Project, patch: &Patch) -> Result<Files> {
     config.replace_text = _kl_chain(config.replace_text, _kl_text)
 "#,
     );
-    if patch.switchable {
+    // A project that starts from one language leaves the other ones alone.
+    let names = patch.edition.as_ref().map(|edition| {
+        let names = localize_adapters::text::renpy_names(Path::new(&clean.root), &edition.lang);
+        serde_json::to_string(&names)
+    });
+    let names = names.transpose()?;
+    let shown = [
+        names
+            .as_ref()
+            .map(|n| format!("_preferences.language in [None] + {n}")),
+        patch.switchable.then(|| "_kl_active()".to_string()),
+    ];
+    let shown: Vec<_> = shown.into_iter().flatten().collect();
+    if !shown.is_empty() {
         script = script.replace(
             "return mapping.get(s, s)",
-            "return mapping.get(s, s) if _kl_active() else s",
+            &format!("return mapping.get(s, s) if {} else s", shown.join(" and ")),
         );
+    }
+    if patch.switchable {
         script.push_str(&format!(
             r#"    def _kl_active():
         return getattr(persistent, "_kl_{0}", None) is not False
@@ -150,6 +170,9 @@ pub(super) fn prepare(clean: &Project, patch: &Patch) -> Result<Files> {
         getattr(style, _kl_style).font = "kenrori-localize.ttf"
 "#);
         }
+        if let Some(names) = &names {
+            script.push_str(&keep_font(names, patch.switchable));
+        }
     }
     if patch.switchable {
         script.push_str(&format!(
@@ -166,6 +189,60 @@ screen kenrori_language():
     }
     files.insert(SCRIPT.into(), script.into_bytes());
     Ok(files)
+}
+/// A language can bring its own font each time it is chosen. That one seldom has
+/// every Vietnamese letter, so ours goes back on top while the language is shown.
+fn keep_font(names: &str, switchable: bool) -> String {
+    let (active, before) = if switchable {
+        (" and _kl_active()", "                _kl_fonts[n] = now\n")
+    } else {
+        ("", "")
+    };
+    format!(
+        r#"    _kl_kept = ("default", "say_dialogue", "say_label", "say_thought", "button_text", "choice_button_text", "nvl_dialogue", "input", "label_text", "text", "menu_choice")
+    def _kl_keep_fonts():
+        if _preferences.language not in {names}{active}:
+            return
+        changed = False
+        for n in _kl_kept:
+            now = getattr(style, n).font
+            if now != "kenrori-localize.ttf":
+{before}                getattr(style, n).font = "kenrori-localize.ttf"
+                changed = True
+        if changed:
+            style.rebuild()
+    config.start_interact_callbacks.append(_kl_keep_fonts)
+"#
+    )
+}
+/// Translations by the text of the main script, for a project that starts from
+/// another language. Choices reach the filter before the engine translates them,
+/// and the rest shows when the player goes back to the main language.
+fn originals(clean: &Project, patch: &Patch) -> BTreeMap<String, String> {
+    let mut out = BTreeMap::<&str, Option<&String>>::new();
+    let of = |e: &localize_core::Entry| e.id.split(":+").next().map(str::to_owned);
+    for (i, e) in clean.entries.iter().enumerate() {
+        let Some(old) = e.extra.get("original").and_then(Value::as_str) else {
+            continue;
+        };
+        // One line of the main script can be several in this language.
+        let split = e.id.contains(":+")
+            || clean
+                .entries
+                .get(i + 1)
+                .is_some_and(|n| n.id.contains(":+") && of(n) == of(e));
+        let new = patch.edits.get(&e.id).filter(|_| !split);
+        out.entry(old)
+            .and_modify(|v| {
+                if *v != new {
+                    *v = None
+                }
+            })
+            .or_insert(new);
+    }
+    out.into_iter()
+        .filter_map(|(old, new)| Some((old.to_owned(), new?.clone())))
+        .collect()
 }
 pub(super) fn cache(root: &Path, r: &Receipt, dir: &Path) -> Result<Option<(PathBuf, String)>> {
     let file = path(root, "game/zz_kenrori_localize.rpyc")?;

@@ -16,7 +16,7 @@ import {
   FolderSearch,
 } from "lucide-react";
 import { Modal } from "./Modal";
-import { LanguageField, languages, validCode } from "./Language";
+import { LanguageField, languageName, languages, unknown, validCode } from "./Language";
 import { type Scan, engines, displayPath, abilities } from "./presentation";
 
 type Skipped = { file: string; reason: string };
@@ -49,6 +49,8 @@ type Finding = {
   profile?: Profile;
   error?: string;
   source?: string;
+  /** A language of the game that is translated instead of the main script. */
+  edition?: string;
   target?: string;
   reset?: number;
 };
@@ -59,6 +61,7 @@ function name(game: Scan) {
 }
 const format = (n: number) => n.toLocaleString("vi-VN");
 function GameLocales({
+  main,
   locales,
   counts,
   source,
@@ -67,6 +70,8 @@ function GameLocales({
   change,
   busy,
 }: {
+  /** Language of the main script, where it can be one source among others. */
+  main?: string;
   locales: string[];
   counts?: Record<string, number>;
   source: string;
@@ -75,27 +80,29 @@ function GameLocales({
   change: (codes: string[]) => void;
   busy: boolean;
 }) {
+  const all = main ? [main, ...locales] : locales;
   return (
     <fieldset className="game-locales">
-      <legend>Ngôn ngữ có trong game · {locales.length}</legend>
+      <legend>Ngôn ngữ có trong game · {all.length}</legend>
       <small>
         {pick && "Chọn ngôn ngữ để dịch từ đó. "}Đánh dấu tối đa 5 ngôn ngữ khác để xem kèm.
       </small>
       <ul>
-        {locales.map((code) => {
+        {all.map((code) => {
           const chosen = code.toLowerCase() === source.toLowerCase();
           return (
             <li key={code}>
               <span>
-                <b>{languages[code] ?? code}</b>
+                <b>{languageName(code)}</b>
                 <small>
-                  {code}
-                  {counts?.[code] ? " · " + format(counts[code]) + " câu" : ""}
+                  {code === main
+                    ? "Kịch bản chính của game"
+                    : code + (counts?.[code] ? " · " + format(counts[code]) + " câu" : "")}
                 </small>
               </span>
               {pick && (
                 <button
-                  aria-label={"Dịch từ " + code}
+                  aria-label={"Dịch từ " + (code === main ? "kịch bản chính" : code)}
                   aria-pressed={chosen}
                   disabled={busy}
                   onClick={() => pick(code)}
@@ -281,6 +288,7 @@ export function ScanDialog({
     target: string,
     name?: string,
     locales?: string[],
+    main?: string,
   ) => void;
   error: ReactNode;
 }) {
@@ -305,10 +313,27 @@ export function ScanDialog({
     if (game?.capabilities.extract && !results[index]?.profile && !results[index]?.error)
       inspect(index);
   }, [index]);
-  const source = result.source ?? result.profile?.code ?? "";
+  const written = result.source ?? result.profile?.code ?? "";
+  const { edition } = result;
+  const source = edition ?? written;
   const target = result.target ?? "vi";
-  const locales = result.profile?.locales ?? [];
-  const others = locales.filter((l) => l.toLowerCase() !== source.toLowerCase());
+  const novel = game?.engine === "renpy" || game?.engine === "tyrano";
+  const is = (a: string) => (b: string) => a.toLowerCase() === b.toLowerCase();
+  // The main script counts as a language of the game, whichever is translated.
+  const main = novel
+    ? validCode(written) && !(edition && is(edition)(written))
+      ? written
+      : unknown
+    : undefined;
+  const locales = (result.profile?.locales ?? []).filter((l) => !main || !is(main)(l));
+  const others = [...(edition && main ? [main] : []), ...locales].filter(
+    (l) => !is(source)(l),
+  );
+  function pick(code: string) {
+    const reset = (result.reset ?? 0) + 1;
+    if (!novel) remember(index, { source: code, reset });
+    else remember(index, { edition: code === main ? undefined : code, reset });
+  }
   const compare = (result.compare ?? others.slice(0, 3)).filter((l) => others.includes(l));
   const same = !!source && source.toLowerCase() === target.toLowerCase();
   const waiting = game?.capabilities.extract && !result.profile && !result.error;
@@ -342,6 +367,7 @@ export function ScanDialog({
                   target,
                   result.name?.trim(),
                   compare,
+                  edition && main,
                 )
               }
             >
@@ -409,14 +435,14 @@ export function ScanDialog({
                 </label>
                 {!!locales.length && (
                   <GameLocales
+                    main={main}
                     locales={locales}
                     counts={result.profile?.localeCounts}
                     source={source}
                     // Other engines read the source from the main data folder.
                     pick={
-                      ["unity", "html5", "cocos2dx"].includes(game.engine)
-                        ? (source) =>
-                            remember(index, { source, reset: (result.reset ?? 0) + 1 })
+                      novel || ["unity", "html5", "cocos2dx"].includes(game.engine)
+                        ? pick
                         : undefined
                     }
                     compare={compare}
@@ -435,7 +461,7 @@ export function ScanDialog({
                     key={result.reset ?? 0}
                     label="Nguồn"
                     code={source}
-                    disabled={busy || waiting}
+                    disabled={busy || waiting || !!edition}
                     change={(source) => remember(index, { source })}
                   />
                   <ArrowRight />
@@ -447,7 +473,14 @@ export function ScanDialog({
                   />
                 </div>
                 {same && <small className="warning">Nguồn và đích phải khác nhau.</small>}
-                {result.source !== undefined &&
+                {edition && (
+                  <small>
+                    Bạn sẽ dịch từ bản {languageName(edition)} có sẵn trong game. Khi cài, bản
+                    dịch thay cho bản đó, nên hãy để game chạy bằng {languageName(edition)}.
+                  </small>
+                )}
+                {!edition &&
+                  result.source !== undefined &&
                   result.profile?.code &&
                   result.source !== result.profile.code && (
                     <button

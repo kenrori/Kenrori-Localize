@@ -2137,6 +2137,7 @@ dependencies = [
  "localize-store",
  "lz4_flex",
  "lzma-rust2",
+ "md-5",
  "regex",
  "serde",
  "serde_json",
