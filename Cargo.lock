@@ -1993,7 +1993,7 @@ dependencies = [
 
 [[package]]
 name = "kenrori-localize"
-version = "0.4.0-beta.11"
+version = "0.4.0-beta.12"
 dependencies = [
  "base64 0.22.1",
  "csv",
@@ -2157,7 +2157,7 @@ dependencies = [
 
 [[package]]
 name = "localize-patcher"
-version = "0.4.0-beta.11"
+version = "0.4.0-beta.12"
 dependencies = [
  "base64 0.22.1",
  "fs2",
