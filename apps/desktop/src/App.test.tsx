@@ -297,6 +297,53 @@ it("translates a novel from one of its languages or from the main script", async
   });
 });
 
+it("offers only the RPG Maker languages that have a folder as a source", async () => {
+  call.mockImplementation(async (cmd) => {
+    if (cmd === "scan_folder")
+      return [
+        {
+          engine: "rpgmaker_mz",
+          root: "/games/Village",
+          capabilities: { extract: true },
+          evidence: [],
+        },
+      ];
+    if (cmd === "inspect_language")
+      return {
+        code: "ja",
+        kind: "likely",
+        samples: ["雨だ。"],
+        checked: 9,
+        skipped: 0,
+        locales: ["en", "ko"],
+        sources: ["en"],
+        localeCounts: { en: 7, ko: 2 },
+      };
+    if (cmd === "extract_game") return "new";
+    if (cmd === "open_project") return {};
+    return [];
+  });
+  render(<App />);
+  await screen.findByText("Chưa có dự án");
+  fireEvent.click(screen.getByText("Quét game"));
+  const main = await screen.findByLabelText("Dịch từ dữ liệu chính");
+  expect(main.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByText("Dữ liệu chính của game")).toBeTruthy();
+  // A table has some names in Korean, which is no text to start from.
+  expect(screen.queryByLabelText("Dịch từ ko")).toBeNull();
+  expect(screen.getByText("ko · 2 câu · chỉ để xem kèm")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Dịch từ en"));
+  expect(screen.getByLabelText<HTMLInputElement>("Xem kèm ja").checked).toBe(true);
+  fireEvent.click(screen.getByText("Trích xuất"));
+  await screen.findByText("Chưa có dự án");
+  expect(call).toHaveBeenCalledWith("extract_game", {
+    index: 0,
+    source: "en",
+    target: "vi",
+    main: "ja",
+  });
+});
+
 it("keeps late scan results separate and lets users retry or enter a custom language", async () => {
   let done!: (result: unknown) => void;
   const slow = new Promise((resolve) => {

@@ -306,7 +306,8 @@ pub fn write(file: &str, raw: &[u8], cells: &BTreeMap<String, String>) -> Result
     encode(&out, coding(raw))
 }
 /// The tables of a language with the translations of a project in them. Texts
-/// that have no translation stay as they are in the game.
+/// that have no translation stay as they are in the game. The cells know the
+/// text of the main data, whichever language was translated.
 pub fn filled(project: &Project, lang: &str) -> Result<BTreeMap<String, Table>> {
     let Some(files) = project.extra.get("language_writes").map(|v| &v[lang]) else {
         return Ok(BTreeMap::new());
@@ -316,6 +317,7 @@ pub fn filled(project: &Project, lang: &str) -> Result<BTreeMap<String, Table>> 
     }
     let mut files: BTreeMap<String, Table> = serde_json::from_value(files.clone())?;
     let tidy = |s: &str| s.replace("\r\n", "\n").trim().to_owned();
+    let main = text::Edition::of(project).map(|e| e.main);
     // The same text can be translated in more than one way. A table has room
     // for one, so take the one that is used most, then the first.
     let mut ways: HashMap<String, Vec<(&str, usize)>> = HashMap::new();
@@ -325,7 +327,8 @@ pub fn filled(project: &Project, lang: &str) -> Result<BTreeMap<String, Table>> 
             continue;
         }
         done.insert(e.file.as_str());
-        let all = ways.entry(tidy(&e.text)).or_default();
+        let text = main.as_ref().and_then(|m| edition::exact(e, m));
+        let all = ways.entry(tidy(text.unwrap_or(&e.text))).or_default();
         match all.iter_mut().find(|w| w.0 == e.translation) {
             Some(way) => way.1 += 1,
             None => all.push((&e.translation, 1)),

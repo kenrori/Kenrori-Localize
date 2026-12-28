@@ -279,6 +279,66 @@ def main(studio=False, languages=False):
             print("MZ languages: translation in place of a shipped language, status and removal OK")
             page.get_by_role("button",name="Thư viện").click()
             text("Quét game").click()
+            dialog = choose("Làng đa ngữ","ja")
+            assert dialog.get_by_label("Dịch từ dữ liệu chính").get_attribute("aria-pressed")=="true"
+            dialog.get_by_label("Dịch từ en").click()
+            assert dialog.get_by_label("Nguồn",exact=True).is_disabled()
+            assert dialog.get_by_label("Xem kèm ja").is_checked()
+            dialog.get_by_text("Bạn sẽ dịch từ bản Tiếng Anh có sẵn trong game").wait_for()
+            assert dialog.evaluate("el=>el.scrollWidth<=el.clientWidth && el.querySelector('.modal-body').scrollWidth<=el.querySelector('.modal-body').clientWidth")
+            if shots:=os.environ.get("KL_SHOTS"):
+                dialog.locator(".game-locales").scroll_into_view_if_needed()
+                page.screenshot(path=shots+"/mz-source.png")
+            dialog.get_by_label("Tên dự án").fill("Làng từ bản Anh")
+            text("Trích xuất").click()
+            dialog.wait_for(state="hidden")
+            page.locator(".project strong").filter(has_text="Làng từ bản Anh").click()
+            page.locator(".file-item").filter(has_text="Items.json").click()
+            page.locator(".row").filter(has_text="Bean Staff").locator(".ref-cell").filter(has_text="豆の杖").wait_for()
+            page.locator(".file-item").filter(has_text="Map001.json").click()
+            rows = page.locator(".row")
+            rows.filter(has_text="Take care out there.").locator(".ref-cell").filter(has_text="では、気をつけて。").wait_for()
+            # The lines are those of the English game, two of the Japanese are one here.
+            assert rows.count()==8, rows.all_inner_texts()
+            for source, target in [("Welcome, young one.","Chào cậu trai trẻ."),("Thank you, Chief.","Cảm ơn trưởng làng.")]:
+                rows.filter(has_text=source).click()
+                box = page.get_by_label("Sửa bản dịch")
+                box.fill(target)
+                box.press("Control+Enter")
+                rows.filter(has_text=target).wait_for()
+            if shots:=os.environ.get("KL_SHOTS"):
+                page.screenshot(path=shots+"/mz-edition.png")
+            page.locator(".file-item").filter(has_text="Items.json").click()
+            rows.filter(has_text="Bean Staff").click()
+            box = page.get_by_label("Sửa bản dịch")
+            box.fill("Gậy đậu")
+            box.press("Control+Enter")
+            rows.filter(has_text="Gậy đậu").wait_for()
+            page.get_by_title("Ngôn ngữ có trong game",exact=True).click()
+            page.locator(".locale-list").get_by_text("câu không có bản Tiếng Anh trong game, nên cột Gốc hiện chữ của dữ liệu chính").wait_for()
+            page.locator(".locale-list label").filter(has_text="Tiếng Nhật · dữ liệu chính").wait_for()
+            page.keyboard.press("Escape")
+            text("Quản lý bản dịch").click()
+            dialog = page.get_by_role("dialog")
+            dialog.get_by_text("Dự án này dịch từ bản Tiếng Anh của game (data_en)").wait_for()
+            dialog.get_by_text("Game còn cất một số chữ tiếng Anh ở ndata/items.csv").wait_for()
+            assert dialog.get_by_label("Hiện bản dịch khi game chạy bằng").count()==0
+            if shots:=os.environ.get("KL_SHOTS"):
+                page.screenshot(path=shots+"/mz-edition-install.png")
+            dialog.get_by_role("button",name="Cài hoặc cập nhật").click()
+            dialog.get_by_role("status").filter(has_text="Đã xác minh · Cài hoặc cập nhật").wait_for()
+            now = files()
+            assert [k for k in clean if clean[k]!=now[k]]==["data_en/Items.json","data_en/Map001.json","ndata/items.csv"]
+            assert now["ndata/items.csv"].decode()=='ja,en\n豆の杖,Gậy đậu\n'
+            shown = [c["parameters"][0] for c in json.loads(now["data_en/Map001.json"])["events"][1]["pages"][0]["list"] if c["code"]==401]
+            assert shown==["Chào cậu trai trẻ.","The beans are 50 G.","Cảm ơn trưởng làng.","Take care out there."], shown
+            dialog.get_by_role("button",name="Gỡ bản dịch").click()
+            dialog.get_by_role("status").filter(has_text="Đã xác minh · Gỡ bản dịch").wait_for()
+            assert files()==clean
+            page.keyboard.press("Escape")
+            print("MZ languages: project from the English version, install and removal OK")
+            page.get_by_role("button",name="Thư viện").click()
+            text("Quét game").click()
             dialog = choose("Truyện đa ngữ")
             text("Trích xuất").click()
             dialog.wait_for(state="hidden")

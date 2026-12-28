@@ -21,15 +21,39 @@ export function SlotChoice({
     [error, report] = useState("");
   const { studio } = v;
   const folders = Object.entries(studio?.folders ?? {});
-  if (studio?.edition)
+  if (studio?.edition) {
+    const { lang } = studio.edition;
+    const { folders, writes, shared = [] } = studio;
+    const files = writes?.[lang] ?? [];
+    const left = (studio.tables?.[lang] ?? []).filter((file) => !files.includes(file));
+    const inside = name(lang).replace(/^T/, "t");
     return (
       <div className="slot-choice">
         <small>
-          Dự án này dịch từ bản {name(studio.edition.lang)} của game. Để game chạy bằng{" "}
-          {name(studio.edition.lang)} thì thấy bản dịch.
+          Dự án này dịch từ bản {name(lang)} của game{folders?.[lang] && ` (${folders[lang]})`}.
+          Để game chạy bằng {name(lang)} thì thấy bản dịch.
         </small>
+        {!!files.length && (
+          <small>
+            Game còn cất một số chữ {inside} ở {some(files)}. Bản dịch được ghi vào cả những chỗ
+            đó, và gỡ ra là về như cũ.
+          </small>
+        )}
+        {!!left.length && (
+          <small>
+            App chưa ghi được vào {some(left)}, nên một số tên có thể vẫn hiện {inside} trong
+            game.
+          </small>
+        )}
+        {!!shared.length && (
+          <small>
+            Mọi ngôn ngữ của game dùng chung {some(shared)}, nên bản dịch của những tệp này hiện
+            ở cả các ngôn ngữ khác.
+          </small>
+        )}
       </div>
     );
+  }
   if (!studio || !p.engine.startsWith("rpgmaker")) return null;
   if (!folders.length)
     return studio.locales?.length ? (

@@ -36,7 +36,7 @@ struct Reader<'a> {
     file: String,
     data: &'a Value,
     entries: &'a mut Vec<Entry>,
-    /// Another language version only serves to read, so it may be inconsistent.
+    /// Another language version of the game may be inconsistent.
     strict: bool,
 }
 impl Reader<'_> {
@@ -139,24 +139,26 @@ impl Reader<'_> {
                     choices.insert(indent, indices);
                 }
                 Some(402) => {
-                    if !self.strict {
+                    let j = params[0].as_u64().map(|j| j as usize);
+                    let index = j.and_then(|j| choices.get(&indent)?.get(j).copied());
+                    let (Some(j), Some(index)) = (j, index) else {
+                        if self.strict {
+                            return Err("Không thấy lựa chọn tương ứng".into());
+                        }
                         continue;
-                    }
-                    let j = params[0].as_u64().ok_or("Sai chỉ số nhánh lựa chọn")? as usize;
-                    let index = choices
-                        .get(&indent)
-                        .and_then(|v| v.get(j))
-                        .ok_or("Không thấy lựa chọn tương ứng")?;
+                    };
                     if let Some(index) = index {
-                        let entry = &mut self.entries[*index];
-                        if params[1] != entry.text {
+                        let entry = &mut self.entries[index];
+                        if params[1] == entry.text {
+                            entry
+                                .loc
+                                .as_array_mut()
+                                .unwrap()
+                                .push(json!(format!("{prefix}/1")));
+                        } else if self.strict {
                             return Err("Tên nhánh 402 khác lựa chọn 102.".into());
                         }
-                        entry
-                            .loc
-                            .as_array_mut()
-                            .unwrap()
-                            .push(json!(format!("{prefix}/1")));
+                        // The game goes by the number of the branch.
                     }
                     branches.insert(indent, (j, params[1].clone()));
                 }
@@ -175,22 +177,32 @@ impl Reader<'_> {
 }
 
 pub fn collect(name: &str, data: &Value, entries: &mut Vec<Entry>) -> Result<()> {
-    read(name, data, entries, true)
+    read("data", name, data, entries, true)
+}
+/// Lines of a data file in any folder of the game.
+pub fn collect_in(folder: &str, name: &str, data: &Value, entries: &mut Vec<Entry>) -> Result<()> {
+    read(folder, name, data, entries, folder == "data")
 }
 /// Lines of another language version. Only their place and text are of use.
 pub(crate) fn reference(name: &str, data: &Value) -> Vec<Entry> {
     let mut out = vec![];
     // What was read before an error is still good.
-    let _ = read(name, data, &mut out, false);
+    let _ = read("data", name, data, &mut out, false);
     out
 }
-fn read(name: &str, data: &Value, entries: &mut Vec<Entry>, strict: bool) -> Result<()> {
+fn read(
+    folder: &str,
+    name: &str,
+    data: &Value,
+    entries: &mut Vec<Entry>,
+    strict: bool,
+) -> Result<()> {
     let object = map(name) || name == "System.json";
     if (object && !data.is_object()) || (!object && !data.is_array()) {
         return Err(format!("Cấu trúc JSON không đúng trong {name}.").into());
     }
     let mut reader = Reader {
-        file: format!("data/{name}"),
+        file: format!("{folder}/{name}"),
         data,
         entries,
         strict,

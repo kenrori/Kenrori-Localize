@@ -2,7 +2,7 @@
 mod journal;
 pub use journal::{install, remove, repair, status, unity};
 pub use localize_adapters::parallel::{Slot, Table};
-use localize_adapters::text::Edition;
+use localize_adapters::{parallel, text::Edition};
 use localize_core::{qa, Project};
 pub use localize_store::Result;
 use serde::{Deserialize, Serialize};
@@ -77,6 +77,9 @@ pub struct Patch {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     edition: Option<Edition>,
     checksum: String,
+}
+fn rpg_maker(engine: &str) -> bool {
+    matches!(engine, "rpgmaker_mv" | "rpgmaker_mz")
 }
 /// Files that can hold a table of the game, never a script or a setting of the
 /// program itself.
@@ -155,7 +158,9 @@ impl Patch {
                     || !hex(&t.build)
                     || t.copy.is_some() != t.cells.is_empty()
                     || t.copy.as_ref().is_some_and(|c| {
-                        !c.starts_with("data/") || !table_file(c) || !name.ends_with(".json")
+                        !(c.starts_with("data/") || self.translated(c))
+                            || !table_file(c)
+                            || !name.ends_with(".json")
                     })
             })
         {
@@ -165,7 +170,10 @@ impl Patch {
             (2..=24).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         };
         if self.edition.as_ref().is_some_and(|e| {
-            !matches!(self.engine.as_str(), "renpy" | "tyrano") || !code(&e.lang) || !code(&e.main)
+            !(matches!(self.engine.as_str(), "renpy" | "tyrano")
+                || rpg_maker(&self.engine) && self.slot.is_some())
+                || !code(&e.lang)
+                || !code(&e.main)
         }) {
             return Err("Sai ngôn ngữ nguồn trong gói.".into());
         }
@@ -180,6 +188,16 @@ impl Patch {
             }
         }
         self.check_images()
+    }
+    /// The file is in the folder of the language that was translated, so its
+    /// lines are those of the package.
+    fn translated(&self, file: &str) -> bool {
+        let (Some(slot), Some(_)) = (&self.slot, &self.edition) else {
+            return false;
+        };
+        let rest = file.strip_prefix(slot.folder.as_str());
+        rest.and_then(|f| f.strip_prefix('/'))
+            .is_some_and(data_name)
     }
     fn check_images(&self) -> Result<()> {
         use base64::{prelude::BASE64_STANDARD, Engine};
@@ -209,13 +227,36 @@ impl Patch {
         Ok(())
     }
 }
+/// A data file without its folder.
+fn data_name(name: &str) -> bool {
+    name.ends_with(".json") && !name.contains(['/', '\\', ':'])
+}
 pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<Patch> {
     if !rights {
         return Err("Cần xác nhận quyền phân phối bản dịch.".into());
     }
+    let edition = Edition::of(p);
+    // The language that was translated gives way to the translation.
+    let mut slot = None;
+    let mut tables = BTreeMap::new();
+    if let Some(edition) = edition.as_ref().filter(|_| rpg_maker(&p.engine)) {
+        let folders = p.extra.get("language_folders");
+        let folder = folders.and_then(|v| v.get(&edition.lang));
+        let folder = folder.ok_or("Thiếu thư mục của ngôn ngữ nguồn. Bấm Cập nhật game.")?;
+        slot = Some(serde_json::from_value(folder.clone())?);
+        tables = parallel::filled(p, &edition.lang)?;
+    }
     let mut edits = BTreeMap::new();
     for e in &p.entries {
         if e.skip || e.translation.is_empty() || e.translation == e.text {
+            continue;
+        }
+        if !e.needs_review
+            && slot.is_some()
+            && qa(&p.engine, &e.text, &e.translation).errors.is_empty()
+            && !parallel::fits(&p.engine, e)
+        {
+            // Only the table that the name came from can take it.
             continue;
         }
         if e.needs_review
@@ -259,9 +300,9 @@ pub fn create(p: &Project, version: &str, notes: &str, rights: bool) -> Result<P
         font: None,
         switchable: false,
         images: BTreeMap::new(),
-        slot: None,
-        tables: BTreeMap::new(),
-        edition: Edition::of(p),
+        slot,
+        tables,
+        edition,
         checksum: String::new(),
     };
     patch.checksum = patch.digest()?;
@@ -293,8 +334,8 @@ pub fn archive(out: &Path, p: &Patch, exe: &[u8]) -> Result<()> {
     };
     let guide=format!("Kenrori Localize Patcher · Windows x64 · {}\r\nBuild SHA-256 {}\r\nChỉ dùng gói từ nguồn tin cậy. Giải nén ngoài game, đóng game và sao lưu riêng. Mở kenrori-localize-patcher.exe rồi nhập đường dẫn tới {}.\r\n1. Cài hoặc cập nhật cùng build với patch.json đi kèm.\r\n2. Sửa sau khi mất điện hoặc khôi phục file đã dịch từ gốc sạch đã biết.\r\n3. Gỡ trước khi cập nhật game. Không xóa thư mục mod, save, BepInEx hoặc dùng .bak lạ. Nếu có xung đột, giữ nhật ký và phục hồi đúng build bằng nguồn chính thức ở thư mục riêng.\r\n",p.version,p.build,dir);
     let guide = match &p.slot {
-        Some(slot) => format!("{guide}Bản dịch thay cho ngôn ngữ trong thư mục {}. Chọn ngôn ngữ đó trong game hoặc trong Steam để thấy bản dịch. Các ngôn ngữ khác của game giữ nguyên.\r\n", slot.folder),
-        None => guide,
+        Some(slot) if p.edition.is_none() => format!("{guide}Bản dịch thay cho ngôn ngữ trong thư mục {}. Chọn ngôn ngữ đó trong game hoặc trong Steam để thấy bản dịch. Các ngôn ngữ khác của game giữ nguyên.\r\n", slot.folder),
+        _ => guide,
     };
     let guide = match &p.edition {
         Some(e) => format!("{guide}Bản dịch thay cho chữ của ngôn ngữ {}. Nếu mở game mà không thấy bản dịch, hãy chọn ngôn ngữ đó trong game.\r\n", e.lang),

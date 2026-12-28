@@ -162,6 +162,14 @@ impl Edition {
     pub fn of(p: &Project) -> Option<Self> {
         serde_json::from_value(p.extra.get(Self::KEY)?.clone()).ok()
     }
+    /// The main language, to read that data with. It cannot be the target too.
+    pub fn main(&self, target: &str) -> &str {
+        if self.main.eq_ignore_ascii_case(target) {
+            "und"
+        } else {
+            &self.main
+        }
+    }
 }
 
 pub fn extract(root: &Path, engine: &str, src: &str, tgt: &str) -> Result<Project> {

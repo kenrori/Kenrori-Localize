@@ -3,11 +3,13 @@ use super::*;
 use localize_core::{shipped, Shipped};
 use std::collections::{BTreeSet, HashMap};
 mod cells;
+mod edition;
 mod events;
 mod novel;
 mod place;
 mod tables;
 pub use cells::{filled, write, Table, Writes};
+pub use edition::{edition, fits};
 pub use novel::novel;
 pub use place::{place, Placed};
 pub use tables::{Found, Sources};
@@ -168,6 +170,14 @@ fn set(e: &mut Entry, lang: &str, text: &str, loose: bool) {
         }
     }
     e.extra.entry(field.into()).or_insert_with(|| json!({}))[lang] = json!(text);
+}
+/// Adds the languages of the game to a project of its main data, and what tells
+/// where they were found and where a translation can take their place.
+pub fn languages(root: &Path, p: &mut Project) {
+    let found = attach(root, &mut p.entries, &p.source_lang);
+    p.extra.insert("language_tables".into(), json!(found.files));
+    p.extra
+        .insert("language_writes".into(), json!(found.writes));
 }
 /// Adds the languages that come with the game to its lines. Returns the files
 /// outside the language folders that had text for them.

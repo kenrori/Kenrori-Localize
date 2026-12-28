@@ -435,7 +435,11 @@ impl Plan<'_> {
         ["parallel_loose", "parallel", "parallel_warning"]
             .iter()
             .find_map(|k| e.extra.get(*k)?.get(lang)?.as_str())
-            .is_none_or(|t| !t.is_empty() && shipped("", lang, &e.text, t) == Shipped::Untranslated)
+            .is_none_or(|t| {
+                !t.is_empty()
+                    && (t.trim() == e.text.trim()
+                        || shipped("", lang, &e.text, t) == Shipped::Untranslated)
+            })
     }
     fn put(&mut self, i: usize, lang: &str, text: &str, loose: bool, file: usize) {
         let text = text.trim_end();

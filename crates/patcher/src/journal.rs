@@ -84,7 +84,8 @@ fn lines(p: &Patch, file: &str) -> BTreeMap<String, String> {
 }
 /// The file in the language folder of the package that stands for `file`.
 fn placed(p: &Patch, file: &str) -> Option<String> {
-    let slot = p.slot()?;
+    // Lines of an edition are read from the files that they go to.
+    let slot = p.slot().filter(|_| p.edition.is_none())?;
     Some(format!("{}/{}", slot.folder, file.strip_prefix("data/")?))
 }
 fn for_file(
@@ -106,7 +107,8 @@ fn translate(
     if let Some((p, table)) = p.and_then(|p| Some((p, p.tables.get(name)?))) {
         return Ok((tabled(p, name, table, original, source)?, vec![]));
     }
-    let slot = p.and_then(Patch::slot).filter(|_| name != "js/plugins.js");
+    let slot = p.filter(|p| p.edition.is_none()).and_then(Patch::slot);
+    let slot = slot.filter(|_| name != "js/plugins.js");
     let (Some(p), Some(slot)) = (p, slot) else {
         return Ok((whole(p, name, original, source)?, vec![]));
     };
@@ -365,10 +367,7 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<usize> {
         Op::Repair => s.current.as_ref(),
     };
     let mut files: BTreeSet<String> = s.files.keys().cloned().collect();
-    let plain = |name: &str| {
-        let rest = name.strip_prefix("data/");
-        rest.is_some_and(|n| n.ends_with(".json") && !n.contains(['/', '\\', ':']))
-    };
+    let plain = |name: &str| name.strip_prefix("data/").is_some_and(data_name);
     let mut tables: BTreeSet<String> = [s.current.as_ref(), pending, target]
         .into_iter()
         .flatten()
@@ -417,7 +416,8 @@ fn run(root: &Path, op: Op, space: u64, fail: Option<usize>) -> Result<usize> {
         files.extend(p.tables.keys().cloned());
         for id in p.edits.keys() {
             let (name, _) = id.split_once(':').ok_or(CONFLICT)?;
-            if name != "js/plugins.js" && !plain(name) {
+            let own = p.translated(name) && foreign(name).is_some();
+            if name != "js/plugins.js" && !plain(name) && !own {
                 return Err(CONFLICT.into());
             }
             match placed(p, name) {

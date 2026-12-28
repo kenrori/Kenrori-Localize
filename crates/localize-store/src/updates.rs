@@ -61,7 +61,7 @@ fn setting(e: &Entry) -> Option<Value> {
 }
 /// A newer version can read more from the same game: lines, scenes, languages.
 fn read_alike(old: &Project, new: &Project) -> bool {
-    ["language_tables", "language_writes"]
+    ["language_folders", "language_tables", "language_writes"]
         .iter()
         .all(|k| old.extra.get(*k) == new.extra.get(*k))
         && old.entries.len() == new.entries.len()

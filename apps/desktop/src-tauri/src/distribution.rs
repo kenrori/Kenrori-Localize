@@ -120,7 +120,10 @@ impl Library {
         let project = self.resolve(id, only_reviewed)?;
         let patch = localize_patcher::create(&project, version, notes, rights)?;
         let config = self.0.studio(id)?;
-        if !config.slot.is_empty() {
+        if patch.slot().is_some() {
+            // The language that was translated gives way, whatever is set.
+            Ok(patch)
+        } else if !config.slot.is_empty() {
             // The game already lets the player choose between its languages.
             let folders = project.extra.get("language_folders");
             let slot = folders.and_then(|v| v.get(&config.slot)).ok_or(

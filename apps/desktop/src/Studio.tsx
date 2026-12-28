@@ -96,6 +96,8 @@ export type StudioData = {
   edition?: { lang: string; main: string };
   /** How many lines this language lacks, so they show in the main one. */
   unshipped?: number;
+  /** Files that all languages of the game share, for a translated language. */
+  shared?: string[];
   locales?: string[];
   columns: {
     id: string;
@@ -190,6 +192,9 @@ export function Studio({
     v.studio?.settings ?? { references: [], characters: {}, shared: {}, prompt: "" },
   );
   const [common, terms] = useState(encode(config.shared));
+  // The translation takes the place of a language that the player can choose.
+  const instead =
+    !!config.slot || (!!v.studio?.edition && p.engine.startsWith("rpgmaker"));
   const [who, pick] = useState(""),
     [error, report] = useState("");
   const [issues, check] = useState<Warning[]>([]),
@@ -461,14 +466,14 @@ export function Studio({
                     <label className="tick">
                       <input
                         type="checkbox"
-                        checked={!!config.switchable && !config.slot}
-                        disabled={!!config.slot}
+                        checked={!!config.switchable && !instead}
+                        disabled={instead}
                         onChange={(ev) => edit({ ...config, switchable: ev.target.checked })}
                       />
                       Chuyển ngôn ngữ trong game · Gốc ↔ {p.target.toUpperCase()}
                     </label>
                     <small>
-                      {config.slot
+                      {instead
                         ? "Không dùng khi bản dịch thay cho một ngôn ngữ của game, vì game đã có chỗ chọn ngôn ngữ."
                         : p.engine === "renpy"
                           ? "Nút ở góc trên bên phải khi cài bản dịch Ren’Py."

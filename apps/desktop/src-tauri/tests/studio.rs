@@ -1060,3 +1060,150 @@ fn a_novel_from_one_of_its_languages() -> Result<()> {
         .is_err());
     Ok(())
 }
+/// An RPG Maker game translated from the folder of one of its languages.
+#[test]
+fn an_mz_game_from_one_of_its_languages() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let game = tmp.path().join("game");
+    let map = |lines: &[&str]| {
+        let mut list = vec![json!({"code":101,"indent":0,"parameters":["",0,0,2,"ヒカリ"]})];
+        list.extend(
+            lines
+                .iter()
+                .map(|l| json!({"code":401,"indent":0,"parameters":[l]})),
+        );
+        json!({"displayName":"","events":[null,{"id":1,"pages":[{"conditions":{},"list":list}]}]})
+            .to_string()
+    };
+    let actors = r#"[null,{"id":1,"name":"ヒカリ"}]"#;
+    let plugins = r#"var $plugins = [
+{"name":"Menu","status":true,"description":"","parameters":{"Help Text":"移動する"}}
+];
+"#;
+    let write = |file: &str, text: &str| -> Result<()> {
+        let path = game.join(file);
+        fs::create_dir_all(path.parent().unwrap())?;
+        Ok(fs::write(path, text)?)
+    };
+    for (file, text) in [
+        ("js/rmmz_core.js", "core"),
+        ("js/plugins.js", plugins),
+        ("data/System.json", r#"{"gameTitle":"冒険"}"#),
+        ("data/Actors.json", actors),
+        ("data/Map001.json", &*map(&["おはよう。"])),
+        ("data/Map002.json", &*map(&["静かだ。"])),
+        ("data_en/System.json", r#"{"gameTitle":"Quest"}"#),
+        ("data_en/Actors.json", actors),
+        (
+            "data_en/Map001.json",
+            &*map(&["Good morning,", "my friend."]),
+        ),
+        (
+            "ndata/names.csv",
+            "ja,en,ko\nヒカリ,Hikari,히카리\n冒険,Quest,모험\n",
+        ),
+    ] {
+        write(file, text)?;
+    }
+    let root = game.canonicalize()?;
+    let hit = scan(&game)?.remove(0);
+    let found = hit.inspect_language()?;
+    // Korean is only in the table, so there is no Korean text to start from.
+    assert_eq!(found["locales"], json!(["en", "ko"]));
+    assert_eq!(found["sources"], json!(["en"]));
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    assert!(lib
+        .extract_named(&hit, "ko", "vi", None, Some("ja"))
+        .is_err());
+    let id = lib.extract_named(&hit, "en", "vi", None, Some("ja"))?;
+    let v = lib.open_project(id)?;
+    let texts: Vec<_> = v.entries.iter().map(|e| (&*e.file, &*e.text)).collect();
+    assert_eq!(
+        texts,
+        [
+            ("data_en/Actors.json", "Hikari"),
+            ("data_en/Map001.json", "Hikari"),
+            ("data_en/Map001.json", "Good morning,"),
+            ("data_en/Map001.json", "my friend."),
+            ("data_en/System.json", "Quest"),
+            ("data/Map002.json", "Hikari"),
+            ("data/Map002.json", "静かだ。"),
+            ("js/plugins.js", "移動する"),
+        ]
+    );
+    assert_eq!(v.entries[2].speaker, "Hikari");
+    assert!(v.native_patch && v.trial_available);
+    assert_eq!(v.studio["edition"], json!({"lang":"en","main":"ja"}));
+    assert_eq!(v.studio["unshipped"], 2);
+    let shared = json!(["data/Map002.json", "js/plugins.js"]);
+    assert_eq!(v.studio["shared"], shared);
+    assert_eq!(v.studio["writes"], json!({"en":["ndata/names.csv"]}));
+    assert_eq!(v.studio["locales"], json!(["ja", "ko"]));
+    let mut edits = vec![];
+    for (i, text) in [
+        (0, "Ánh"),
+        (2, "Chào buổi sáng,"),
+        (3, "bạn tôi."),
+        (7, "Di chuyển"),
+    ] {
+        edits.push(json!({"id":v.entries[i].id,"revision":0,"translation":text,"reviewed":true}));
+    }
+    let save = json!({"action":"save","edits":edits});
+    lib.editor(id, serde_json::from_value(save)?)?;
+    // Settings that belong to a project of the main data change nothing here.
+    lib.configure(id, serde_json::from_value(json!({"switchable":true}))?)?;
+    let read = |root: &Path, file: &str| fs::read_to_string(root.join(file)).unwrap();
+    let before = walk(&root);
+    assert_eq!(lib.native_patch(id, &root, "install", None)?, 0);
+    assert_eq!(lib.patch_status(id, &root)?["folder"], "data_en");
+    let shown = read(&root, "data_en/Map001.json");
+    assert!(shown.contains("Chào buổi sáng,") && shown.contains("bạn tôi."));
+    assert!(read(&root, "data_en/Actors.json").contains("Ánh"));
+    assert!(read(&root, "ndata/names.csv").contains("ヒカリ,Ánh,히카리"));
+    assert!(read(&root, "js/plugins.js").contains("Di chuyển"));
+    assert_eq!(read(&root, "data/Actors.json"), actors);
+    assert!(lib.preview_update(id, &root).is_err());
+    lib.native_patch(id, &root, "remove", None)?;
+    let kept = |all: Vec<(std::path::PathBuf, Vec<u8>)>| -> Vec<_> {
+        let mine = |p: &Path| p.to_string_lossy().contains(".kenrori");
+        all.into_iter().filter(|(p, _)| !mine(p)).collect()
+    };
+    assert_eq!(kept(walk(&root)), kept(before));
+    let trial = lib.build_trial(id, &root, tmp.path())?;
+    assert_eq!(read(&trial, "data_en/Map001.json"), shown);
+    assert!(read(&trial, "js/plugins.js").contains("Di chuyển"));
+    // What was read once has nothing new.
+    assert!(lib.preview_update(id, &root).is_err());
+
+    // The next version of the game says more, only in English.
+    write(
+        "data_en/Map001.json",
+        &map(&["Good morning,", "my friend.", "Ready?"]),
+    )?;
+    let plan = lib.preview_update(id, &root)?;
+    lib.apply_update(id, &root, &plan.token)?;
+    let v = lib.open_project(id)?;
+    let texts: Vec<_> = v.entries[2..5]
+        .iter()
+        .map(|e| (&*e.text, &*e.translation))
+        .collect();
+    assert_eq!(
+        texts,
+        [
+            ("Good morning,", "Chào buổi sáng,"),
+            ("my friend.", "bạn tôi."),
+            ("Ready?", "")
+        ]
+    );
+    assert_eq!(lib.native_patch(id, &root, "install", None)?, 0);
+    lib.native_patch(id, &root, "remove", None)?;
+
+    // The main language may be unknown, or the one that is translated to.
+    for (target, main, name) in [("vi", "", "B"), ("ja", "ja", "C")] {
+        let id = lib.extract_named(&hit, "en", target, Some(name.into()), Some(main))?;
+        let v = lib.open_project(id)?;
+        assert_eq!(v.entries[0].text, "Hikari", "{name}");
+        assert!(lib.package(id, "P1", "Thử", true, false).is_err());
+    }
+    Ok(())
+}
