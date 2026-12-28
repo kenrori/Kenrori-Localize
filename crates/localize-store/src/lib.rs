@@ -3,6 +3,7 @@ mod activity;
 mod studio;
 mod workbench;
 pub use studio::{Character, Details, Studio};
+pub use workbench::Brief;
 mod updates;
 pub use updates::{Plan, Snapshot};
 mod editor;

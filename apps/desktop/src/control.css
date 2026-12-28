@@ -20,7 +20,7 @@
 .mission-tabs {
   margin-bottom: 18px;
 }
-.mission [aria-pressed="true"] {
+.modal.mission button[aria-pressed="true"] {
   color: var(--accent);
   background: var(--tint);
   border-color: var(--active);
@@ -119,6 +119,15 @@
 .quick-search > input {
   flex: 1;
   min-width: 175px;
+}
+.fast .area-bar {
+  margin-top: 12px;
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.fast :is(.area-bar, .quick-search label) small {
+  display: inline;
 }
 .quick-split {
   display: grid;

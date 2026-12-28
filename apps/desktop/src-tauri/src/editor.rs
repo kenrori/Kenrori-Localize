@@ -1,4 +1,4 @@
-use super::Library;
+use super::{areas, Library};
 use localize_core::{qa, Entry, Qa};
 use localize_store::{Bundle, Dictionary, Edit, Result};
 use serde::Deserialize;
@@ -13,7 +13,12 @@ pub enum Command {
         from: usize,
         query: String,
         todo: bool,
+        area: Option<String>,
     },
+    /// Counts for the whole project, for an editor that holds one page of it.
+    Overview,
+    /// Translates every line that repeats an already translated one.
+    FillRepeats,
     QuickDraft {
         write: Option<(String, u64, String)>,
         discard: Option<bool>,
@@ -56,7 +61,10 @@ pub enum Command {
         sensitive: bool,
         offset: usize,
     },
-    Undo,
+    Undo {
+        /// Answer with the number of lines only, not with every line.
+        brief: Option<bool>,
+    },
     Dictionary {
         dictionary: Dictionary,
     },
@@ -88,8 +96,15 @@ pub fn redact(engine: &str, entries: &mut [Entry]) -> BTreeMap<String, Qa> {
 impl Library {
     pub fn editor(&mut self, id: Uuid, command: Command) -> Result<Value> {
         let rows = match command {
-            Command::Page { from, query, todo } => {
-                let (mut entries, next) = self.0.page(id, from, &query, todo)?;
+            Command::Page {
+                from,
+                query,
+                todo,
+                area,
+            } => {
+                let (mut entries, next) = self.0.page(id, from, &query, |e| {
+                    (!todo || e.todo()) && area.as_ref().is_none_or(|a| areas::brief(e) == a)
+                })?;
                 let locales = self.0.studio(id)?.locales;
                 let engine = self.0.engine(id)?;
                 // The languages switched on for this project, beside each line.
@@ -112,6 +127,21 @@ impl Library {
                 return Ok(
                     json!({"entries":entries,"notices":notices,"next":next,"others":others}),
                 );
+            }
+            Command::Overview => {
+                let mut areas = BTreeMap::from(
+                    [areas::STORY, areas::INTERFACE, areas::OUTSIDE].map(|a| (a, [0, 0])),
+                );
+                self.0.each(id, |e| {
+                    let n = areas.entry(areas::brief(e)).or_default();
+                    n[0] += 1;
+                    n[1] += usize::from(e.todo());
+                })?;
+                return Ok(json!({"areas":areas,"repeats":self.0.repeats(id)?.len()}));
+            }
+            Command::FillRepeats => {
+                let edits = self.0.repeats(id)?;
+                return Ok(json!(self.0.edit(id, &edits)?.len()));
             }
             Command::QuickDraft { write, discard } => {
                 return self.0.quick_draft(id, write, discard.unwrap_or(false))
@@ -178,7 +208,13 @@ impl Library {
                 sensitive,
                 offset,
             } => return self.search(id, &query, &replacement, regex, sensitive, offset),
-            Command::Undo => self.0.undo(id)?,
+            Command::Undo { brief } => {
+                let rows = self.0.undo(id)?;
+                if brief == Some(true) {
+                    return Ok(json!(rows.len()));
+                }
+                rows
+            }
             Command::Save { edits } => self.0.edit(id, &edits)?,
         };
         self.changes(id, rows)

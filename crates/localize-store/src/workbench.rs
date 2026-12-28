@@ -1,6 +1,11 @@
 //! Project-scoped local working data. Deleted with its project, never exported in a patch.
 use super::*;
+use localize_core::qa;
 use serde_json::{json, Value};
+use std::{
+    borrow::Cow,
+    collections::{HashMap, HashSet},
+};
 pub const MIGRATION:&str="
 CREATE TABLE workbench(project TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
  slot TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(project,slot)) WITHOUT ROWID;
@@ -8,7 +13,96 @@ CREATE INDEX reviewed_examples ON segments(project_id,ordinal)
  WHERE json_extract(data,'$.reviewed') AND NOT json_extract(data,'$.needs_review') AND NOT json_extract(data,'$.skip');
 PRAGMA user_version=9;";
 
+/// The parts of a line that tell what it is and whether it still needs work.
+/// Reading only these keeps a pass over a whole project short.
+#[derive(serde::Deserialize)]
+pub struct Brief<'a> {
+    #[serde(borrow)]
+    pub id: Cow<'a, str>,
+    #[serde(borrow, default)]
+    pub file: Cow<'a, str>,
+    #[serde(borrow)]
+    pub text: Cow<'a, str>,
+    #[serde(borrow, default)]
+    pub translation: Cow<'a, str>,
+    #[serde(borrow, default)]
+    pub speaker: Cow<'a, str>,
+    #[serde(borrow, default)]
+    pub kind: Cow<'a, str>,
+    #[serde(default)]
+    pub skip: bool,
+    #[serde(default)]
+    pub needs_review: bool,
+    #[serde(default)]
+    pub revision: u64,
+}
+impl Brief<'_> {
+    pub fn empty(&self) -> bool {
+        !self.skip && self.translation.trim().is_empty()
+    }
+    pub fn todo(&self) -> bool {
+        self.empty() || !self.skip && self.needs_review
+    }
+}
+
 impl Store {
+    /// Reads every line in order without loading the project.
+    pub fn each(&self, id: Uuid, mut see: impl FnMut(&Brief)) -> Result<()> {
+        self.engine(id)?;
+        let mut s = self
+            .db
+            .prepare("SELECT data FROM segments WHERE project_id=? ORDER BY ordinal")?;
+        let mut rows = s.query([id.to_string()])?;
+        while let Some(r) = rows.next()? {
+            see(&serde_json::from_str(r.get_ref(0)?.as_str()?)?);
+        }
+        Ok(())
+    }
+    /// Untranslated lines whose source text already has one agreed translation.
+    /// A translation that would not pass the checks is not spread any further.
+    pub fn repeats(&self, id: Uuid) -> Result<Vec<Edit>> {
+        let engine = self.engine(id)?;
+        let mut known: HashMap<String, Option<String>> = HashMap::new();
+        self.each(id, |e| {
+            if e.skip || e.needs_review || e.translation.trim().is_empty() {
+                return;
+            }
+            match known.get_mut(e.text.as_ref()) {
+                None => {
+                    known.insert(e.text.to_string(), Some(e.translation.to_string()));
+                }
+                Some(old) if old.as_deref() != Some(&e.translation) => *old = None,
+                Some(_) => {}
+            }
+        })?;
+        let mut found = vec![];
+        if known.is_empty() {
+            return Ok(found);
+        }
+        let mut sound: HashSet<String> = HashSet::new();
+        self.each(id, |e| {
+            if !e.empty() {
+                return;
+            }
+            let Some(Some(translation)) = known.get(e.text.as_ref()) else {
+                return;
+            };
+            if !sound.contains(e.text.as_ref()) {
+                if !qa(&engine, &e.text, translation).errors.is_empty() {
+                    known.insert(e.text.to_string(), None);
+                    return;
+                }
+                sound.insert(e.text.to_string());
+            }
+            found.push(Edit {
+                id: e.id.to_string(),
+                revision: e.revision,
+                translation: translation.clone(),
+                reviewed: false,
+            });
+        })?;
+        Ok(found)
+    }
     pub fn note(&self, id: Uuid, slot: &str, write: Option<&Value>) -> Result<Value> {
         if slot.len() > 1024 || slot.is_empty() {
             return Err("Tên mục không hợp lệ.".into());
@@ -36,7 +130,7 @@ impl Store {
         id: Uuid,
         from: usize,
         query: &str,
-        todo: bool,
+        keep: impl Fn(&Brief) -> bool,
     ) -> Result<(Vec<Entry>, Option<usize>)> {
         if query.len() > 512 {
             return Err("Từ khóa quá dài.".into());
@@ -44,15 +138,18 @@ impl Store {
         self.engine(id)?;
         let mut s=self.db.prepare("SELECT ordinal,data FROM segments WHERE project_id=?1 AND ordinal>=?2
           AND (?3='' OR instr(lower(json_extract(data,'$.text')),lower(?3))>0 OR instr(lower(json_extract(data,'$.translation')),lower(?3))>0 OR instr(lower(legacy_id),lower(?3))>0)
-          AND (NOT ?4 OR (NOT json_extract(data,'$.skip') AND (trim(json_extract(data,'$.translation'))='' OR json_extract(data,'$.needs_review'))))
-          ORDER BY ordinal LIMIT 101")?;
-        let mut rows = s.query(params![id.to_string(), from, query, todo])?;
+          ORDER BY ordinal")?;
+        let mut rows = s.query(params![id.to_string(), from, query])?;
         let mut items = vec![];
         while let Some(r) = rows.next()? {
+            let raw = r.get_ref(1)?.as_str()?;
+            if !keep(&serde_json::from_str(raw)?) {
+                continue;
+            }
             if items.len() == 100 {
                 return Ok((items, Some(r.get(0)?)));
             }
-            items.push(serde_json::from_str(&r.get::<_, String>(1)?)?);
+            items.push(serde_json::from_str(raw)?);
         }
         Ok((items, None))
     }

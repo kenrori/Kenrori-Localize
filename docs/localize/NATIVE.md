@@ -240,6 +240,21 @@ Thao tác nhanh:
 - **Chưa dịch** hoặc `Alt + N` đến câu chưa dịch kế tiếp trong dự án.
 - `Ctrl + Shift + Enter` lưu, duyệt và sang câu tiếp.
 
+**Mở nhanh** cũng có thanh này, số câu của cả dự án, **Điền trùng** và hai phím `Ctrl + Enter`, `Ctrl + Shift + Enter`. Chế độ này vẫn chỉ tải 100 câu mỗi trang, việc lọc và tìm câu trùng chạy trong SQLite. Khác với **Mở đầy đủ**:
+
+- **Hoàn tác** chỉ bỏ các lần lưu và điền của cửa sổ đang mở.
+- Phải lưu hoặc hủy câu đang sửa rồi mới đổi nhóm, đổi trang hoặc điền.
+- Không có `Alt + N`. Hãy đánh dấu **Cần dịch hoặc xem lại**, rồi dùng `Ctrl + Shift + Enter` để đi qua từng câu, kể cả khi hết trang.
+
+Bản dịch còn lỗi cứng, ví dụ thiếu biến, không được dùng để điền cho câu khác ở cả hai chế độ.
+
+Đo bằng `cargo run --release --locked -p localize-store --example measure_pages -- 100000` trên Linux x64, một lần chạy, dữ liệu tổng hợp, bộ đệm còn nóng:
+
+| Câu | Đếm cả dự án | Tìm câu trùng | Điền | Hoàn tác |
+|---:|---:|---:|---:|---:|
+|100.000|51 ms|107 ms|9.900 câu trong 0,33 s|0,29 s|
+|1.000.000|540 ms|1.318 ms|99.900 câu trong 3,4 s|3,1 s|
+
 ## Unity
 
 Từ Beta 4, kiểm tra ngôn ngữ gợi ý và mẫu văn bản trước khi trích xuất. [Sửa nguồn cho dự án cũ](../../apps/desktop/README.md#sửa-dự-án-cũ) nếu cần. Trong **Quản lý bản dịch**, chọn **Plugin và thu câu** để kiểm tra XUnity, cài plugin hoặc điều khiển phiên. Trở lại **Bản dịch** để cài, sửa chữa hoặc gỡ bản dịch.

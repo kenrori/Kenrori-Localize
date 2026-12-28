@@ -304,6 +304,73 @@ fn search_across_files_safe_revisions_history_flags_and_restore() -> Result<()> 
     Ok(())
 }
 #[test]
+fn one_page_at_a_time_knows_kinds_of_text_and_repeats() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let mut app = Library::open(&tmp.path().join("library.sqlite"))?;
+    let line = |id: &str, text: &str, kind: &str, translation: &str| json!({"id":id,"file":"game/a.rpy","text":text,"kind":kind,"translation":translation});
+    let mut entries = vec![
+        line("yes", "Yes", "dialogue", "Ừ"),
+        line("right", "Right", "ui", "Phải"),
+        line("right2", "Right", "ui", "Đúng"),
+        line("right3", "Right", "ui", ""),
+        // Lost its variable in an older version of the project.
+        line("hello", "Hi [name]", "dialogue", "Chào"),
+        line("hello2", "Hi [name]", "dialogue", ""),
+        line("file", "door_key", "ui", ""),
+    ];
+    for i in 0..150 {
+        entries.push(line(&format!("yes{i}"), "Yes", "ui", ""));
+    }
+    let raw = serde_json::to_vec(
+        &json!({"engine":"renpy","source_lang":"en","target_lang":"vi","entries":entries}),
+    )?;
+    let id = app.import(&raw, "Lines", false)?;
+    let mut ask = |command: Value| app.editor(id, serde_json::from_value(command)?);
+    let page = |area: Value, from: u64, todo: bool| json!({"action":"page","from":from,"query":"","todo":todo,"area":area});
+    let ids = |v: &Value| -> Vec<String> {
+        v["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|e| e["id"].as_str().unwrap().into())
+            .collect()
+    };
+    let story = ask(page(json!("story"), 0, false))?;
+    assert_eq!(ids(&story), ["yes", "hello", "hello2"]);
+    assert_eq!(story["next"], Value::Null);
+    assert_eq!(ids(&ask(page(json!("story"), 0, true))?), ["hello2"]);
+    assert_eq!(ids(&ask(page(json!("outside"), 0, false))?), ["file"]);
+    // The second page starts at the line that did not fit on the first one.
+    let first = ask(page(json!("interface"), 0, true))?;
+    let second = ask(page(
+        json!("interface"),
+        first["next"].as_u64().unwrap(),
+        true,
+    ))?;
+    assert_eq!((ids(&first).len(), ids(&second).len()), (100, 51));
+    assert_eq!(ids(&second)[0], "yes99");
+    assert_eq!(
+        ask(json!({"action":"overview"}))?,
+        json!({"areas":{"story":[3,1],"interface":[153,151],"outside":[1,1]},"repeats":150})
+    );
+    // Two translations for one text, or one that fails the checks, are not spread.
+    assert_eq!(ask(json!({"action":"fill_repeats"}))?, 150);
+    assert_eq!(
+        ids(&ask(page(Value::Null, 0, true))?),
+        ["right3", "hello2", "file"]
+    );
+    let filled = ask(page(json!("interface"), 0, false))?;
+    assert_eq!(filled["entries"][3]["translation"], "Ừ");
+    assert_eq!(filled["entries"][3]["reviewed"], false);
+    assert_eq!(ask(json!({"action":"fill_repeats"}))?, 0);
+    assert_eq!(ask(json!({"action":"undo","brief":true}))?, 150);
+    assert_eq!(ask(json!({"action":"overview"}))?["repeats"], 150);
+    ask(json!({"action":"fill_repeats"}))?;
+    let rows = ask(json!({"action":"undo"}))?;
+    assert_eq!(rows["rows"].as_array().unwrap().len(), 150);
+    Ok(())
+}
+#[test]
 fn interchange_preserves_keys_escaping_and_revision() -> Result<()> {
     let tmp = tempfile::tempdir()?;
     let mut lib = Library::open(&tmp.path().join("db"))?;

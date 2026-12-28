@@ -22,16 +22,18 @@ const compact = new Intl.NumberFormat("vi-VN", {
   notation: "compact",
   maximumFractionDigits: 1,
 });
-const short = (n: number) => (n < 10000 ? number : compact).format(n);
+export const short = (n: number) => (n < 10000 ? number : compact).format(n);
 const empty = (e: Entry) => !e.skip && !e.translation?.trim();
 
-/** Untranslated entries whose source text already has one agreed translation. */
-export function repeats(entries: Entry[]) {
+/** Untranslated entries whose source text already has one agreed translation.
+ * One that fails the checks is not spread: it would stop the whole batch. */
+export function repeats(entries: Entry[], notices: View["notices"] = {}) {
   const known = new Map<string, string | null>();
   for (const e of entries) {
     if (e.skip || e.needs_review || !e.translation?.trim()) continue;
     const old = known.get(e.text);
-    known.set(e.text, old === undefined || old === e.translation ? e.translation : null);
+    const agreed = old === undefined || old === e.translation;
+    known.set(e.text, agreed && !notices[e.id]?.errors.length ? e.translation : null);
   }
   return entries.flatMap((e) => {
     const translation = empty(e) && known.get(e.text);
@@ -47,6 +49,36 @@ export function nextTodo(entries: Entry[], from: Entry | undefined, area: Area) 
     const wanted = area === "all" ? !within(e, "outside") : within(e, area);
     if (e !== from && wanted && todo(e)) return e;
   }
+}
+
+export type Counts = Record<Area, [number, number]>;
+export function AreaTabs({
+  counts,
+  area,
+  choose,
+  blocked,
+}: {
+  counts: Counts;
+  area: Area;
+  choose: (area: Area) => void;
+  blocked: boolean;
+}) {
+  return (
+    <div className="areas" role="group" aria-label="Chữ trong và ngoài game">
+      {areas.map(([key, label, hint]) => (
+        <button
+          key={key}
+          type="button"
+          title={hint + " · " + number.format(counts[key][0]) + " câu"}
+          aria-pressed={area === key}
+          disabled={blocked || (!counts[key][0] && area !== key)}
+          onClick={() => choose(key)}
+        >
+          {label} <small>{short(counts[key][0])}</small>
+        </button>
+      ))}
+    </div>
+  );
 }
 
 export function AreaBar({
@@ -73,7 +105,7 @@ export function AreaBar({
   const [message, notify] = useState(""),
     [failed, fail] = useState(false);
   const counts = useMemo(() => {
-    const all: Record<Area, [number, number]> = {
+    const all: Counts = {
       all: [0, 0],
       story: [0, 0],
       interface: [0, 0],
@@ -86,7 +118,7 @@ export function AreaBar({
       }
     return all;
   }, [v.entries]);
-  const same = useMemo(() => repeats(v.entries), [v.entries]);
+  const same = useMemo(() => repeats(v.entries, v.notices), [v.entries, v.notices]);
   const following = useMemo(
     () => nextTodo(v.entries, selection, area),
     [v.entries, selection, area],
@@ -113,19 +145,7 @@ export function AreaBar({
   }
   return (
     <div className="area-bar">
-      <div className="areas" role="group" aria-label="Chữ trong và ngoài game">
-        {areas.map(([key, label, hint]) => (
-          <button
-            key={key}
-            title={hint + " · " + number.format(counts[key][0]) + " câu"}
-            aria-pressed={area === key}
-            disabled={blocked || (!counts[key][0] && area !== key)}
-            onClick={() => choose(key)}
-          >
-            {label} <small>{short(counts[key][0])}</small>
-          </button>
-        ))}
-      </div>
+      <AreaTabs counts={counts} area={area} choose={choose} blocked={blocked} />
       <div className="area-actions">
         {same.length > 0 && (
           <button
