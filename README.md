@@ -2,15 +2,17 @@
 
 Ứng dụng biên tập chính cho Windows x64 dùng Rust, SQLite và Tauri 2. Bạn có thể dịch thủ công ngoại tuyến, dùng font cục bộ, quản lý nhiều dự án và trao đổi gói dịch với điện thoại. AI tắt mặc định trên desktop. Bản Beta hỗ trợ Windows 10/11 x64 với Microsoft Edge WebView2.
 
-**[Tải Kenrori Localize v0.4.0-beta.12 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.12)**
+**[Tải Kenrori Localize v0.4.0-beta.13 cho Windows x64](https://github.com/kenrori/Kenrori-Localize/releases/tag/v0.4.0-beta.13)**
 
-Chọn `Kenrori-Localize-v0.4.0-beta.12-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
+Chọn `Kenrori-Localize-v0.4.0-beta.13-windows-x64.zip` trong **Assets**. Bản Beta chưa ký số. Đối chiếu mã SHA-256 với `SHA256SUMS.txt`, giải nén vào thư mục riêng rồi chạy `kenrori-localize.exe`. Patcher đi kèm dùng để tạo, cài và gỡ bản dịch. Gói không kèm game. Hãy sao lưu và thử trước trên bản sao.
 
 ```powershell
-Get-FileHash .\Kenrori-Localize-v0.4.0-beta.12-windows-x64.zip -Algorithm SHA256
+Get-FileHash .\Kenrori-Localize-v0.4.0-beta.13-windows-x64.zip -Algorithm SHA256
 ```
 
-**[Mới trong Beta 12](docs/localize/BETA12.md)** · Cột ngôn ngữ của RPG Maker MV/MZ lấy thêm tên nhân vật, vật phẩm [nằm ngoài thư mục ngôn ngữ](docs/localize/NATIVE.md#chữ-nằm-ngoài-thư-mục-ngôn-ngữ), như `Items_en.json`, ghi chú, bảng JSON, CSV và cấu hình plugin.
+**[Mới trong Beta 13](docs/localize/BETA13.md)** · Chọn **Dịch từ** khi quét để dịch thẳng từ một ngôn ngữ có sẵn trong game, ví dụ bản tiếng Anh thay vì tiếng Nhật, cho [RPG Maker MV/MZ](docs/localize/NATIVE.md#dịch-từ-một-ngôn-ngữ-khác-của-rpg-maker), [Ren’Py và TyranoScript](docs/localize/NATIVE.md#dịch-từ-một-ngôn-ngữ-khác-của-visual-novel). Bản dịch của RPG Maker được ghi vào cả tên nằm ngoài thư mục ngôn ngữ.
+
+**[Beta 12](docs/localize/BETA12.md)** · Cột ngôn ngữ của RPG Maker MV/MZ lấy thêm tên nhân vật, vật phẩm [nằm ngoài thư mục ngôn ngữ](docs/localize/NATIVE.md#chữ-nằm-ngoài-thư-mục-ngôn-ngữ), như `Items_en.json`, ghi chú, bảng JSON, CSV và cấu hình plugin.
 
 **[Beta 11](docs/localize/BETA11.md)** · Game RPG Maker MV/MZ có nhiều ngôn ngữ: đọc đủ hơn các cột như `data_en`, `data_ko`, `data_cn`, `data_tc`, và cài bản dịch [thay cho một ngôn ngữ của game](docs/localize/NATIVE.md#cài-bản-dịch-thay-cho-một-ngôn-ngữ-của-game). [Tìm chữ trong thư mục game](docs/localize/NATIVE.md#tìm-chữ-trong-thư-mục-game) để biết game cất chữ ở tệp nào. Dự án cũ cần bấm **Cập nhật game** một lần.
 

@@ -159,4 +159,13 @@ Dự án MV/MZ cũ: gỡ bản dịch đã cài, bấm Cập nhật game, So sá
 Cột ngôn ngữ lấy thêm chữ từ Items_en.json, ghi chú, bảng JSON, CSV, cấu hình plugin.
 Bấm nút hình chữ dịch cạnh tên tệp để xem chữ được lấy thêm từ tệp nào.
 Các tệp đó chỉ được đọc. Sau khi cài, tên game lấy từ đó có thể vẫn hiện chữ cũ.
-https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA12.md
+https://github.com/kenrori/Kenrori-Localize/blob/v0.4.0-beta.12/docs/localize/BETA12.md
+
+Beta 13 · Dịch từ một ngôn ngữ có sẵn trong game
+Đóng ứng dụng và sao lưu cả %LOCALAPPDATA%\com.kenrori.localize hoặc KenroriData.
+Quét game, bấm Dịch từ ở ngôn ngữ muốn dùng rồi Trích xuất. Dự án cũ không đổi được.
+Cài xong, để game chạy bằng ngôn ngữ đó thì thấy bản dịch.
+Dự án MV/MZ cũ: gỡ bản dịch đã cài, bấm Cập nhật game, So sánh bản cài một lần để
+bản dịch được ghi vào cả tên nằm ngoài thư mục ngôn ngữ.
+Để quay lại Beta 12, gỡ bản dịch bằng Beta 13 trước, rồi dùng bản sao cũ.
+https://github.com/kenrori/Kenrori-Localize/blob/v{version}/docs/localize/BETA13.md
