@@ -378,6 +378,7 @@ translate japanese strings:
                 args["source"].as_str().unwrap(),
                 args["target"].as_str().unwrap(),
                 args["name"].as_str().map(str::to_owned),
+                args["main"].as_str(),
             )?),
             "unity_tools" => {
                 let root = samples.join("Game 3D mẫu").canonicalize()?;

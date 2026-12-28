@@ -247,6 +247,56 @@ it("suggests Chinese from game content, supports correction and never defaults t
   await screen.findByText("Chưa có dự án");
 });
 
+it("translates a novel from one of its languages or from the main script", async () => {
+  call.mockImplementation(async (cmd) => {
+    if (cmd === "scan_folder")
+      return [
+        {
+          engine: "renpy",
+          root: "/games/Cafe",
+          capabilities: { extract: true },
+          evidence: [],
+        },
+      ];
+    if (cmd === "inspect_language")
+      return {
+        code: "ja",
+        kind: "likely",
+        samples: ["雨だ。"],
+        checked: 9,
+        skipped: 0,
+        locales: ["cs", "en"],
+        localeCounts: { en: 7 },
+      };
+    if (cmd === "extract_game") return "new";
+    if (cmd === "open_project") return {};
+    return [];
+  });
+  render(<App />);
+  await screen.findByText("Chưa có dự án");
+  fireEvent.click(screen.getByText("Quét game"));
+  const main = await screen.findByLabelText("Dịch từ kịch bản chính");
+  const source = () => screen.getByLabelText<HTMLSelectElement>("Nguồn");
+  expect(main.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.getByText("Tiếng Séc")).toBeTruthy();
+  expect(screen.getByText("Ngôn ngữ có trong game · 3")).toBeTruthy();
+  fireEvent.click(screen.getByLabelText("Dịch từ en"));
+  expect([source().value, source().disabled]).toEqual(["en", true]);
+  // The main script can now be seen beside the text.
+  expect(screen.getByLabelText<HTMLInputElement>("Xem kèm ja").checked).toBe(true);
+  fireEvent.click(main);
+  expect([source().value, source().disabled]).toEqual(["ja", false]);
+  fireEvent.click(screen.getByLabelText("Dịch từ en"));
+  fireEvent.click(screen.getByText("Trích xuất"));
+  await screen.findByText("Chưa có dự án");
+  expect(call).toHaveBeenCalledWith("extract_game", {
+    index: 0,
+    source: "en",
+    target: "vi",
+    main: "ja",
+  });
+});
+
 it("keeps late scan results separate and lets users retry or enter a custom language", async () => {
   let done!: (result: unknown) => void;
   const slow = new Promise((resolve) => {

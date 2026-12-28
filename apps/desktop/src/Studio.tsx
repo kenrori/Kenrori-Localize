@@ -1,6 +1,6 @@
 import { ControlCenter } from "./ControlCenter";
 import { Compass } from "lucide-react";
-import { LanguageField, validCode, languages } from "./Language";
+import { LanguageField, languageName, validCode } from "./Language";
 import { Globe2, Clapperboard, Table2 } from "lucide-react";
 import { ProjectTools } from "./ProjectTools";
 import { useState } from "react";
@@ -92,6 +92,10 @@ export type StudioData = {
   tables?: Record<string, string[]> | null;
   /** Those that take the translation as well, by language. Null before Beta 13. */
   writes?: Record<string, string[]> | null;
+  /** Set when the project translates a language of the game, not its main script. */
+  edition?: { lang: string; main: string };
+  /** How many lines this language lacks, so they show in the main one. */
+  unshipped?: number;
   locales?: string[];
   columns: {
     id: string;
@@ -421,7 +425,7 @@ export function Studio({
                         onClick={() => transfer("open", id)}
                       >
                         <b>
-                          {languages[lang] ?? lang} · {lang.toUpperCase()}
+                          {languageName(lang)} · {lang.toUpperCase()}
                         </b>
                         <progress max={total || 1} value={translated} />
                         <small>

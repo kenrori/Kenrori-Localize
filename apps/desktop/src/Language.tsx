@@ -18,6 +18,15 @@ export const languages: Record<string, string> = {
   th: "Tiếng Thái",
   id: "Tiếng Indonesia",
 };
+/** Code for a main script in a language that was not recognised. */
+export const unknown = "und";
+const others = new Intl.DisplayNames(["vi"], { type: "language", fallback: "code" });
+export function languageName(code: string) {
+  if (Object.hasOwn(languages, code)) return languages[code];
+  if (code === unknown || !validCode(code)) return "Ngôn ngữ gốc";
+  const name = others.of(code) ?? code;
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
 export function validCode(code: string) {
   return code.length <= 24 && /^(?!und(?:-|$))[a-z]{2,3}(?:-[a-z0-9]{1,8})*$/i.test(code);
 }

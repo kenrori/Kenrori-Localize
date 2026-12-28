@@ -188,7 +188,22 @@ Thao tác quét, tự lưu, **Quản lý bản dịch** và đóng gói như tr�
 
 ### Ngôn ngữ khác trong visual novel
 
-Với Ren'Py, ứng dụng ghép lời thoại trong `game/tl/<ngôn ngữ>` theo tệp, dòng và người nói. Lựa chọn, menu và tên lấy từ khối `translate <ngôn ngữ> strings`, ghép theo nguyên văn. Cùng nguyên văn có hai bản khác nhau thì để trống. Với TyranoScript, ứng dụng đọc các thư mục `data_<mã>` song song. Nguồn dịch luôn là kịch bản chính. Các ngôn ngữ còn lại là bản tham khảo. Trong **Visual Novel**, ô chọn ngôn ngữ trên khung đổi cả lời thoại và lựa chọn.
+Với Ren'Py, ứng dụng ghép lời thoại trong `game/tl/<ngôn ngữ>` theo tệp, dòng và người nói. Lựa chọn, menu và tên lấy từ khối `translate <ngôn ngữ> strings`, ghép theo nguyên văn. Cùng nguyên văn có hai bản khác nhau thì để trống. Với TyranoScript, ứng dụng đọc các thư mục `data_<mã>` song song và bảng `data/others/lang/<mã>.json`. Nguồn dịch mặc định là kịch bản chính. Các ngôn ngữ còn lại là bản tham khảo. Trong **Visual Novel**, ô chọn ngôn ngữ trên khung đổi cả lời thoại và lựa chọn.
+
+### Dịch từ một ngôn ngữ khác của visual novel
+
+Dùng khi muốn dịch từ bản tiếng Anh của game thay vì kịch bản tiếng Nhật.
+
+1. Bấm **Quét game**. Trong **Ngôn ngữ có trong game**, bấm **Dịch từ** ở ngôn ngữ muốn dùng. Muốn dùng lại kịch bản gốc thì bấm **Dịch từ** ở dòng **Kịch bản chính của game**.
+2. Bấm **Trích xuất**. Dự án đã có không đổi nguồn được. Chọn ngôn ngữ khác sẽ tạo dự án mới.
+3. Cột **Gốc** hiện bản đã chọn. Kịch bản chính thành một cột tham khảo.
+4. Khi cài hoặc đóng gói, bản dịch thay cho ngôn ngữ đã chọn. Để game chạy bằng ngôn ngữ đó thì thấy bản dịch.
+
+- **Câu game chưa có trong ngôn ngữ đã chọn** hiện chữ của kịch bản chính ở cột **Gốc**, đúng như người chơi thấy, và vẫn dịch được. Nút hình chữ dịch cạnh tên tệp ghi số câu.
+- **Ren’Py:** các ngôn ngữ khác của game giữ nguyên chữ. Nếu game chạy bằng kịch bản chính, đa số câu cũng hiện bản dịch, trừ câu mà ngôn ngữ đã chọn tách thành nhiều dòng.
+- **TyranoScript dùng bảng `lang`:** bản dịch được ghi vào kịch bản chính, nên bảng của mọi ngôn ngữ không còn khớp với câu đã dịch. Câu đó hiện tiếng Việt ở mọi ngôn ngữ.
+- **TyranoScript dùng thư mục `data_<mã>`:** chỉ thư mục đã chọn bị ghi.
+- Gỡ bản dịch trả lại tệp cũ như trước.
 
 ## Chữ trong và ngoài game
 

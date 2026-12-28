@@ -24,7 +24,7 @@ fn steam_identity_rename_and_backup() -> Result<()> {
     )?;
     assert_eq!(hit.display_name(), "Steam Island");
     let mut app = Library::open(&tmp.path().join("library.sqlite"))?;
-    let id = app.extract_named(&hit, "en", "vi", Some("My island".into()))?;
+    let id = app.extract_named(&hit, "en", "vi", Some("My island".into()), None)?;
     let p = app.list()?.remove(0);
     assert_eq!(p.name, "My island");
     assert_eq!(p.details.version, "88");
@@ -982,5 +982,81 @@ fn names_from_a_table_reach_a_project_of_an_older_version() -> Result<()> {
     fs::write(root.join("ndata/names.csv"), "ja,en\nヒカリ,Light\n")?;
     assert!(lib.build_trial(id, &root, tmp.path()).is_err());
     assert!(lib.native_patch(id, &root, "install", None).is_err());
+    Ok(())
+}
+/// A novel translated from its English version, from the scan to the installed game.
+#[test]
+fn a_novel_from_one_of_its_languages() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let game = tmp.path().join("Cafe");
+    fs::create_dir_all(game.join("game/tl/english"))?;
+    let root = game.canonicalize()?;
+    fs::write(
+        root.join("game/script.rpy"),
+        "label start:\n    e \"雨だ。\"\n    menu:\n        \"行く\":\n            return\n        \"帰る\":\n            return\n",
+    )?;
+    let tl = root.join("game/tl/english/script.rpy");
+    let english = "# game/script.rpy:2\ntranslate english start_1:\n    # e \"雨だ。\"\n    e \"It rains.\"\n\ntranslate english strings:\n    old \"行く\"\n    new \"Go\"\n";
+    fs::write(&tl, english)?;
+    let hit = scan(&game)?.remove(0);
+    let found = hit.inspect_language()?;
+    assert_eq!(
+        (&found["code"], &found["locales"], &found["localeCounts"]),
+        (&json!("ja"), &json!(["en"]), &json!({"en":2}))
+    );
+    let mut lib = Library::open(&tmp.path().join("db"))?;
+    let id = lib.extract_named(&hit, "en", "vi", None, Some("ja"))?;
+    let v = lib.open_project(id)?;
+    let texts: Vec<_> = v.entries.iter().map(|e| &*e.text).collect();
+    assert_eq!(texts, ["It rains.", "Go", "帰る"]);
+    assert_eq!(v.studio["edition"], json!({"lang":"en","main":"ja"}));
+    assert_eq!(v.studio["unshipped"], 1);
+    assert_eq!(v.studio["locales"], json!(["ja"]));
+    let config = Studio {
+        locales: vec!["ja".into()],
+        ..Default::default()
+    };
+    lib.configure(id, config)?;
+    let v = lib.open_project(id)?;
+    let ja = &v.studio["columns"][0]["rows"];
+    assert_eq!(ja[&v.entries[0].id], "雨だ。");
+    assert_eq!(ja[&v.entries[1].id], "行く");
+
+    let e = &v.entries[0];
+    let edit = json!({"id":e.id,"revision":0,"translation":"Trời mưa.","reviewed":true});
+    lib.editor(
+        id,
+        serde_json::from_value(json!({"action":"save","edits":[edit]}))?,
+    )?;
+    assert_eq!(lib.native_patch(id, &root, "install", None)?, 0);
+    let script = root.join("game/zz_kenrori_localize.rpy");
+    assert!(fs::read_to_string(&script)?.contains("\"It rains.\": \"Trời mưa.\","));
+    assert!(lib.preview_update(id, &root).is_err());
+    lib.native_patch(id, &root, "remove", None)?;
+
+    // An update reads the same version of the game again.
+    fs::write(
+        &tl,
+        format!("{english}    old \"帰る\"\n    new \"Leave\"\n"),
+    )?;
+    let plan = lib.preview_update(id, &root)?;
+    lib.apply_update(id, &root, &plan.token)?;
+    let v = lib.open_project(id)?;
+    let texts: Vec<_> = v
+        .entries
+        .iter()
+        .map(|e| (&*e.text, &*e.translation))
+        .collect();
+    assert_eq!(
+        texts,
+        [("It rains.", "Trời mưa."), ("Go", ""), ("Leave", "")]
+    );
+    assert_eq!(v.studio["unshipped"], 0);
+    // Without a known main language the project still says so.
+    let other = lib.extract_named(&hit, "en", "vi", Some("B".into()), Some(""))?;
+    assert_eq!(lib.open_project(other)?.studio["edition"]["main"], "und");
+    assert!(lib
+        .extract_named(&hit, "fr", "vi", None, Some("ja"))
+        .is_err());
     Ok(())
 }

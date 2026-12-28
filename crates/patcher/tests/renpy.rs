@@ -210,3 +210,84 @@ fn pictures_go_beside_the_archive_and_leave_with_the_text() -> Result<()> {
     assert!(plain.clone().with_images(set(&[(menu, text)])).is_err());
     Ok(())
 }
+
+/// The game shows English lines, but choices pass the filter in Japanese.
+#[test]
+fn a_translation_from_the_english_version() -> Result<()> {
+    use localize_adapters::text::{extract_edition, renpy_names, Edition};
+    let temp = tempfile::tempdir()?;
+    let root = &temp.path().canonicalize()?;
+    fs::create_dir_all(root.join("game/tl/english"))?;
+    fs::write(
+        root.join("game/script.rpy"),
+        "label start:\n    e \"雨だ。\"\n    e \"またね。\"\n    menu:\n        \"行く\":\n            e \"はい\"\n        \"はい\":\n            return\n",
+    )?;
+    let tl = root.join("game/tl/english/script.rpy");
+    let body = "# game/script.rpy:2\ntranslate english start_a:\n    # e \"雨だ。\"\n    e \"It rains.\"\n\n# game/script.rpy:3\ntranslate english start_b:\n    # e \"またね。\"\n    e \"Well.\"\n    e \"See you.\"\n\n# game/script.rpy:6\ntranslate english start_c:\n    # e \"はい\"\n    e \"Yes, sir.\"\n\ntranslate english strings:\n    old \"行く\"\n    new \"Go\"\n    old \"はい\"\n    new \"Yes\"\n";
+    fs::write(&tl, body)?;
+    assert_eq!(renpy_names(root, "en"), ["english"]);
+    let from = Edition {
+        lang: "en".into(),
+        main: "ja".into(),
+    };
+    let mut p = extract_edition(root, "renpy", "en", "vi", Some(&from))?;
+    let vi = [
+        ("It rains.", "Trời mưa."),
+        ("Well.", "Thôi."),
+        ("See you.", "Hẹn gặp lại."),
+        ("Go", "Đi"),
+        ("Yes, sir.", "Vâng, thưa ông."),
+        ("Yes", "Có"),
+    ];
+    assert_eq!(
+        p.entries.iter().map(|e| &*e.text).collect::<Vec<_>>(),
+        vi.map(|v| v.0)
+    );
+    for (e, v) in p.entries.iter_mut().zip(vi) {
+        e.translation = v.1.into();
+    }
+    let patch = create(&p, "P1", "Thử", true)?;
+    archive(&root.join("a.zip"), &patch, b"fixture")?;
+    install(root, &patch.clone().with_font(&small_font())?)?;
+    let script = fs::read_to_string(root.join("game/zz_kenrori_localize.rpy"))?;
+    for (en, vi) in vi {
+        assert!(script.contains(&format!("{en:?}: {vi:?},")), "{en}");
+    }
+    assert!(script.contains("\"雨だ。\": \"Trời mưa.\","));
+    assert!(script.contains("\"行く\": \"Đi\","));
+    // One line that became two, and one that means two things, stay as they are.
+    assert!(!script.contains("\"またね。\":") && !script.contains("\"はい\":"));
+    assert!(script.contains("_preferences.language not in [\"english\"]"));
+    // The package is for this English text only, and for no other source.
+    fs::write(&tl, body.replace("Go", "Leave"))?;
+    assert!(install(root, &patch).is_err());
+    fs::write(&tl, body)?;
+    let mut main = extract(root, "renpy", "en", "vi")?;
+    main.project_id = p.project_id;
+    main.entries[0].translation = "Mưa".into();
+    assert!(install(root, &create(&main, "P2", "Thử", true)?).is_err());
+    remove(root)?;
+    assert!(!root.join("game/zz_kenrori_localize.rpy").exists());
+    Ok(())
+}
+/// The smallest font that counts as one: three tables and a single glyph.
+fn small_font() -> Vec<u8> {
+    let mut head = vec![0u8; 54];
+    head[18..20].copy_from_slice(&1000u16.to_be_bytes());
+    let maxp = vec![0, 0, 0x50, 0, 0, 1];
+    let tables = [(b"head", head), (b"hhea", vec![0; 36]), (b"maxp", maxp)];
+    let mut out = vec![0, 1, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0];
+    let mut offset = 12 + 16 * 3;
+    for (name, data) in &tables {
+        out.extend(*name);
+        out.extend([0; 4]);
+        out.extend((offset as u32).to_be_bytes());
+        out.extend((data.len() as u32).to_be_bytes());
+        offset += data.len().next_multiple_of(4);
+    }
+    for (_, mut data) in tables {
+        data.resize(data.len().next_multiple_of(4), 0);
+        out.extend(data);
+    }
+    out
+}

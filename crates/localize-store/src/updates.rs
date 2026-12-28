@@ -78,6 +78,7 @@ fn validate(old: &Project, new: &Project) -> Result<()> {
         || old.engine != new.engine
         || old.source_lang != new.source_lang
         || old.target_lang != new.target_lang
+        || old.extra.get("edition") != new.extra.get("edition")
         || field(old, "adapter")? != field(new, "adapter")?
         || new.entries.is_empty()
     {

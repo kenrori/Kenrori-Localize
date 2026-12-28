@@ -208,6 +208,7 @@ export default function App() {
     target: string,
     name?: string,
     locales?: string[],
+    main?: string,
   ) {
     void run(async () => {
       const id = await invoke<string>("extract_game", {
@@ -215,6 +216,7 @@ export default function App() {
         source,
         target,
         ...(name ? { name } : {}),
+        ...(main ? { main } : {}),
       });
       if (locales?.length) {
         const data = await invoke<View>("open_project", { id });

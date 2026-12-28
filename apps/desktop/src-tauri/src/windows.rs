@@ -183,6 +183,7 @@ async fn extract_game(
     source: String,
     target: String,
     name: Option<String>,
+    main: Option<String>,
 ) -> Reply<Uuid> {
     let hit = state
         .scanned
@@ -195,7 +196,7 @@ async fn extract_game(
     let id = tauri::async_runtime::spawn_blocking(move || {
         lib.lock()
             .map_err(message)?
-            .extract_named(&hit, &source, &target, name)
+            .extract_named(&hit, &source, &target, name, main.as_deref())
             .map_err(message)
     })
     .await
