@@ -41,6 +41,7 @@ export function LocaleMenu({
   }, [open]);
   const studio = view.studio;
   const { edition, unshipped = 0 } = studio ?? {};
+  const main = engine.startsWith("rpgmaker") ? "dữ liệu chính" : "kịch bản chính";
   const locales = studio?.locales ?? [];
   if (!studio || !locales.length) return null;
   const shown = (studio.settings.locales ?? []).filter((l) => locales.includes(l));
@@ -98,7 +99,7 @@ export function LocaleMenu({
               />
               <span>
                 {languageName(code)}
-                {code === edition?.main && " · kịch bản chính"}
+                {code === edition?.main && " · " + main}
                 <CoverageNote of={studio.coverage?.[code]} />
               </span>
               <span className="locale">{code}</span>
@@ -111,7 +112,7 @@ export function LocaleMenu({
           {!!edition && unshipped > 0 && (
             <small>
               {unshipped.toLocaleString("vi-VN")} câu không có bản {languageName(edition.lang)}{" "}
-              trong game, nên cột Gốc hiện chữ của kịch bản chính.
+              trong game, nên cột Gốc hiện chữ của {main}.
             </small>
           )}
           {!!tables.length && (

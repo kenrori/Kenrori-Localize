@@ -167,11 +167,28 @@ Game có `data_en`, `data_ko`… thường đọc thư mục của ngôn ngữ �
 - Không dùng cùng nút chuyển ngôn ngữ của Kenrori, vì game đã có chỗ chọn ngôn ngữ.
 - Dự án tạo từ Beta 10 trở về trước cần **Cập nhật game** một lần để có danh sách thư mục. Dự án từ Beta 12 trở về trước cần làm vậy để ghi được vào các bảng chữ.
 - Game chỉ có bảng chữ mà không có thư mục riêng cho ngôn ngữ thì chưa chọn được ngôn ngữ đó để thay.
+- Dự án [dịch từ một ngôn ngữ khác](#dịch-từ-một-ngôn-ngữ-khác-của-rpg-maker) luôn ghi vào ngôn ngữ đó, nên không có ô chọn này.
 - Đã thử ghi rồi đọc lại đủ 18 cách cất chữ trên dữ liệu tự tạo, cả khi bị ngắt giữa chừng. Một game MZ tự tạo 44.401 câu với hai bảng CSV được cài và gỡ, sau khi gỡ mọi tệp giống hệt bản gốc. Chưa thử game thương mại.
 
 Từ thay đổi này, MV/MZ có **Quản lý bản dịch** để cài, sửa và gỡ ngay trong ứng dụng như các engine khác. **Dựng bản thử** chép thêm các thư mục ngôn ngữ.
 
 Đã đo bằng hai game MZ tự tạo ở trên. Khi dịch hết, cả 27.253 dòng thoại của game thứ nhất hiện đủ và đúng thứ tự. Ở game thứ hai, 26.852 trên 26.924 dòng hiện đúng thứ tự, 72 dòng còn lại được báo thiếu chỗ. Không tệp nào đổi lệnh ngoài lời thoại. Có kiểm thử mất điện giữa lúc đổi ngôn ngữ, tệp bị sửa từ ngoài, thư mục giả và khác bản game. Việc game đọc thư mục nào do plugin của từng game quyết định, chưa xác minh trên game thương mại.
+
+### Dịch từ một ngôn ngữ khác của RPG Maker
+
+Dùng khi muốn dịch từ `data_en` thay vì dữ liệu tiếng Nhật.
+
+1. Bấm **Quét game**. Trong **Ngôn ngữ có trong game**, bấm **Dịch từ** ở ngôn ngữ muốn dùng. Muốn dùng lại dữ liệu gốc thì bấm **Dịch từ** ở dòng **Dữ liệu chính của game**.
+2. Bấm **Trích xuất**. Dự án đã có không đổi nguồn được. Chọn ngôn ngữ khác sẽ tạo dự án mới.
+3. Danh sách tệp là của thư mục ngôn ngữ đó, đủ mọi câu, kể cả câu mà bản gốc không có. Dữ liệu chính thành một cột tham khảo, ghép như các cột khác.
+4. Khi cài hoặc đóng gói, bản dịch được ghi vào thư mục ngôn ngữ đó. Không cần chọn **Hiện bản dịch khi game chạy bằng**.
+
+- **Chỉ chọn được ngôn ngữ có thư mục riêng.** Ngôn ngữ chỉ có trong [bảng chữ](#chữ-nằm-ngoài-thư-mục-ngôn-ngữ) có ghi **chỉ để xem kèm**.
+- **Tên còn chữ gốc trong thư mục** lấy chữ của bảng, ví dụ `Hikari` thay vì `ヒカリ`. Bản dịch được ghi vào cả tệp và bảng. Nếu bản dịch có con số hoặc mã mà chữ trong tệp không có thì chỉ ghi vào bảng.
+- **Câu game chưa dịch ở đâu cả** hiện chữ gốc ở cột **Gốc**, và vẫn dịch được. Nút hình chữ dịch cạnh tên tệp ghi số câu.
+- **Tệp mà thư mục ngôn ngữ không có** và `js/plugins.js` là tệp dùng chung. Bản dịch của các tệp này hiện ở mọi ngôn ngữ. **Quản lý bản dịch** ghi rõ tên tệp.
+- **Cập nhật game** đọc lại đúng ngôn ngữ đã chọn. Gỡ bản dịch trả lại tệp cũ.
+- Đã thử trên bốn game MZ tự tạo, mỗi game 39.000 đến 44.000 câu, trên Linux, bản dựng release. Đọc hết trong 3,5 đến 7,5 giây. Khi dịch hết, mọi câu đều có trong tệp hoặc bảng sau khi cài, và mọi tệp giống hệt bản gốc sau khi gỡ. Chưa thử game thương mại.
 
 ## TyranoScript
 

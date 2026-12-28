@@ -134,6 +134,14 @@ impl Library {
             let left = |e: &&Entry| !e.skip && e.extra.contains_key("unshipped");
             studio["edition"] = serde_json::json!(edition);
             studio["unshipped"] = entries.iter().filter(left).count().into();
+            if let Some(own) = studio["folders"][&edition.lang].as_str() {
+                // The language has no such file, so all of them show the translation.
+                let files = entries.iter().filter(|e| !e.skip).map(|e| &*e.file);
+                let shared: std::collections::BTreeSet<_> = files
+                    .filter(|f| f.rsplit_once('/').is_none_or(|(folder, _)| folder != own))
+                    .collect();
+                studio["shared"] = serde_json::json!(shared);
+            }
         }
         let tree = progress(&entries);
         let mut issues: BTreeMap<String, usize> = BTreeMap::new();
@@ -196,11 +204,12 @@ impl Detection {
             return Err("Hãy chọn hai ngôn ngữ khác nhau.".into());
         }
         let mut project = if self.capabilities.trial {
-            localize_adapters::clean_extract(
+            rpg_maker(
                 &self.root,
                 &self.engine,
                 source.trim(),
                 target.trim(),
+                edition,
             )?
         } else {
             localize_adapters::text::extract_edition(
@@ -213,9 +222,6 @@ impl Detection {
         };
         if project.entries.is_empty() && self.engine != "unity" {
             return Err("Không có câu nào trong các tệp được hỗ trợ.".into());
-        }
-        if self.capabilities.trial {
-            languages(&self.root, &mut project);
         }
         localize_adapters::parallel::novel(&self.root, &mut project);
         Ok(project)
@@ -231,6 +237,8 @@ impl Detection {
                 localize_adapters::parallel::folders(&self.root)
                     .into_keys()
                     .collect();
+            // Only a folder has all the lines of a language.
+            out["sources"] = serde_json::json!(found);
             let counts = out["localeCounts"].as_object();
             found.extend(counts.into_iter().flat_map(|m| m.keys().cloned()));
             out["locales"] = serde_json::json!(found);
@@ -401,10 +409,13 @@ impl Library {
                 .ok_or("Thiếu bằng chứng engine ban đầu.")?;
             return hit.read(&p.source_lang, &p.target_lang, Edition::of(&p).as_ref());
         }
-        let mut candidate =
-            localize_adapters::clean_extract(root, &p.engine, &p.source_lang, &p.target_lang)?;
-        languages(root, &mut candidate);
-        Ok(candidate)
+        rpg_maker(
+            root,
+            &p.engine,
+            &p.source_lang,
+            &p.target_lang,
+            Edition::of(&p).as_ref(),
+        )
     }
     pub fn preview_update(&self, id: Uuid, root: &Path) -> Result<localize_store::Plan> {
         self.0.preview_update(id, self.candidate(id, root)?)
@@ -421,14 +432,23 @@ impl Library {
     }
 }
 
-/// Adds the other languages of an MV/MZ game, and where they were found.
-fn languages(root: &Path, p: &mut localize_core::Project) {
-    let found = localize_adapters::parallel::attach(root, &mut p.entries, &p.source_lang);
-    p.extra
-        .insert("language_tables".into(), serde_json::json!(found.files));
-    // Where the translation goes in these files, for the languages it can replace.
-    p.extra
-        .insert("language_writes".into(), serde_json::json!(found.writes));
+/// An MV/MZ game with its languages, read from the main data or from the folder
+/// of `edition`.
+fn rpg_maker(
+    root: &Path,
+    engine: &str,
+    source: &str,
+    target: &str,
+    edition: Option<&Edition>,
+) -> Result<localize_core::Project> {
+    use localize_adapters::{clean_extract, parallel};
+    let main = edition.map_or(source, |e| e.main(target));
+    let mut p = clean_extract(root, engine, main, target)?;
+    parallel::languages(root, &mut p);
+    match edition {
+        Some(edition) => parallel::edition(root, p, edition),
+        None => Ok(p),
+    }
 }
 fn supports_patch(engine: &str) -> bool {
     localize_adapters::extended::supports(engine) || matches!(engine, "renpy" | "tyrano" | "unity")

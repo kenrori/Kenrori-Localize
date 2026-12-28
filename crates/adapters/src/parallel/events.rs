@@ -13,6 +13,8 @@ use std::collections::{BTreeMap, HashMap};
 pub(super) struct Line {
     pub text: String,
     pub loose: bool,
+    /// Its place in the other version, unless it was put together from more.
+    pub at: Option<String>,
 }
 #[derive(Clone)]
 pub(super) struct Message {
@@ -253,6 +255,7 @@ impl Pairs<'_> {
             let line = Line {
                 text: text.clone(),
                 loose,
+                at: Some(to.into()),
             };
             self.out.insert(format!("{}:{from}", self.file), line);
         }
@@ -325,8 +328,12 @@ impl Pairs<'_> {
             } else {
                 texts.get(n).cloned().unwrap_or_default()
             };
-            self.out
-                .insert(format!("{}:{from}", self.file), Line { text, loose: true });
+            let line = Line {
+                text,
+                loose: true,
+                at: None,
+            };
+            self.out.insert(format!("{}:{from}", self.file), line);
         }
     }
 }
@@ -350,8 +357,12 @@ pub(super) fn pair(name: &str, a: &Value, b: &Value) -> HashMap<String, Line> {
             !id.contains("/list/") && o.extra.get("object_id") == e.extra.get("object_id")
         });
         if let Some(o) = same {
-            let text = o.text.clone();
-            all.out.insert(id.clone(), Line { text, loose: false });
+            let line = Line {
+                text: o.text.clone(),
+                loose: false,
+                at: id.split_once(':').map(|v| v.1.into()),
+            };
+            all.out.insert(id.clone(), line);
         }
     }
     all.other = other.into_iter().map(|(id, e)| (id, e.text)).collect();

@@ -34,6 +34,8 @@ type Profile = {
   exceptions?: Skipped[];
   categories?: Record<string, number>;
   locales?: string[];
+  /** The languages that can be translated from, where not all of them can. */
+  sources?: string[];
   localeCounts?: Record<string, number>;
   title?: string;
   code: string | null;
@@ -62,7 +64,9 @@ function name(game: Scan) {
 const format = (n: number) => n.toLocaleString("vi-VN");
 function GameLocales({
   main,
+  about,
   locales,
+  sources,
   counts,
   source,
   pick,
@@ -72,7 +76,10 @@ function GameLocales({
 }: {
   /** Language of the main script, where it can be one source among others. */
   main?: string;
+  /** What the game calls its main language. */
+  about: string;
   locales: string[];
+  sources?: string[];
   counts?: Record<string, number>;
   source: string;
   pick?: (code: string) => void;
@@ -90,19 +97,22 @@ function GameLocales({
       <ul>
         {all.map((code) => {
           const chosen = code.toLowerCase() === source.toLowerCase();
+          const whole = code === main || !sources || sources.includes(code);
           return (
             <li key={code}>
               <span>
                 <b>{languageName(code)}</b>
                 <small>
                   {code === main
-                    ? "Kịch bản chính của game"
-                    : code + (counts?.[code] ? " · " + format(counts[code]) + " câu" : "")}
+                    ? about + " của game"
+                    : code +
+                      (counts?.[code] ? " · " + format(counts[code]) + " câu" : "") +
+                      (pick && !whole ? " · chỉ để xem kèm" : "")}
                 </small>
               </span>
-              {pick && (
+              {pick && whole && (
                 <button
-                  aria-label={"Dịch từ " + (code === main ? "kịch bản chính" : code)}
+                  aria-label={"Dịch từ " + (code === main ? about.toLowerCase() : code)}
                   aria-pressed={chosen}
                   disabled={busy}
                   onClick={() => pick(code)}
@@ -318,9 +328,12 @@ export function ScanDialog({
   const source = edition ?? written;
   const target = result.target ?? "vi";
   const novel = game?.engine === "renpy" || game?.engine === "tyrano";
+  const { sources } = result.profile ?? {};
+  // The main data is one language, and the game can have others as well.
+  const versions = novel || !!sources?.length;
   const is = (a: string) => (b: string) => a.toLowerCase() === b.toLowerCase();
   // The main script counts as a language of the game, whichever is translated.
-  const main = novel
+  const main = versions
     ? validCode(written) && !(edition && is(edition)(written))
       ? written
       : unknown
@@ -331,7 +344,7 @@ export function ScanDialog({
   );
   function pick(code: string) {
     const reset = (result.reset ?? 0) + 1;
-    if (!novel) remember(index, { source: code, reset });
+    if (!versions) remember(index, { source: code, reset });
     else remember(index, { edition: code === main ? undefined : code, reset });
   }
   const compare = (result.compare ?? others.slice(0, 3)).filter((l) => others.includes(l));
@@ -436,12 +449,14 @@ export function ScanDialog({
                 {!!locales.length && (
                   <GameLocales
                     main={main}
+                    about={novel ? "Kịch bản chính" : "Dữ liệu chính"}
                     locales={locales}
+                    sources={sources}
                     counts={result.profile?.localeCounts}
                     source={source}
-                    // Other engines read the source from the main data folder.
+                    // Other engines have one source.
                     pick={
-                      novel || ["unity", "html5", "cocos2dx"].includes(game.engine)
+                      versions || ["unity", "html5", "cocos2dx"].includes(game.engine)
                         ? pick
                         : undefined
                     }

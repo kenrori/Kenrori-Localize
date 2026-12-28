@@ -69,10 +69,13 @@ impl Scope {
             .flat_map(|m| m.values())
             .filter_map(|v| v.get("folder")?.as_str())
             .collect();
+        // The same file for each language. The lines are of one of them.
+        let folders = || languages.iter().copied().chain(["data"]);
         let copies: Vec<String> = files
             .iter()
-            .filter_map(|f| f.strip_prefix("data/"))
-            .flat_map(|name| languages.iter().map(move |l| format!("{l}/{name}")))
+            .filter_map(|f| f.rsplit_once('/'))
+            .filter(|(folder, _)| folders().any(|l| l == *folder))
+            .flat_map(|(_, name)| folders().map(move |l| format!("{l}/{name}")))
             .collect();
         files.extend(copies.iter().map(String::as_str));
         let tables = project

@@ -204,12 +204,16 @@ pub fn trial(project: &Project, root: &Path, parent: &Path, slot: Option<&str>) 
     if parent.starts_with(&root) {
         return Err("Hãy chọn nơi dựng thử bên ngoài game gốc.".into());
     }
-    let mut clean = extract(
-        &root,
-        &project.engine,
-        &project.source_lang,
-        &project.target_lang,
-    )?;
+    let edition = text::Edition::of(project);
+    let main = edition.as_ref();
+    let main = main.map_or(&*project.source_lang, |e| e.main(&project.target_lang));
+    let slot = edition.as_ref().map(|e| &*e.lang).or(slot);
+    let base = extract(&root, &project.engine, main, &project.target_lang)?;
+    let mut clean = base.clone();
+    if let Some(edition) = &edition {
+        parallel::languages(&root, &mut clean);
+        clean = parallel::edition(&root, clean, edition)?;
+    }
     if !project.extra.contains_key("plugin_fields") {
         clean
             .entries
@@ -261,7 +265,24 @@ pub fn trial(project: &Project, root: &Path, parent: &Path, slot: Option<&str>) 
         let plugins = edits.remove(plugins::FILE);
         moved = std::mem::take(&mut edits);
         edits.extend(plugins.map(|rows| (plugins::FILE, rows)));
+        if edition.is_some() {
+            // Its lines name the files that they go to. Languages share the others.
+            let folder = format!("{}/", languages[lang].0.folder);
+            let shared = |file: &&str| !file.starts_with(&folder);
+            let names: Vec<_> = moved.keys().copied().filter(shared).collect();
+            for file in names {
+                edits.extend(moved.remove_entry(file));
+            }
+        }
     }
+    let texts = |rows: &[&Entry]| -> BTreeMap<String, String> {
+        rows.iter()
+            .filter(|e| edition.is_none() || parallel::fits(&project.engine, e))
+            .map(|e| (e.id.clone(), e.translation.clone()))
+            .collect()
+    };
+    // Lines of the main data that change with an edition.
+    let mut shared = BTreeMap::new();
     let files = paths(&root)?;
     let mut expected_hashes = project.extra["source_hashes"].clone();
     let staging = tempfile::Builder::new()
@@ -277,7 +298,12 @@ pub fn trial(project: &Project, root: &Path, parent: &Path, slot: Option<&str>) 
         let key = rel.to_string_lossy().replace('\\', "/");
         if let Some(rows) = edits.remove(key.as_str()) {
             let raw = fs::read_to_string(from)?;
-            let patched = if key == plugins::FILE {
+            let patched = if edition.is_some() {
+                let rows = texts(&rows);
+                let raw = render(&project.engine, &key, raw.as_bytes(), &rows)?;
+                shared.extend(rows);
+                String::from_utf8(raw)?
+            } else if key == plugins::FILE {
                 plugins::patch(&raw, &rows)?
             } else {
                 splice::patch(&raw, &rows)?
@@ -294,14 +320,20 @@ pub fn trial(project: &Project, root: &Path, parent: &Path, slot: Option<&str>) 
         fs::create_dir_all(&to)?;
         for name in listing.keys() {
             let mut raw = fs::read(from.join(name))?;
-            let file = format!("data/{name}");
-            if let Some(rows) = moved.get(file.as_str()).filter(|_| slot == Some(lang)) {
-                let rows = rows.iter().map(|e| (e.id.clone(), e.translation.clone()));
-                let source = fs::read(root.join(&file))?;
-                raw =
-                    parallel::place(&project.engine, &file, &source, &raw, &rows.collect())?.bytes;
-            }
             let key = format!("{}/{name}", folder.folder);
+            let file = match &edition {
+                Some(_) => key.clone(),
+                None => format!("data/{name}"),
+            };
+            if let Some(rows) = moved.get(file.as_str()).filter(|_| slot == Some(lang)) {
+                let rows = texts(rows);
+                raw = if edition.is_some() {
+                    render(&project.engine, &file, &raw, &rows)?
+                } else {
+                    let source = fs::read(root.join(&file))?;
+                    parallel::place(&project.engine, &file, &source, &raw, &rows)?.bytes
+                };
+            }
             if expected_hashes.get(&key).is_some() {
                 expected_hashes[&key] = json!(format!("{:x}", Sha256::digest(&raw)));
             }
@@ -347,10 +379,9 @@ pub fn trial(project: &Project, root: &Path, parent: &Path, slot: Option<&str>) 
         }
         raw = match &table.copy {
             Some(file) => {
-                let rows = moved.get(file.as_str()).into_iter().flatten();
-                let rows = rows.map(|e| (e.id.clone(), e.translation.clone()));
+                let rows = moved.get(file.as_str()).map_or(&[][..], Vec::as_slice);
                 let source = fs::read(root.join(file))?;
-                parallel::place(&project.engine, file, &source, &raw, &rows.collect())?.bytes
+                parallel::place(&project.engine, file, &source, &raw, &texts(rows))?.bytes
             }
             None => parallel::write(name, &raw, &table.cells)?,
         };
@@ -367,32 +398,31 @@ pub fn trial(project: &Project, root: &Path, parent: &Path, slot: Option<&str>) 
     {
         return Err("Nguồn thay đổi trong lúc dựng thử.".into());
     }
-    let mut reopened = extract(
-        staging.path(),
-        &project.engine,
-        &project.source_lang,
-        &project.target_lang,
-    )?;
+    let mut reopened = extract(staging.path(), &project.engine, main, &project.target_lang)?;
+    let mut before = if edition.is_some() {
+        base.entries
+    } else {
+        project.entries.clone()
+    };
     if !project.extra.contains_key("plugin_fields") {
         reopened
             .entries
             .retain(|e| !matches!(e.kind.as_str(), "plugin" | "message_literal"));
     }
     if reopened.extra["source_hashes"] != expected_hashes
-        || reopened.entries.len() != project.entries.len()
-        || reopened
-            .entries
-            .iter()
-            .zip(&project.entries)
-            .any(|(row, e)| {
-                let kept = slot.is_some() && e.file != plugins::FILE;
-                let expected = if e.skip || e.translation.is_empty() || kept {
-                    &e.text
-                } else {
-                    &e.translation
-                };
-                row.id != e.id || row.text != *expected
-            })
+        || reopened.entries.len() != before.len()
+        || reopened.entries.iter().zip(&mut before).any(|(row, e)| {
+            if let Some(text) = shared.remove(&e.id) {
+                return row.id != e.id || row.text != text;
+            }
+            let kept = slot.is_some() && e.file != plugins::FILE;
+            let expected = if e.skip || e.translation.is_empty() || kept {
+                &e.text
+            } else {
+                &e.translation
+            };
+            row.id != e.id || row.text != *expected
+        })
     {
         return Err("Đối chiếu sau dựng thử thất bại.".into());
     }
@@ -457,13 +487,15 @@ pub fn render(
         }
         return Ok(plugins::patch(input, &rows)?.into_bytes());
     }
-    let name = file.strip_prefix("data/").ok_or("Sai thư mục dữ liệu.")?;
-    if !script::supported(name) || name.contains(['/', '\\']) {
+    // `data`, or the folder of a language that the translation takes over.
+    let (folder, name) = file.rsplit_once('/').ok_or("Sai thư mục dữ liệu.")?;
+    if !script::supported(name) || name.contains('\\') {
         return Err("Không hỗ trợ tệp này.".into());
     }
     let input = std::str::from_utf8(original)?;
     let mut entries = Vec::new();
-    script::collect(
+    script::collect_in(
+        folder,
         name,
         &serde_json::from_str(input.trim_start_matches('\u{feff}'))?,
         &mut entries,
@@ -483,7 +515,8 @@ pub fn render(
     }
     let output = splice::patch(input, &rows)?;
     let mut after = vec![];
-    script::collect(
+    script::collect_in(
+        folder,
         name,
         &serde_json::from_str(output.trim_start_matches('\u{feff}'))?,
         &mut after,
