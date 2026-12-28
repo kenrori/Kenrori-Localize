@@ -6,6 +6,14 @@ Tìm theo tên, engine, ngôn ngữ, UUID hoặc đường dẫn. Khi hai tên g
 
 ![Thư viện với dữ liệu minh họa](library.png)
 
+## Beta 13 trên Windows
+
+Trước khi nâng cấp, đóng ứng dụng và sao lưu cả thư mục %LOCALAPPDATA%\com.kenrori.localize hoặc KenroriData ở chế độ portable.flag. Giải nén sang thư mục mới. SQLite vẫn ở schema 9. Xem [điểm mới, giới hạn và cách quay lại Beta 12](../../docs/localize/BETA13.md).
+
+- Khi **Quét game**, mục **Ngôn ngữ có trong game** có nút **Dịch từ** cho RPG Maker MV/MZ, Ren’Py và TyranoScript. Dự án đã có không đổi ngôn ngữ gốc được, hãy quét lại để tạo dự án mới.
+- Dự án dịch từ bản tiếng Anh ghi bản dịch vào đúng bản đó. Để game chạy bằng tiếng Anh thì thấy bản dịch.
+- Với dự án RPG Maker MV/MZ cũ, gỡ bản dịch đã cài rồi bấm **Cập nhật game → So sánh bản cài** một lần, để bản dịch được ghi vào cả tên nằm ngoài thư mục ngôn ngữ. Bản dịch và câu đã duyệt được giữ.
+
 ## Beta 12 trên Windows
 
 Trước khi nâng cấp, đóng ứng dụng và sao lưu cả thư mục %LOCALAPPDATA%\com.kenrori.localize hoặc KenroriData ở chế độ portable.flag. Giải nén sang thư mục mới. SQLite vẫn ở schema 9. Xem [điểm mới, giới hạn và cách quay lại Beta 11](../../docs/localize/BETA12.md).
