@@ -24,11 +24,11 @@ fn migrate_eight_page_and_back_up_without_losing_edits() -> Result<()> {
         "DROP TABLE workbench;DROP INDEX reviewed_examples;PRAGMA user_version=8;",
     )?;
     let db = Store::open(&path)?;
-    let (items, next) = db.page(id, 0, "", true)?;
+    let (items, next) = db.page(id, 0, "", |e| e.todo())?;
     assert_eq!(items.len(), 100);
     assert_eq!(next, Some(101));
-    assert_eq!(db.page(id, 101, "", false)?.0[0].id, "101");
-    assert_eq!(db.page(id, 0, "Thử", false)?.0.len(), 1);
+    assert_eq!(db.page(id, 101, "", |_| true)?.0[0].id, "101");
+    assert_eq!(db.page(id, 0, "Thử", |_| true)?.0.len(), 1);
     assert_eq!(db.examples(id, &items[1])?.len(), 1);
     assert!(db.examples(id, &items[0])?.is_empty());
     assert!(db

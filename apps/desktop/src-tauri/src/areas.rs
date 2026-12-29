@@ -1,6 +1,7 @@
 //! Where a player meets a text: in the story, in menus, or nowhere. This only
 //! sorts the list. Every entry stays visible, editable and exportable.
 use localize_core::Entry;
+use localize_store::Brief;
 use regex::Regex;
 use std::sync::LazyLock;
 
@@ -37,6 +38,19 @@ fn placeholder(s: &str) -> bool {
 }
 
 pub fn area(e: &Entry) -> &'static str {
+    brief(&Brief {
+        id: e.id.as_str().into(),
+        file: e.file.as_str().into(),
+        text: e.text.as_str().into(),
+        translation: e.translation.as_str().into(),
+        speaker: e.speaker.as_str().into(),
+        kind: e.kind.as_str().into(),
+        skip: e.skip,
+        needs_review: e.needs_review,
+        revision: e.revision,
+    })
+}
+pub fn brief(e: &Brief) -> &'static str {
     let text = e.text.trim();
     if e.skip {
         return OUTSIDE;
@@ -45,13 +59,13 @@ pub fn area(e: &Entry) -> &'static str {
         return STORY;
     }
     // A message that a plugin or script call of an MV or MZ event shows.
-    let spoken = matches!(e.kind.as_str(), "dialogue" | "message_literal");
+    let spoken = matches!(e.kind.as_ref(), "dialogue" | "message_literal");
     if path_or_key(text) || !spoken && e.kind != "name" && placeholder(text) {
         return OUTSIDE;
     }
     let file = e.file.replace('\\', "/").to_ascii_lowercase();
     let name = file.rsplit('/').next().unwrap_or_default();
-    match e.kind.as_str() {
+    match e.kind.as_ref() {
         _ if spoken => STORY,
         // Speaker names in RPG Maker events. Actors and items are menu data.
         "name"

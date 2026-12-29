@@ -374,6 +374,61 @@ def main(studio=False, languages=False):
             text("Bảng câu").click()
             print("Story, menu and outside text, repeated lines, approve and next, novel languages OK")
             page.get_by_role("button",name="Thư viện").click()
+            card = page.locator(".project-card").filter(has_text="Truyện đa ngữ")
+            card.get_by_text("Mở nhanh",exact=True).click()
+            quick = page.get_by_role("dialog")
+            bar = quick.locator(".area-bar")
+            lines = quick.locator(".journey button")
+            box = quick.get_by_label("Bản dịch nhanh")
+            idle = quick.locator(".area-bar .areas button:enabled").first
+            def shown(count):
+                page.wait_for_function("(n)=>document.querySelectorAll('.fast .journey button').length===n",arg=count)
+                idle.wait_for()
+            def translations():
+                return dict(zip(range(9),lines.locator("small").all_inner_texts()))
+            for area, found in [("Ngoài game","onQuickSave"),("Giao diện","Start")]:
+                bar.get_by_role("button",name=area).click()
+                lines.filter(has_text=found).wait_for()
+                shown(1)
+            bar.get_by_role("button",name="Lời thoại").click()
+            lines.filter(has_text="Not really").wait_for()
+            shown(6)
+            before = translations()
+            assert list(before.values()).count("Chưa dịch")==4, before
+            bar.get_by_role("button",name="Điền trùng 2").click()
+            quick.get_by_role("status").filter(has_text="Đã điền 2 câu, vẫn chờ duyệt").wait_for()
+            assert list(translations().values()).count("Chưa dịch")==2
+            bar.get_by_role("button",name="Điền trùng").wait_for(state="hidden")
+            bar.get_by_role("button",name="Hoàn tác").click()
+            quick.get_by_role("status").filter(has_text="Đã hoàn tác 2 câu").wait_for()
+            assert translations()==before
+            bar.get_by_role("button",name="Hoàn tác").wait_for(state="hidden")
+            bar.get_by_role("button",name="Điền trùng 2").wait_for()
+            lines.filter(has_text="Not really").click()
+            at = lines.all_inner_texts().index(lines.filter(has_text="Not really").inner_text())
+            box.fill("Không hẳn")
+            box.press("Control+Shift+Enter")
+            page.wait_for_function("(n)=>{const b=[...document.querySelectorAll('.fast .journey button')];return b.findIndex(e=>e.getAttribute('aria-pressed')==='true')===n+1&&b[n].innerText.includes('✓ Không hẳn')}",arg=at)
+            assert page.evaluate("document.activeElement.getAttribute('aria-label')")=="Bản dịch nhanh"
+            quick.get_by_role("status").filter(has_text="Đã duyệt câu trước").wait_for()
+            if shots:=os.environ.get("KL_SHOTS"):
+                page.mouse.move(0,0)
+                page.wait_for_timeout(400)
+                page.screenshot(path=shots+"/quick-areas.png")
+            view = page.viewport_size
+            for width in (390, 760, view["width"]):
+                page.set_viewport_size({"width":width,"height":view["height"]})
+                assert quick.evaluate("el=>el.scrollWidth<=el.clientWidth && el.querySelector('.modal-body').scrollWidth<=el.querySelector('.modal-body').clientWidth"), width
+                if shots and width==390:
+                    page.screenshot(path=shots+"/quick-areas-390.png")
+            bar.get_by_role("button",name="Hoàn tác").click()
+            quick.get_by_role("status").filter(has_text="Đã hoàn tác 1 câu").wait_for()
+            assert translations()==before
+            quick.get_by_label("Cần dịch hoặc xem lại").check()
+            shown(4)
+            page.keyboard.press("Escape")
+            quick.wait_for(state="hidden")
+            print("Quick editor: kinds of text, approve and next, repeated lines and undo OK")
             text("Quét game").click()
             dialog = choose("Truyện đa ngữ")
             assert dialog.get_by_label("Dịch từ kịch bản chính").get_attribute("aria-pressed")=="true"
